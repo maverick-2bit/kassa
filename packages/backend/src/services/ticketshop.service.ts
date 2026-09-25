@@ -594,6 +594,39 @@ export async function verarbeiteShopWebhook(
   }
 }
 
+/** Letzte Nachfrage bei Stripe je Bestellung (Käufer wartet auf der Bestellseite) */
+const letzteNachfrage = new Map<string, number>()
+const NACHFRAGE_ABSTAND_MS = 5_000
+
+/**
+ * Der Käufer ist von der Bezahlseite zurück und wartet: selbst bei Stripe
+ * nachfragen, statt nur auf den Webhook zu warten — der kann sich verspäten
+ * oder (falsch eingerichtet, Bot-Schutz …) ganz ausbleiben. Bezahlt →
+ * abschließen, abgelaufen → freigeben. Höchstens alle 5 s je Bestellung.
+ */
+export async function pruefeZahlungBeiStripe(deps: TicketShopDeps, id: string): Promise<void> {
+  const [row] = await deps.db.select({
+    status: ticketBestellungen.status, sessionId: ticketBestellungen.stripeSessionId, mandantId: ticketBestellungen.mandantId,
+  }).from(ticketBestellungen).where(eq(ticketBestellungen.id, id)).limit(1)
+  if (!row || row.status !== 'zahlung' || !row.sessionId) return
+
+  const jetzt = Date.now()
+  if ((letzteNachfrage.get(id) ?? 0) > jetzt - NACHFRAGE_ABSTAND_MS) return
+  if (letzteNachfrage.size > 5000) letzteNachfrage.clear()
+  letzteNachfrage.set(id, jetzt)
+
+  const konfig = await ladeStripeKonfig(deps.db, row.mandantId, deps.config)
+  if (!konfig) return
+  let stand: CheckoutSessionStand
+  try {
+    stand = await stripeVon(deps).holeSession(row.sessionId, konfig)
+  } catch {
+    return   // Stripe gerade nicht erreichbar — Webhook/Aufräum-Job holen es nach
+  }
+  if (stand.status === 'complete' && stand.bezahlt) await finalisiereShopBestellung(deps, id)
+  else if (stand.status === 'expired') await gibReservierungFrei(deps, id, 'abgelaufen')
+}
+
 /**
  * Aufräum-Job (minütlich): überfällige Zahlungen klären. Mit Stripe-Session
  * wird zuerst nachgefragt — bezahlt → abschließen, verfallen → freigeben,
@@ -800,6 +833,9 @@ export async function holeShopEinstellungen(deps: Pick<TicketShopDeps, 'db' | 'c
     kaufhinweis:    m.kaufhinweis,
     stripe:         { konfiguriert: konfig !== null, eigenesKonto: konfig?.eigene ?? false },
     shopUrl:        m.ticketBasisUrl ? `${m.ticketBasisUrl}/v/${m.id}` : null,
+    // Über die Ticket-App erreichbar (auch durch den Cloudflare-Tunnel) — die
+    // Adresse der Kassa selbst ist von außen meist gar nicht erreichbar
+    webhookUrl:     m.ticketBasisUrl ? `${m.ticketBasisUrl}/api/stripe/webhook/${m.id}` : null,
   }
 }
 

@@ -31,6 +31,7 @@ import {
   holeShopBestellung,
   holeShopEvent,
   holeVeranstalter,
+  pruefeZahlungBeiStripe,
   type ShopStripe,
   type TicketShopDeps,
 } from '../services/ticketshop.service.js'
@@ -115,6 +116,14 @@ export const ticketverkaufRoute: FastifyPluginAsync<TicketverkaufRouteOptions> =
   fastify.get('/ticketshop/bestellungen/:id', limit(120), async (request, reply) => {
     const p = IdParam.safeParse(request.params)
     if (!p.success) return reply.status(404).send({ fehler: 'Bestellung nicht gefunden' })
+    // Wartet der Käufer noch auf die Bestätigung, selbst bei Stripe nachfragen.
+    // Scheitert das Abschließen (Beleg …), zeigt die Seite einfach weiter „Zahlung
+    // wird bestätigt" — Webhook und Aufräum-Job versuchen es erneut.
+    try {
+      await pruefeZahlungBeiStripe(deps, p.data.id)
+    } catch (err) {
+      request.log.error({ err }, 'Ticket-Bestellung: Nachfrage bei Stripe fehlgeschlagen')
+    }
     try {
       return reply.header('Cache-Control', 'no-store').send(await holeShopBestellung(deps, p.data.id))
     } catch (err) { return fehler(reply, err) }

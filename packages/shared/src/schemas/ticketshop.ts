@@ -166,6 +166,8 @@ export interface TicketShopEinstellungenAntwort extends TicketShopEinstellungen 
   }
   /** Übersichtsseite aller Events; null solange die Ticket-Adresse fehlt */
   shopUrl: string | null
+  /** Webhook-Adresse fürs Stripe-Dashboard (über die Ticket-App); null solange die Ticket-Adresse fehlt */
+  webhookUrl: string | null
 }
 
 export type TicketBestellungStatus = 'zahlung' | 'finalisiere' | 'bezahlt' | 'abgelaufen' | 'abgebrochen'

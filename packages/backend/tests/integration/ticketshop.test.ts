@@ -178,7 +178,9 @@ describe('Ticketshop (Integration, echtes PostgreSQL)', () => {
     expect(res.statusCode).toBe(200)
     expect(res.json()).toMatchObject({
       verkaufKasseId: kasse[1], stripe: { konfiguriert: true, eigenesKonto: true },
-      shopUrl: `https://tickets.test.at/v/${mandant[1]}`,
+      shopUrl:    `https://tickets.test.at/v/${mandant[1]}`,
+      // über die Ticket-App — nur die ist (z. B. per Tunnel) von außen erreichbar
+      webhookUrl: `https://tickets.test.at/api/stripe/webhook/${mandant[1]}`,
     })
   })
 
@@ -432,6 +434,29 @@ describe('Ticketshop (Integration, echtes PostgreSQL)', () => {
     expect((await srv.fastify.inject({
       method: 'POST', url: `/api/ticketing/bestellungen/${bezahltId}/senden`, headers: auth(2), payload: {},
     })).statusCode).toBe(404)
+  })
+
+  it('Ohne Webhook: die Bestellseite fragt selbst bei Stripe nach (bezahlt → Tickets, abgelaufen → frei), höchstens alle 5 s', async () => {
+    const bezahlt = (await bestelle(bestellung([gast(vipId)]))).json().bestellungId as string
+    const [sid, s] = sessionFuer(bezahlt)!
+    s.status = 'complete'; s.bezahlt = true
+    const seite = (await srv.fastify.inject({ method: 'GET', url: `/api/ticketshop/bestellungen/${bezahlt}` })).json()
+    expect(seite.status).toBe('bezahlt')
+    expect(seite.tickets).toHaveLength(1)
+    expect(seite.belegNummer).toBeGreaterThan(0)
+
+    const verfallen = (await bestelle(bestellung([gast(vipId)]))).json().bestellungId as string
+    sessionFuer(verfallen)![1].status = 'expired'
+    expect((await srv.fastify.inject({ method: 'GET', url: `/api/ticketshop/bestellungen/${verfallen}` })).json().status).toBe('abgelaufen')
+    expect(await ticketsDer(verfallen)).toHaveLength(0)
+
+    // Offene Bezahlseite: der Käufer pollt alle 2 s — Stripe wird höchstens alle 5 s gefragt
+    const offen = (await bestelle(bestellung([gast(vipId)]))).json().bestellungId as string
+    const [offenSid] = sessionFuer(offen)!
+    const vorher = vi.mocked(stripeFake.holeSession).mock.calls.filter(([id]) => id === offenSid).length
+    for (let i = 0; i < 3; i++) await srv.fastify.inject({ method: 'GET', url: `/api/ticketshop/bestellungen/${offen}` })
+    expect(vi.mocked(stripeFake.holeSession).mock.calls.filter(([id]) => id === offenSid).length - vorher).toBe(1)
+    expect(sid).not.toBe(offenSid)
   })
 
   it('Verkaufsfenster: Verkauf erst ab morgen → „startet am …"', async () => {

@@ -8,7 +8,9 @@ import tailwindcss from '@tailwindcss/vite'
 // ECONNREFUSED), Keep-Alive gegen teure Cold-Connects.
 const keepAliveAgent = new Agent({ keepAlive: true })
 const API_PROXY = {
-  '/api/ticketshop': { target: 'http://127.0.0.1:3000', changeOrigin: false, agent: keepAliveAgent },
+  '/api/ticketshop':      { target: 'http://127.0.0.1:3000', changeOrigin: false, agent: keepAliveAgent },
+  // Stripe-Webhook des Ticketshops — wie in nginx.conf
+  '/api/stripe/webhook':  { target: 'http://127.0.0.1:3000', changeOrigin: false, agent: keepAliveAgent },
 }
 
 export default defineConfig({

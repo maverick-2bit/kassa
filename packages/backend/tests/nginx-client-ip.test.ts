@@ -123,8 +123,9 @@ describe('nginx: Client-IP je Eingang (Grundlage des Rate-Limits je Client)', ()
   it('die Tunnel-Anleitung nennt den Tunnel-Eingang (8091), nicht Port 80', () => {
     for (const datei of ['docker-compose.yml', '.env.example']) {
       const text = lies(datei)
-      expect(text, datei).toMatch(/tickets\.<domain> → http:\/\/tickets:8091/)
-      expect(text, datei).toMatch(/einlass\.<domain> → http:\/\/einlass:8091/)
+      // Hostnamen im Tunnel sind frei wählbar (z. B. ticketshop.<domain>) — es geht um den Eingang 8091
+      expect(text, datei).toMatch(/[a-z]+\.<domain> → http:\/\/tickets:8091/)
+      expect(text, datei).toMatch(/[a-z]+\.<domain> → http:\/\/einlass:8091/)
       expect(text, datei).not.toMatch(/http:\/\/(tickets|einlass):80\b/)
     }
   })

@@ -25,6 +25,7 @@ export function OnlineVerkauf() {
   const [fehler,      setFehler]      = useState<string | null>(null)
   const [ok,          setOk]          = useState(false)
   const [kopiert,     setKopiert]     = useState(false)
+  const [webhookKopiert, setWebhookKopiert] = useState(false)
 
   useEffect(() => {
     if (!data) return
@@ -129,11 +130,29 @@ export function OnlineVerkauf() {
           </button>
         </p>
       )}
-      <p className="mt-2 text-[11px] text-ink-subtle">
-        Stripe-Webhook: zusätzlich zu „checkout.session.completed“ die Ereignisse „checkout.session.expired“,
-        „checkout.session.async_payment_succeeded“ und „…async_payment_failed“ abonnieren — dann werden abgebrochene
-        Zahlungen sofort wieder frei (sonst spätestens nach 45 Minuten).
-      </p>
+      {data?.webhookUrl ? (
+        <div className="mt-3 rounded-lg border border-line bg-panel-2 px-3 py-2 text-xs">
+          <p className="font-medium text-ink">Stripe-Webhook — im Stripe-Dashboard unter Entwickler → Webhooks als Endpunkt eintragen:</p>
+          <p className="mt-1 flex flex-wrap items-center gap-2">
+            <span className="break-all font-mono text-ink">{data.webhookUrl}</span>
+            <button type="button" className="text-brand-600 hover:underline"
+              onClick={() => { void navigator.clipboard?.writeText(data.webhookUrl!); setWebhookKopiert(true); setTimeout(() => setWebhookKopiert(false), 2000) }}>
+              {webhookKopiert ? '✓ kopiert' : 'kopieren'}
+            </button>
+          </p>
+          <p className="mt-1 text-ink-muted">
+            Ereignisse: „checkout.session.completed“, „checkout.session.expired“, „checkout.session.async_payment_succeeded“,
+            „checkout.session.async_payment_failed“. Das Signing Secret dieses Endpunkts gehört unter Einstellungen →
+            Online-Zahlung (Stripe). Der Endpunkt gilt auch für die Gast-Bestellung. Ohne Webhook kommen die Tickets
+            trotzdem an (die Bestellseite fragt selbst bei Stripe nach) — abgebrochene Zahlungen werden dann aber erst
+            nach rund 45 Minuten wieder frei.
+          </p>
+        </div>
+      ) : (
+        <p className="mt-2 text-[11px] text-ink-subtle">
+          Die Webhook-Adresse für Stripe erscheint hier, sobald oben unter „Adressen“ die Ticket-Adresse eingetragen ist.
+        </p>
+      )}
     </section>
   )
 }
