@@ -542,7 +542,8 @@ export const sbBestellungApi = {
 }
 
 export const kategorieApi = {
-  list:       (nurAktive = false) =>
+  /** Standard: nur aktive Warengruppen. nurAktive=false liefert auch deaktivierte (Stammdatenpflege). */
+  list:       (nurAktive = true) =>
     request<Kategorie[]>('GET', `/api/kategorien?nurAktive=${nurAktive}`),
   create:     (input: KategorieInput) =>
     request<Kategorie>('POST', '/api/kategorien', input),

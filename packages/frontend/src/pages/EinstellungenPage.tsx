@@ -427,7 +427,7 @@ function KassenVerwaltungSektion() {
 function WarengruppenVerteilungSektion() {
   const qc = useQueryClient()
   const kassenQuery     = useQuery({ queryKey: ['kassen-liste'], queryFn: kasseApi.liste })
-  const kategorienQuery = useQuery({ queryKey: ['kategorien'],   queryFn: () => kategorieApi.list(false) })
+  const kategorienQuery = useQuery({ queryKey: ['kategorien'],   queryFn: () => kategorieApi.list(true) })
 
   const kassen     = kassenQuery.data ?? []
   const kategorien = kategorienQuery.data ?? []

@@ -2,7 +2,7 @@
  * Artikel-Routen (alle auth-protected, mandantId aus JWT).
  *   POST   /api/artikel              Anlegen
  *   POST   /api/artikel/bulk         Bulk-Import (Array von Artikel-Inputs)
- *   GET    /api/artikel              Auflisten (mandantId aus JWT)
+ *   GET    /api/artikel              Auflisten (mandantId aus JWT; ?nurAktive=true|false, Standard true)
  *   PUT    /api/artikel/:id          Aktualisieren
  *   DELETE /api/artikel/:id          Deaktivieren (soft delete)
  */
@@ -19,13 +19,14 @@ import {
   aktualisiereArtikel,
   deaktiviereArtikel,
 } from '../services/artikel.service.js'
+import { queryBool } from './query-bool.js'
 
 export interface ArtikelRouteOptions {
   db: Db
 }
 
 const ListQuerySchema = z.object({
-  nurAktive: z.coerce.boolean().optional().default(true),
+  nurAktive: queryBool(true),
 })
 
 const IdParamSchema = z.object({ id: z.string().uuid() })

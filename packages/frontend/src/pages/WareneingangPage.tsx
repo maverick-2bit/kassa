@@ -71,11 +71,12 @@ export function WareneingangPage() {
   // Queries
   // ---------------------------------------------------------------------------
   const artikelQuery    = useQuery({
-    queryKey: ['artikel', identity.mandantId, false],
-    queryFn:  () => artikelApi.list(identity.mandantId, false),
+    queryKey: ['artikel', identity.mandantId, true],
+    queryFn:  () => artikelApi.list(identity.mandantId, true),
   })
+  // Nur für Gruppen-Namen: auch deaktivierte, damit aktive Artikel darin ihren Namen behalten
   const kategorienQuery = useQuery({
-    queryKey: ['kategorien'],
+    queryKey: ['kategorien', 'alle'],
     queryFn:  () => kategorieApi.list(false),
   })
   const gruppenQuery    = useQuery({

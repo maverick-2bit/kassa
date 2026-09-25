@@ -145,6 +145,12 @@ export function ArtikelFormular({ mandantId, initial, kategorien, bonierdrucker,
   const katVorgabe      = gewaehlteKat?.station ?? null
   const katFarbeHex     = gewaehlteKat ? KATEGORIE_FARBE_HEX[gewaehlteKat.farbe] : undefined
 
+  // Wählbar: aktive Warengruppen — plus eine deaktivierte, in der der Artikel noch
+  // steckt (sonst stünde die Auswahl leer da, obwohl die Liste sie anzeigt).
+  const waehlbareKategorien = (kategorien ?? [])
+    .filter(k => k.aktiv || k.id === initial?.kategorieId)
+    .sort((a, b) => a.reihenfolge - b.reihenfolge || a.name.localeCompare(b.name))
+
   useEffect(() => {
     reset({
       bezeichnung:        initial?.bezeichnung      ?? '',
@@ -333,15 +339,12 @@ export function ArtikelFormular({ mandantId, initial, kategorien, bonierdrucker,
       </Field>
 
       <Field label="Warengruppe" hint="Gruppierung in der Kassen-Ansicht">
-        {kategorien && kategorien.filter(k => k.aktiv).length > 0 && (
+        {waehlbareKategorien.length > 0 && (
           <Select {...register('kategorieId')}>
             <option value="">— ohne Warengruppe —</option>
-            {kategorien
-              .filter(k => k.aktiv)
-              .sort((a, b) => a.reihenfolge - b.reihenfolge || a.name.localeCompare(b.name))
-              .map((k) => (
-                <option key={k.id} value={k.id}>{k.name}</option>
-              ))}
+            {waehlbareKategorien.map((k) => (
+              <option key={k.id} value={k.id}>{k.aktiv ? k.name : `${k.name} (deaktiviert)`}</option>
+            ))}
           </Select>
         )}
 
@@ -373,7 +376,7 @@ export function ArtikelFormular({ mandantId, initial, kategorien, bonierdrucker,
           )
         )}
         {katFehler && <p className="mt-1 text-xs text-red-600">{katFehler}</p>}
-        {(!kategorien || kategorien.filter(k => k.aktiv).length === 0) && !neueKatOffen && (
+        {waehlbareKategorien.length === 0 && !neueKatOffen && (
           <p className="mt-1 text-xs text-ink-subtle">Noch keine Warengruppe vorhanden — oben eine anlegen.</p>
         )}
       </Field>
