@@ -773,7 +773,8 @@ das alte Token wird ersetzt. **Ohne** `leitstand.json` bleibt alles, wie es ist:
 nie entfernt. `LEITSTAND_HOSTNAME` wird nur eingetragen, wenn er fehlt (ein von Hand geänderter Name bleibt);
 `LEITSTAND_OS` folgt dem Installer.
 
-**Abschalten:** die `LEITSTAND_*`-Zeilen aus der `.env` löschen, dann `docker compose up -d`. (Oder die Box im
+**Abschalten:** die `LEITSTAND_*`-Zeilen aus der `.env` löschen (und die `leitstand.json` neben dem Installer
+entfernen, sonst trägt ein späterer Installer-Lauf sie wieder ein), dann `docker compose up -d`. (Oder die Box im
 Leitstand deaktivieren — sie bekommt dann `401`, die Karte zeigt es.)
 
 **Von Hand statt per Installer:** die Variablen aus dem Abschnitt „Leitstand" der `.env.example` in die `.env`
@@ -827,8 +828,8 @@ Die Störungen im Feld `fehler[]` (stabiler Code; die Texte enthalten keine sich
 | „Antwort des Leitstands nicht lesbar" / „… ist zu groß" | etwas anderes als der Leitstand antwortet (Anmeldeseite eines WLANs, Proxy) |
 | „Leitstand hat die Meldung nicht angenommen (ok=false)" | der Leitstand erreicht die Box, lehnt die Meldung aber ab — die Hinweise der Testmeldung nennen den Grund |
 | „Meldung konnte nicht erstellt werden" / „verletzt den Vertrag (Programmfehler)" | Fehler in der Kassa — `docker compose logs backend`, bitte melden |
-| Installer: „Feld 'token' hat ein unerwartetes Format" / „Platzhalter … nicht ersetzt" | `leitstand.json` prüfen (erlaubte Token-Zeichen: Buchstaben, Ziffern, `. _ ~ : + / = -`) |
-| Installer: „Die .env … nicht gefunden" | der Schritt braucht die `.env` — Installer ohne `-OhneDocker` vollständig laufen lassen |
+| Installer: „Feld 'token' hat ein unerwartetes Format" / „Feld '…' enthält noch den Platzhalter aus der Beispieldatei" | `leitstand.json` prüfen (erlaubte Token-Zeichen: Buchstaben, Ziffern, `. _ ~ : + / = -`; `ERSETZEN-…` durch den echten Wert ersetzen) |
+| Installer: „Die .env wurde nicht gefunden oder ist nicht lesbar" | der Schritt trägt in eine vorhandene `.env` ein — den Installer vollständig laufen lassen (er legt die `.env` an) oder die Zeilen von Hand eintragen (siehe oben) |
 
 ### 11.5 Grenzen (ehrlich)
 
