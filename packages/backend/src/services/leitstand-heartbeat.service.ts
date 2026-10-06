@@ -196,6 +196,14 @@ export function erstelleLeitstandSender(o: LeitstandSenderOptionen): LeitstandHe
   const konfig       = o.konfig.zustand === 'aktiv' ? o.konfig.konfig : null
   const kennung      = o.version ? `kassa-box/${o.version}` : 'kassa-box'
 
+  // Logging ist hier „best effort": ein Logger, der wirft, darf weder die Meldekette beenden noch
+  // einen Unhandled-Rejection-Absturz der Kassa auslösen.
+  const log: LeitstandLogger = {
+    info:  (m) => { try { o.log.info(m) } catch { /* ignorieren */ } },
+    warn:  (m) => { try { o.log.warn(m) } catch { /* ignorieren */ } },
+    error: (m) => { try { o.log.error(m) } catch { /* ignorieren */ } },
+  }
+
   let intervallSek   = konfig?.intervallSekunden ?? LEITSTAND_INTERVALL_STANDARD
   let fehlschlaege   = 0
   let letzteErfolg: number | null = null
@@ -239,12 +247,12 @@ export function erstelleLeitstandSender(o: LeitstandSenderOptionen): LeitstandHe
       if (!geprueft.success) {
         // Nur die Stellen nennen, nie die Werte
         const stellen = [...new Set(geprueft.error.issues.map((i) => i.path.join('.') || '(Wurzel)'))].slice(0, 5).join(', ')
-        if (darfLoggen('vertrag')) o.log.error(`Leitstand: Meldung verletzt den Vertrag und wird nicht gesendet (${sauber(stellen)})`)
+        if (darfLoggen('vertrag')) log.error(`Leitstand: Meldung verletzt den Vertrag und wird nicht gesendet (${sauber(stellen)})`)
         return ergebnis({ ok: false, fehler: 'Meldung verletzt den Vertrag (Programmfehler)' })
       }
       koerper = JSON.stringify(geprueft.data)
     } catch {
-      if (darfLoggen('erstellen')) o.log.error('Leitstand: Meldung konnte nicht erstellt werden')
+      if (darfLoggen('erstellen')) log.error('Leitstand: Meldung konnte nicht erstellt werden')
       return ergebnis({ ok: false, fehler: 'Meldung konnte nicht erstellt werden' })
     }
 
@@ -333,14 +341,14 @@ export function erstelleLeitstandSender(o: LeitstandSenderOptionen): LeitstandHe
       fehlschlaege = 0
       letzteErfolg = jetzt()
       letzterFehler = null
-      if (warFehler && darfLoggen('wieder-ok')) o.log.info('Leitstand-Meldung wieder erfolgreich')
+      if (warFehler && darfLoggen('wieder-ok')) log.info('Leitstand-Meldung wieder erfolgreich')
       for (const h of erg.hinweise) {
-        if (darfLoggen(`hinweis|${h}`, 3_600_000)) o.log.info(`Leitstand-Hinweis: ${h}`)
+        if (darfLoggen(`hinweis|${h}`, 3_600_000)) log.info(`Leitstand-Hinweis: ${h}`)
       }
     } else {
       fehlschlaege = Math.min(fehlschlaege + 1, 20)
       letzterFehler = sauber(erg.fehler ?? 'Unbekannter Fehler')
-      if (darfLoggen(`fehler|${letzterFehler}`)) o.log.warn(`Leitstand-Meldung fehlgeschlagen: ${letzterFehler}`)
+      if (darfLoggen(`fehler|${letzterFehler}`)) log.warn(`Leitstand-Meldung fehlgeschlagen: ${letzterFehler}`)
     }
     return erg
   }
@@ -357,7 +365,8 @@ export function erstelleLeitstandSender(o: LeitstandSenderOptionen): LeitstandHe
   function plane(ms: number): void {
     if (!gestartet) return
     naechster = jetzt() + ms
-    timer = setTimeout(() => { void lauf() }, ms)
+    // (lauf() wirft nie — das .catch ist nur das Netz unter dem Netz: nie ein Unhandled Rejection)
+    timer = setTimeout(() => { lauf().catch(() => undefined) }, ms)
     timer.unref?.()
   }
 
@@ -365,20 +374,25 @@ export function erstelleLeitstandSender(o: LeitstandSenderOptionen): LeitstandHe
     timer = null
     naechster = null
     if (!gestartet) return
-    const erg = await meldeUndMerke()
-    plane(naechsteWartezeitMs(erg.wartenSek))
+    let wartenSek: number | null = null
+    try {
+      wartenSek = (await meldeUndMerke()).wartenSek
+    } catch {
+      // meldeUndMerke() fängt schon alles ab; kommt dennoch etwas durch, reißt die Kette nicht ab
+    }
+    plane(naechsteWartezeitMs(wartenSek))
   }
 
   return {
     start() {
       if (o.konfig.zustand === 'ungueltig') {
-        if (darfLoggen('konfig')) o.log.warn(`Leitstand-Heartbeat ist AUS: ${o.konfig.grund}`)
+        if (darfLoggen('konfig')) log.warn(`Leitstand-Heartbeat ist AUS: ${o.konfig.grund}`)
         return
       }
       if (!konfig || gestartet) return
       gestartet = true
-      if (konfig.insecureHttp) o.log.warn('Leitstand-Heartbeat: LEITSTAND_INSECURE_HTTP ist aktiv — unverschlüsselt, NUR für lokale Tests')
-      o.log.info(`Leitstand-Heartbeat aktiv: ${konfig.urlHost}, alle ${intervallSek} s`)
+      if (konfig.insecureHttp) log.warn('Leitstand-Heartbeat: LEITSTAND_INSECURE_HTTP ist aktiv — unverschlüsselt, NUR für lokale Tests')
+      log.info(`Leitstand-Heartbeat aktiv: ${konfig.urlHost}, alle ${intervallSek} s`)
       plane(o.ersteVerzoegerungMs ?? Math.round(5_000 + zufall() * 10_000))
     },
 

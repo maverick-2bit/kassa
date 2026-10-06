@@ -644,6 +644,32 @@ describe('Zeitverhalten', () => {
     expect(alles).not.toContain('Bearer')
   })
 
+  it('ein werfender Logger bringt die Meldekette nicht zu Fall und löst keinen Unhandled Rejection aus', async () => {
+    const unbehandelt: unknown[] = []
+    const merke = (grund: unknown) => { unbehandelt.push(grund) }
+    process.on('unhandledRejection', merke)
+    try {
+      const werfen = () => { throw new Error('Logger kaputt') }
+      const log: LeitstandLogger = { info: werfen, warn: werfen, error: werfen }
+      const fetchFn = vi.fn(async () => antwort(500))
+      const s = erstelleLeitstandSender({
+        konfig: leseLeitstandKonfig({ LEITSTAND_URL: 'https://leitstand.example.at/hb', LEITSTAND_TOKEN: TOKEN }),
+        baueNachricht: async () => NACHRICHT, log, fetchFn: fetchFn as unknown as typeof fetch, zufall: () => 0, ersteVerzoegerungMs: 1_000,
+      })
+      s.start()                                           // (schon der Start-Eintrag im Log wirft)
+      await vi.advanceTimersByTimeAsync(sek(1) + sek(120) + 100)
+      expect(fetchFn).toHaveBeenCalledTimes(2)            // die Kette läuft weiter: nach 1 s, dann Backoff 2 × 60 s
+      expect(await s.sendeTest()).toMatchObject({ ok: false, status: 500 })
+      s.stop()
+      vi.useRealTimers()
+      await new Promise((r) => setImmediate(r))
+      await new Promise((r) => setImmediate(r))
+      expect(unbehandelt).toEqual([])
+    } finally {
+      process.off('unhandledRejection', merke)
+    }
+  })
+
   it('Netzwerkfehler werden kurz und deutsch beschrieben', async () => {
     const fehler = (code: string) => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('x'), { code }) })
     const faelle: Array<[string, string]> = [
