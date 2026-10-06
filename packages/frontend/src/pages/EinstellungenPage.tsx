@@ -7,6 +7,7 @@ import { druckerApi, druckerPoolApi, kdsApi, kdsGeraetApi, seeApi, zvtApi, downl
 import type { DruckerPool, DruckerPoolInput } from '@kassa/shared'
 import { Modal } from '../components/ui/Modal'
 import { FernwartungKarte } from '../components/FernwartungKarte'
+import { LeitstandKarte } from '../components/LeitstandKarte'
 import { BonierdruckerBibliothek } from '../components/BonierdruckerBibliothek'
 import { KdsDruckerZuordnung } from '../components/KdsDruckerZuordnung'
 import { KassenDruckerZuordnung } from '../components/KassenDruckerZuordnung'
@@ -129,6 +130,7 @@ export function EinstellungenPage() {
         <>
           <AktualisierungSektion />
           <FernwartungKarte />
+          <LeitstandKarte />
           <DruckerStatusSektion />
           <DbBackupSektion />
           <SystemInfoSektion />

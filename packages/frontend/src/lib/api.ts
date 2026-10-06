@@ -164,6 +164,8 @@ import type {
   TagesbeginnStand,
   PinInfo,
   GastModus,
+  LeitstandStatus,
+  LeitstandTestErgebnis,
 } from '@kassa/shared'
 import { getToken, handleUnauthorized } from './auth.js'
 
@@ -269,6 +271,10 @@ export const systemApi = {
   netzwerk:  () => request<{ ips: string[]; imContainer?: boolean }>('GET', '/api/system/netzwerk'),
   /** Fernwartungs-Status (nur Admin): TeamViewer-ID, Gerätename, Gruppe — rein lesend. */
   fernwartung: () => request<FernwartungStatus>('GET', '/api/system/fernwartung'),
+  /** Leitstand-Status (nur Admin): Hostname des Leitstands, letzte Meldung, letzter Fehler — nie das Token. */
+  leitstand: () => request<LeitstandStatus>('GET', '/api/system/leitstand'),
+  /** Sendet SOFORT eine Testmeldung an den Leitstand (nur Admin) und liefert das Ergebnis. 409, wenn nicht eingerichtet. */
+  leitstandTest: () => request<LeitstandTestErgebnis>('POST', '/api/system/leitstand/test'),
 }
 
 export const kdsGeraetApi = {
