@@ -999,3 +999,43 @@ export type {
   TicketBestellungAdmin,
   TicketBestellungSenden,
 } from './schemas/ticketshop.js'
+
+// Leitstand: Status-Meldung der Box an die zentrale Übersicht (Vertrag `schema: 1`, Allowlist)
+export {
+  LEITSTAND_SCHEMA_VERSION,
+  LEITSTAND_MAX_EINTRAEGE,
+  LEITSTAND_MAX_TEXT,
+  LEITSTAND_INTERVALL_STANDARD,
+  LEITSTAND_INTERVALL_MIN,
+  LEITSTAND_INTERVALL_MAX,
+  LEITSTAND_MAX_ANTWORT_BYTES,
+  LeitstandOsSchema,
+  LeitstandSchwereSchema,
+  LeitstandFehlerCodeSchema,
+  LeitstandBoxSchema,
+  LeitstandSignaturSchema,
+  LeitstandKasseSchema,
+  LeitstandDbSchema,
+  LeitstandSicherungenSchema,
+  LeitstandDruckerSchema,
+  LeitstandZahlterminalSchema,
+  LeitstandUpdateSchema,
+  LeitstandFernwartungSchema,
+  LeitstandSpeicherSchema,
+  LeitstandFehlerSchema,
+  LeitstandPayloadSchema,
+  LeitstandAntwortSchema,
+  LeitstandStatusSchema,
+  LeitstandTestErgebnisSchema,
+} from './schemas/leitstand.js'
+export type {
+  LeitstandOs,
+  LeitstandSchwere,
+  LeitstandPayload,
+  LeitstandKasse,
+  LeitstandFehler,
+  LeitstandDrucker,
+  LeitstandAntwort,
+  LeitstandStatus,
+  LeitstandTestErgebnis,
+} from './schemas/leitstand.js'
