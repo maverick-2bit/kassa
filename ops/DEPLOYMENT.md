@@ -41,6 +41,11 @@ zusätzlich **TeamViewer Host** ein und ordnet die Box Ihrem TeamViewer-Konto zu
 Mietkassen aus der Ferne. Anleitung, Konfigurationsdatei und Sicherheitshinweise:
 **Abschnitt 10** („Fernwartung (TeamViewer Host)").
 
+**Leitstand (optional):** Liegt neben `Kassa-Setup.cmd` eine `leitstand.json`, trägt das Setup die
+**Status-Meldung** an den Leitstand in die `.env` ein — die Box meldet dann alle ~60 s ihren technischen
+Zustand (keine Umsätze, keine Gäste-/Kundendaten), und Sie sehen alle Mietkassen an einer Stelle.
+Anleitung und Datenschutz-Grundsatz: **Abschnitt 11** („Leitstand (Status-Meldung)").
+
 ### Offline-Installation (Ziel-PC ganz ohne Internet)
 
 Für PCs ohne Internetzugang gibt es ein **Offline-Paket** (USB-Stick, ~2–3 GB):
@@ -220,6 +225,10 @@ Default 7 Jahre, RKSV). Ohne diese Werte ist Backup deaktiviert.
 `http://<box>/api/monitoring/status?token=<TOKEN>` zeigen lassen
 (200 = gesund, 503 = DB weg oder Sicherung veraltet).
 
+**Leitstand (zentrale Übersicht aller Mietkassen):** Statt jede Box einzeln abzufragen, meldet sich jede
+Box selbst beim Leitstand — ausgehend per HTTPS, ohne eingehende Verbindung. Einrichtung und Datenschutz:
+Abschnitt 11.
+
 ## 7. Optional: HTTPS unter einer Domain (Caddy-Proxy)
 
 Für eine aus dem Internet erreichbare Box. In `.env`:
@@ -375,7 +384,7 @@ Gruppe z. B. „Mietkassen" — ein Klick, und Sie sind drauf. In der Kassa selb
 Der Schritt ist **optional**: Ohne `fernwartung.json` passiert nichts — alles andere am Installer bleibt
 wie beschrieben. Ein Fehler in diesem Schritt bricht die Kassa-Installation **nie** ab (Warnung +
 Hinweis, wie man es nachholt). Er ist als erste von mehreren Wartungs-Schichten gedacht
-(später z. B. Leitstand mit Heartbeat aller Kassen, VPN).
+(daneben: der Leitstand mit der Status-Meldung aller Kassen, Abschnitt 11; später z. B. VPN).
 
 ### 10.1 Welche Variante passt zu Ihrer Lizenz?
 
@@ -654,3 +663,187 @@ ein X-Server, landet die Verbindung auf der aktiven Sitzung. macOS: nicht unters
 - Linux ohne grafische Oberfläche (`teamviewer info`, `setup`, `passwd`): <https://www.teamviewer.com/en/global/support/knowledge-base/teamviewer-classic/installation/linux/install-teamviewer-classic-on-linux-without-graphical-user-interface>
 - TeamViewer-ID in der Registry (Antwort eines TeamViewer-Mitarbeiters): <https://community.teamviewer.com/English/discussion/7503/teamviewer-id>
 - Sicherheit: <https://community.teamviewer.com/English/kb/articles/108689-set-up-unattended-access> (Zufallspasswort aus), <https://community.teamviewer.com/English/kb/articles/108694-golden-security-rules>, <https://community.teamviewer.com/English/kb/articles/108687-restrict-access> (Allowlist), Zwei-Faktor: <https://www.teamviewer.com/en-us/global/support/knowledge-base/teamviewer-remote/account/two-factor-authentication-for-your-account/>, Protokolle: <https://www.teamviewer.com/en-us/global/support/knowledge-base/teamviewer-remote/security/connection-reports/> und <https://www.teamviewer.com/en/global/support/knowledge-base/teamviewer-tensor/security/auditability-event-log/>
+
+## 11. Leitstand (Status-Meldung)
+
+Mietkassen aus der Ferne **überwachen**, bevor der Kunde anruft: Der **Leitstand** ist die zentrale
+Übersicht aller Boxen und alarmiert bei Problemen. Dafür meldet jede Box regelmäßig — **alle ~60 Sekunden** —
+ihren **technischen Zustand** an den Leitstand: per HTTPS-POST, **nur ausgehend**. Die Boxen stehen hinter dem
+Router des Kunden und müssen von außen nicht erreichbar sein; es wird nichts weitergeleitet, keine Portfreigabe
+gebraucht. In der Kassa zeigt **Einstellungen → System → Leitstand** (nur Administratoren), ob die Meldung
+läuft, wann die letzte ankam, und sendet auf Knopfdruck eine **Testmeldung**.
+
+Der Schritt ist **optional und standardmäßig aus**: Ohne `LEITSTAND_URL` **und** `LEITSTAND_TOKEN` in der `.env`
+tut das Backend nichts — kein Timer, kein Netzverkehr. Bestandskassen ändern sich also erst, wenn man sie
+einrichtet (siehe unten).
+
+### 11.1 Datenschutz-Grundsatz — was gemeldet wird und was nie
+
+**Gemeldet werden nur technische Zustände, Zeitstempel und die Firmenbezeichnung der Mandanten:**
+
+| Feld der Meldung | Inhalt | Woher |
+|---|---|---|
+| `schema`, `gesendetAm` | Vertragsversion (`1`), Zeitpunkt der Meldung | Uhr der Box |
+| `box.version` | Version der Kassa (z. B. `0.8.54`) | `package.json` des Backends |
+| `box.hostname`, `box.os` | Rechnername, Betriebssystem des PCs (`windows`/`linux`/`andere`) | vom Installer in die `.env` geschrieben (im Container nicht ermittelbar); ohne Eintrag fehlen sie |
+| `box.laufzeitSekunden` | Laufzeit des Systems seit dem Start | Betriebssystem (unter Docker Desktop: der Docker-VM) |
+| `kassen[]` | je aktive Kasse: Kassen-ID, Bezeichnung, Firmenname des Mandanten, **Zeitpunkt** des letzten Belegs (kein Inhalt), SEE in Betrieb (`seeOk`), bei FinanzOnline registriert | Datenbank — gelesen werden nur diese Spalten |
+| `db` | Datenbank erreichbar, Antwortzeit in ms | `SELECT 1` |
+| `sicherungen` | Alter der letzten erfolgreichen DB-Sicherung und des letzten DEP-Archivs (Stunden), Off-Site-Sicherung aktiv + Alter | Tabellen `db_sicherungen`/`dep_sicherungen`; Statusdateien des Backup-Containers (Volume nur lesend eingehängt) |
+| `drucker[]` | Bezeichnung (wie in der Kassa vergeben), erreichbar, zuletzt erreichbar am | Drucker-Keep-Alive (Einstellungen → System → Drucker-Status) |
+| `zahlterminal` | Kartenterminal eingerichtet; erreichbar laut letztem Verbindungsversuch einer Kartenzahlung | ZVT-Dienst |
+| `update` | neuere Version verfügbar (nur wenn wirklich neuer), Update-Dienst läuft | GitHub (wie die Update-Anzeige), Heartbeat des Updaters |
+| `fernwartung` | TeamViewer-ID (wird in der Kassa ohnehin zum Vorlesen angezeigt) | Statusdatei des Installers |
+| `speicher` | freier Arbeitsspeicher (MB), freier Plattenplatz (%, nur wo verlässlich messbar) | Betriebssystem |
+| `fehler[]` | Störungen: stabiler Code, Schwere (`info`/`warnung`/`fehler`), Text, seit wann | abgeleitet aus den obigen Zuständen (11.3) |
+
+**Nie gemeldet werden:** Umsätze und Beträge, Belegnummern und -inhalte, Artikel, Gäste- und Kundendaten, Namen von
+Personen (Benutzer, Kellner), Passwörter, Schlüssel, Zertifikate und Token, **IP-Adressen** interner Geräte (Drucker,
+Kartenterminal, Kassa). Was nicht im Vertrag steht, kann die Box nicht verlassen:
+
+- Die Meldung wird vor dem Senden gegen eine **Allowlist** geprüft (`packages/shared/src/schemas/leitstand.ts`,
+  jedes Objekt `.strict()`); eine Meldung mit einem Feld außerhalb des Vertrags wird **nicht gesendet**.
+- Von Menschen vergebene Bezeichnungen (Firma, Kasse, Drucker, Rechnername) werden von IP-/MAC-Adressen und
+  Steuerzeichen befreit und auf 200 Zeichen gekürzt.
+- Die Datenbank-Abfragen lesen nur die benötigten Spalten (nie die ganze Kassen-Zeile mit Schlüsseln und Zugangsdaten);
+  von Belegen nur den Zeitstempel des letzten.
+- Der Test `packages/backend/tests/integration/leitstand-heartbeat.test.ts` füllt die Datenbank mit „Kanarienvögeln" (Namen, Artikel,
+  Beträge, E-Mail-Adressen, Geräte-IPs, Geheimnisse) und prüft, dass keiner davon in der gesendeten Meldung steht.
+
+Hinweis zur Rechtslage: Die Meldung enthält keine personenbezogenen Daten der Gäste oder Mitarbeiter, wohl aber
+die Firmenbezeichnung und Kassen-IDs Ihrer Kunden. Nehmen Sie die Status-Meldung in den Wartungsvertrag auf
+(Umfang, Zweck, Zugriff auf den Leitstand) — das hier ist keine Rechtsberatung.
+
+### 11.2 Einrichtung, Schritt für Schritt
+
+1. **Im Leitstand die Box anlegen.** Sie bekommen die **URL** (`https://…/api/v1/heartbeat`) und das **Token dieser
+   Box** (je Kasse ein eigenes). Das Token ist ein **Geheimnis** wie die `MASTER_PASSPHRASE`: nicht in Chats, Tickets
+   oder ins Repo.
+2. **`leitstand.json` anlegen:** `ops/leitstand.example.json` kopieren, `url` und `token` eintragen:
+
+   ```json
+   {
+     "url": "https://leitstand.example.at/api/v1/heartbeat",
+     "token": "das-token-dieser-box"
+   }
+   ```
+
+   Die Datei **neben den Installer** legen: Windows neben `Kassa-Setup.cmd`, Offline-Paket in den Paketordner,
+   Linux/macOS in den aktuellen Ordner (oder `KASSA_LEITSTAND_KONFIG=/pfad/leitstand.json`, Windows
+   `-LeitstandKonfig <Pfad>`). **Niemals einchecken** (`.gitignore` schützt `ops/leitstand.json` und
+   `ops/leitstand*.local.json`). Felder mit `_` am Anfang sind Kommentare; Tippfehler in Feldnamen und nicht
+   ersetzte Platzhalter (`ERSETZEN`) meldet der Installer — die Meldungen nennen nie einen Wert.
+   Erlaubt im Token: Buchstaben, Ziffern und `. _ ~ : + / = -`, 8–512 Zeichen (alles andere macht in der `.env`
+   Ärger — vor allem `$`, das Docker Compose als Variable liest).
+3. **Erst ansehen, dann einrichten.** Windows:
+
+   ```powershell
+   # zeigt den Plan (Token maskiert), ändert nichts:
+   powershell -ExecutionPolicy Bypass -File ops\install.ps1 -Trockenlauf -LeitstandKonfig D:\leitstand.json
+   # echt: leitstand.json neben Kassa-Setup.cmd legen und doppelklicken (Administrator), oder
+   powershell -ExecutionPolicy Bypass -File ops\install.ps1 -LeitstandKonfig D:\leitstand.json
+   ```
+
+   Linux/macOS: `KASSA_TROCKENLAUF=1 bash ops/install.sh`, dann `bash ops/install.sh` (mit `leitstand.json` im
+   aktuellen Ordner).
+
+   Der Schritt schreibt **`LEITSTAND_URL`** und **`LEITSTAND_TOKEN`** in die `.env` der Box — die Kassa im Container
+   braucht das Token zum Senden —, dazu **`LEITSTAND_HOSTNAME`** (Rechnername) und **`LEITSTAND_OS`**. Dann baut
+   der Installer die Container wie gewohnt und startet sie mit den neuen Werten. Er verändert **nur diese Zeilen**:
+   die `.env` wird atomar ersetzt (temporäre Datei + Austausch), und **vor** dem Ersetzen wird geprüft, dass sich
+   alle übrigen Zeilen (`MASTER_PASSPHRASE`, `JWT_SECRET`, Datenbankpasswort …) nicht geändert haben; im Zweifel
+   passiert nichts. Das Token steht in keiner Konsolenausgabe, keinem Log und keiner Statusdatei.
+4. **Kontrolle:** **Einstellungen → System → Leitstand** zeigt *Aktiv* mit dem Hostnamen des Leitstands und der
+   letzten Meldung; **„Testmeldung senden"** schickt sofort eine Meldung und zeigt HTTP-Status, Dauer und
+   Hinweise des Leitstands (Fehlertexte: 11.4). Im Leitstand erscheint die Box spätestens nach einer Minute.
+
+| Parameter (Windows) | Wirkung |
+|---|---|
+| `-LeitstandKonfig <Pfad>` | Pfad zur `leitstand.json` (sonst: neben dem Installer / neben `Kassa-Setup.cmd` / aktueller Ordner) |
+| `-Leitstand` | Schritt erzwingen (auch mit `-OhneDocker`) und fehlende Konfiguration melden |
+| `-OhneLeitstand` | Schritt überspringen |
+| `-Trockenlauf` | nur die geplanten Schritte anzeigen (zusammen mit der Fernwartung, falls beides bereitliegt), **nichts** verändern |
+
+Linux/macOS: `KASSA_LEITSTAND_KONFIG`, `KASSA_LEITSTAND=1`, `KASSA_OHNE_LEITSTAND=1`, `KASSA_TROCKENLAUF=1`.
+
+**Bestandskassen nachrüsten:** den Installer (`Kassa-Setup.cmd` mit `leitstand.json` daneben) **einfach erneut
+ausführen** — Datenbank und `.env` bleiben, nur die Leitstand-Zeilen kommen dazu. Dieselbe Datei noch einmal =
+„unverändert" (die `.env` wird nicht einmal angefasst). **Token tauschen:** neue `leitstand.json`, Installer erneut —
+das alte Token wird ersetzt. **Ohne** `leitstand.json` bleibt alles, wie es ist: bereits eingetragene Werte werden
+nie entfernt. `LEITSTAND_HOSTNAME` wird nur eingetragen, wenn er fehlt (ein von Hand geänderter Name bleibt);
+`LEITSTAND_OS` folgt dem Installer.
+
+**Abschalten:** die `LEITSTAND_*`-Zeilen aus der `.env` löschen, dann `docker compose up -d`. (Oder die Box im
+Leitstand deaktivieren — sie bekommt dann `401`, die Karte zeigt es.)
+
+**Von Hand statt per Installer:** die Variablen aus dem Abschnitt „Leitstand" der `.env.example` in die `.env`
+übernehmen und `docker compose up -d` ausführen. Zusätzlich gibt es `LEITSTAND_INTERVALL_SEKUNDEN` (Standard 60,
+30–300). `LEITSTAND_INSECURE_HTTP=true` erlaubt `http://` **nur für lokale Tests** und wird von der
+Compose-Datei bewusst nicht an den Container durchgereicht.
+
+### 11.3 Wie die Meldung funktioniert — und welche Störungen sie nennt
+
+- **Intervall** 60 s (30–300 s einstellbar; der Leitstand darf es in seiner Antwort vorgeben, begrenzt auf 30–300 s).
+  Die erste Meldung kommt 5–15 s nach dem Start des Backends; die Zeitpunkte streuen leicht (bis +10 %), damit nicht
+  alle Boxen gleichzeitig senden.
+- **Sicherheit der Verbindung:** nur `https://`; die Zertifikatsprüfung wird **nie** abgeschaltet; **keine
+  Weiterleitungen** (ein Redirect auf einen anderen Host würde das Token mitnehmen); Zeitlimit 10 s; Antwort höchstens
+  64 KB; Authentifizierung per `Authorization: Bearer <Token>`.
+- **Kein Einfluss auf den Kassenbetrieb:** eigener Timer (nie zwei Meldungen gleichzeitig, Zeitlimit auch für das
+  Zusammenstellen), Fehler werden abgefangen. Bei Fehlschlägen wartet die Box exponentiell länger (2×, 4× … bis
+  höchstens 5 Minuten) und kehrt nach einem Erfolg zum Intervall zurück; ein `Retry-After` des Leitstands wird
+  beachtet. Im Log steht dieselbe Meldung höchstens einmal je Minute, nie das Token, von der Adresse nur der Hostname.
+  Ist das Internet oder der Leitstand weg, läuft die Kassa unverändert weiter.
+- **Fehlt eine Quelle, fehlt das Feld** — es wird nichts geraten (z. B. ohne laufenden Drucker-Keep-Alive keine
+  `drucker[]`).
+
+Die Störungen im Feld `fehler[]` (stabiler Code; die Texte enthalten keine sich ständig ändernden Zahlen):
+
+| Code | Schwere | Wann |
+|---|---|---|
+| `db.nicht-erreichbar` | fehler | Datenbank antwortet nicht (die Box meldet das trotzdem, ohne die Daten, die an der Datenbank hängen) |
+| `sicherung.veraltet` | fehler / warnung | DB-Sicherung oder DEP-Archiv älter als `DB_BACKUP_MAX_AGE_STUNDEN`/`DEP_BACKUP_MAX_AGE_STUNDEN` (Standard 26 h) = fehler; Off-Site-Sicherung älter als 26 h = warnung. „Seit" = letzte Sicherung + Grenze |
+| `drucker.offline` | warnung | Drucker seit **mehr als 5 Minuten** nicht erreichbar (laut Keep-Alive) |
+| `bonierung.fehlgeschlagen` | fehler (warnung, wenn nur ein Zweitdrucker) | Bonierungen der **letzten 15 Minuten**, bei denen ein Ziel (KDS-Station/Bonierdrucker) den Bon nicht bekam — der Text nennt die Anzahl |
+| `zahlterminal.nicht-erreichbar` | warnung | die letzte Verbindung zum Kartenterminal scheiterte (höchstens 24 h her) |
+| `signatur.ausgefallen` | fehler | Signatureinheit als ausgefallen markiert |
+| `signatur.zertifikat-abgelaufen` / `signatur.zertifikat-laeuft-ab` | fehler / warnung | SEE-Zertifikat abgelaufen / läuft in höchstens 30 Tagen ab |
+| `speicher.knapp` / `speicher.kritisch` | warnung / fehler | weniger als 10 % oder 5 GB frei = knapp; weniger als 5 % oder 2 GB frei = kritisch (dieselben Grenzen wie die Speicher-Anzeige der Kassa) — nur auf Boxen, wo der Plattenplatz verlässlich messbar ist (11.5) |
+
+### 11.4 Wenn etwas hakt
+
+| Anzeige der Karte / Testmeldung | Bedeutung / Abhilfe |
+|---|---|
+| **Nicht eingerichtet** | `LEITSTAND_URL`/`LEITSTAND_TOKEN` fehlen in der `.env` → Installer mit `leitstand.json` ausführen |
+| „Die vorhandene Einstellung ist fehlerhaft: LEITSTAND_URL muss mit https:// beginnen" (o. ä.) | Adresse oder Token in der `.env` unbrauchbar → Installer erneut mit korrekter `leitstand.json` |
+| „Anmeldung abgelehnt (401)" | Token falsch (Kopierfehler) oder die Box wurde im Leitstand deaktiviert/gelöscht |
+| „Leitstand lehnt die Meldung ab (400)" | Vertrag/Version passt nicht — Kassa bzw. Leitstand aktualisieren; der Grund des Leitstands steht dabei |
+| „Zu viele Meldungen (429)" | der Leitstand bremst diese Box; sie wartet von selbst — „Testmeldung" nicht in kurzer Folge klicken |
+| „Zeitüberschreitung (10 s)", „Verbindungs-Zeitüberschreitung", „Verbindung abgelehnt", „Verbindung unterbrochen", „Server nicht gefunden (DNS)", „Server nicht erreichbar (Netzwerk)", „Netzwerkfehler (…)" | Internet/DNS/Firewall der Box: ausgehend **HTTPS (TCP 443)** zum Leitstand muss erlaubt sein, eingehend wird nichts gebraucht |
+| „Fehler beim Leitstand (HTTP 5xx)" | der Leitstand selbst hat gerade ein Problem — die Box versucht es mit Wartezeit weiter, nichts zu tun |
+| „Unerwartete Antwort des Leitstands (HTTP …)" (z. B. 404) | die Adresse stimmt nicht (Pfad `/api/v1/heartbeat` prüfen) |
+| „TLS-Zertifikat des Servers ist ungültig" | Zertifikat des Leitstands abgelaufen, falscher Hostname in der URL oder **falsche Uhr/falsches Datum** der Box. Die Prüfung bleibt immer an |
+| „Server verlangt eine Umleitung (wird nicht befolgt)" | die URL zeigt auf eine Weiterleitung (alter Host, `http`→`https`) → die endgültige Adresse eintragen |
+| „Antwort des Leitstands nicht lesbar" / „… ist zu groß" | etwas anderes als der Leitstand antwortet (Anmeldeseite eines WLANs, Proxy) |
+| „Leitstand hat die Meldung nicht angenommen (ok=false)" | der Leitstand erreicht die Box, lehnt die Meldung aber ab — die Hinweise der Testmeldung nennen den Grund |
+| „Meldung konnte nicht erstellt werden" / „verletzt den Vertrag (Programmfehler)" | Fehler in der Kassa — `docker compose logs backend`, bitte melden |
+| Installer: „Feld 'token' hat ein unerwartetes Format" / „Platzhalter … nicht ersetzt" | `leitstand.json` prüfen (erlaubte Token-Zeichen: Buchstaben, Ziffern, `. _ ~ : + / = -`) |
+| Installer: „Die .env … nicht gefunden" | der Schritt braucht die `.env` — Installer ohne `-OhneDocker` vollständig laufen lassen |
+
+### 11.5 Grenzen (ehrlich)
+
+- **Freier Plattenplatz** ist unter **Windows mit Docker Desktop nicht verlässlich** zu ermitteln: Im Container sieht man
+  die virtuelle Platte der Docker-VM (meist ~1 TB, fast leer), nicht die des PCs. Dort wird er deshalb **nicht gemeldet**
+  (die vorhandene Monitoring-Anzeige hat dieselbe Einschränkung). Auf Linux-Boxen (Mini-PC, Raspberry Pi) wird er
+  gemeldet. Wer die Windows-Platte überwachen will, braucht dafür einen Dienst auf dem PC selbst.
+- **Kartenterminal:** es wird nie aktiv sondiert (kein Verbindungsaufbau, der nicht für eine Zahlung gedacht ist) —
+  „erreichbar" beruht auf dem **letzten Zahlungsversuch** (höchstens 24 Stunden alt; ohne Zahlung unbekannt).
+- **Drucker** nur mit aktivem Keep-Alive (Einstellungen → System → Drucker-Status, Standard 60 s); eine Störung gibt es
+  erst nach 5 Minuten Beobachtung — nach einem Neustart des Backends beginnt diese Zählung neu.
+- **Rechnername/Betriebssystem** kommen vom Installer (`.env`); benennt man den PC um, `LEITSTAND_HOSTNAME` anpassen.
+- **Laufzeit** ist die des Systems im Container (unter Docker Desktop die der Docker-VM, nicht exakt die Windows-Laufzeit).
+- **Neue Version verfügbar:** Abfrage bei GitHub (wie die Update-Anzeige), im Hintergrund höchstens alle 10 Minuten;
+  ohne Internet fehlt die Angabe.
+- Der Zeitpunkt der Meldung ist die **Uhr der Box**; geht sie stark falsch, scheitert zudem die TLS-Prüfung.
+- Ob die Box gerade **läuft**, erkennt der Leitstand am Ausbleiben der Meldungen — die Box kann einen eigenen Ausfall
+  nicht melden.
