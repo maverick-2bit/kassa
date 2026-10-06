@@ -48,11 +48,23 @@ services:
       # Fernwartungs-Status (fernwartung-status.json, vom Installer geschrieben): dasselbe
       # Volume, aber NUR LESEND eingehängt — das Backend zeigt ihn an, kann ihn nicht ändern.
       FERNWARTUNG_STATUS_DIR: /control-ro
+      # Leitstand (Status-Meldung dieser Box an die zentrale Übersicht) — opt-in: ohne
+      # LEITSTAND_URL UND LEITSTAND_TOKEN (vom Installer in die .env geschrieben) tut das Backend
+      # nichts, es entsteht kein Netzverkehr. Rechnername/Betriebssystem des PCs sind im
+      # Container nicht ermittelbar — der Installer trägt sie ebenfalls ein.
+      LEITSTAND_URL:                ${LEITSTAND_URL:-}
+      LEITSTAND_TOKEN:              ${LEITSTAND_TOKEN:-}
+      LEITSTAND_INTERVALL_SEKUNDEN: ${LEITSTAND_INTERVALL_SEKUNDEN:-}
+      LEITSTAND_HOSTNAME:           ${LEITSTAND_HOSTNAME:-}
+      LEITSTAND_OS:                 ${LEITSTAND_OS:-}
+      # Statusdateien des Off-Site-Backups (nur lesend eingehängt) — für die Status-Meldung
+      BACKUP_STATUS_DIR: /backup-status
     volumes:
       - db_backups:/data/db-backups
       - dep_backups:/data/dep-backups
       - update_control:/control
       - update_control:/control-ro:ro
+      - backup_status:/backup-status:ro
     healthcheck:
       # Check mit Node selbst (garantiert im Image) statt wget: busybox-wget +
       # localhost-Auflösung erwiesen sich im Erstlauf als unzuverlässig
