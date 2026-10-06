@@ -34,6 +34,18 @@ export function relativeZeit(iso: string | null | undefined, jetzt: number = Dat
   return RELATIV.format(Math.round(diff / 86400), 'day')
 }
 
+/**
+ * Wie `relativeZeit`, aber für etwas, das schon geschehen ist („letzte Meldung"): nie in der
+ * Zukunftsform. Die Uhr dieses Geräts kann hinter der der Kasse zurückliegen (oder die Anzeige ein
+ * paar Sekunden hinter der Abfrage) — dann stünde dort „gleich" für eine Meldung, die längst da ist.
+ */
+export function vergangeneZeit(iso: string | null | undefined, jetzt: number = Date.now()): string {
+  if (!iso) return ''
+  const t = new Date(iso).getTime()
+  if (Number.isNaN(t)) return ''
+  return relativeZeit(iso, Math.max(jetzt, t))
+}
+
 /** '06.10.2026, 14:05' aus einem ISO-Zeitpunkt (Wiener Zeit; leer, wenn nicht lesbar) */
 export function datumUhrzeit(iso: string | null | undefined): string {
   if (!iso) return ''
@@ -105,7 +117,7 @@ export function LeitstandAnzeige({ status, laedt, fehler, jetzt, testErgebnis, t
             <div>
               <dt className="text-ink-muted">Letzte Meldung</dt>
               <dd data-testid="leitstand-letzte" className="mt-0.5 font-medium text-ink" title={datumUhrzeit(letzte)}>
-                {letzte ? relativeZeit(letzte, jetzt) : <span className="font-normal text-ink-subtle">noch keine</span>}
+                {letzte ? vergangeneZeit(letzte, jetzt) : <span className="font-normal text-ink-subtle">noch keine</span>}
               </dd>
             </div>
             <div>
@@ -210,6 +222,8 @@ function LeitstandKarteAdmin() {
     const id = setInterval(() => setJetzt(Date.now()), 5_000)
     return () => clearInterval(id)
   }, [])
+  // …und mit jeder neuen Abfrage zieht die Bezugszeit nach (sonst hinkt die Anzeige bis zu 5 s hinterher)
+  useEffect(() => { setJetzt(Date.now()) }, [statusQ.dataUpdatedAt])
 
   const test = useMutation({
     mutationFn: () => systemApi.leitstandTest(),

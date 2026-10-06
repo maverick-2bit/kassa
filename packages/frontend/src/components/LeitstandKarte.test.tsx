@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { LeitstandStatus, LeitstandTestErgebnis } from '@kassa/shared'
-import { LeitstandAnzeige, datumUhrzeit, relativeZeit } from './LeitstandKarte'
+import { LeitstandAnzeige, datumUhrzeit, relativeZeit, vergangeneZeit } from './LeitstandKarte'
 
 const JETZT = new Date('2026-10-06T12:00:00.000Z').getTime()
 const vor = (sek: number) => new Date(JETZT - sek * 1000).toISOString()
@@ -54,6 +54,26 @@ describe('relativeZeit', () => {
   })
 })
 
+describe('vergangeneZeit', () => {
+  it('Vergangenes wie relativeZeit', () => {
+    expect(vergangeneZeit(vor(3), JETZT)).toBe('gerade eben')
+    expect(vergangeneZeit(vor(35), JETZT)).toBe('vor 35 Sekunden')
+    expect(vergangeneZeit(vor(120), JETZT)).toBe('vor 2 Minuten')
+  })
+
+  it('Zukunft (Uhr des Geräts geht nach, Anzeige hinkt der Abfrage hinterher) → „gerade eben", nie „gleich" oder „in …"', () => {
+    expect(vergangeneZeit(in_(3), JETZT)).toBe('gerade eben')
+    expect(vergangeneZeit(in_(45), JETZT)).toBe('gerade eben')
+    expect(vergangeneZeit(in_(3600), JETZT)).toBe('gerade eben')
+  })
+
+  it('leer oder unlesbar → leer', () => {
+    expect(vergangeneZeit(null, JETZT)).toBe('')
+    expect(vergangeneZeit(undefined, JETZT)).toBe('')
+    expect(vergangeneZeit('gestern', JETZT)).toBe('')
+  })
+})
+
 describe('datumUhrzeit', () => {
   it('ISO → TT.MM.JJJJ, HH:MM in Wiener Zeit', () => {
     expect(datumUhrzeit('2026-10-06T12:05:00.000Z')).toMatch(/^06\.10\.2026,? 14:05$/)
@@ -77,6 +97,13 @@ describe('LeitstandAnzeige — aktiv', () => {
     expect(h).toContain('Die letzte Meldung wurde angenommen')
     expect(h).toContain('>Testmeldung senden<')
     expect(h).not.toContain('fehlgeschlagen')
+  })
+
+  it('letzte Meldung „in der Zukunft" (Uhr des Geräts geht nach): „gerade eben" statt „gleich"; die nächste behält ihre Zukunftsform', () => {
+    const h = html({ status: { ...AKTIV, letzteErfolgreicheMeldungAm: in_(5), naechsterVersuchAm: in_(65) } })
+    expect(h).toMatch(/data-testid="leitstand-letzte"[^>]*>gerade eben</)
+    expect(h).not.toMatch(/data-testid="leitstand-letzte"[^>]*>(gleich|in )/)
+    expect(h).toContain('in 1 Minute')
   })
 
   it('der Zeitpunkt der letzten Meldung steht als Tooltip (Datum und Uhrzeit)', () => {
