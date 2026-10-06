@@ -31,7 +31,14 @@
 #   KASSA_FERNWARTUNG=1          Schritt erzwingen (auch mit KASSA_OHNE_DOCKER=1)
 #   KASSA_OHNE_FERNWARTUNG=1     Schritt überspringen
 #   KASSA_FERNWARTUNG_NEU=1      Bereits zugeordnetes Gerät erneut zuordnen (--reassign)
-#   KASSA_TROCKENLAUF=1          NUR die geplanten Fernwartungs-Schritte zeigen (Token maskiert)
+#   KASSA_TROCKENLAUF=1          NUR die geplanten Fernwartungs- und Leitstand-Schritte zeigen (Token maskiert)
+#
+# Leitstand (optional, siehe ops/DEPLOYMENT.md): Liegt eine leitstand.json im aktuellen Ordner (oder
+# neben diesem Skript, oder KASSA_LEITSTAND_KONFIG=/pfad/leitstand.json), trägt das Skript
+# LEITSTAND_URL und LEITSTAND_TOKEN in die .env ein — die Kassa meldet dann alle ~60 s ihren
+# technischen Zustand an den Leitstand. Ohne Datei bleibt alles, wie es ist.
+#   KASSA_LEITSTAND=1            Schritt erzwingen (auch mit KASSA_OHNE_DOCKER=1) und fehlende Konfiguration melden
+#   KASSA_OHNE_LEITSTAND=1       Schritt überspringen
 #
 set -euo pipefail
 
@@ -101,6 +108,32 @@ fw_bibliothek_laden() {
   rm -f "$dl"; return 1
 }
 
+# leitstand.json: ausdrücklicher Pfad → aktueller Ordner → neben diesem Skript (leer, wenn keine)
+ld_konfig_finden() {
+  local k
+  if [ -n "${KASSA_LEITSTAND_KONFIG:-}" ]; then printf '%s' "$KASSA_LEITSTAND_KONFIG"; return 0; fi
+  for k in "$PWD/leitstand.json" "$SKRIPT_DIR/leitstand.json"; do
+    [ -f "$k" ] && { printf '%s' "$k"; return 0; }
+  done
+  return 1
+}
+
+# Bibliothek laden: neben dem Skript (Checkout) → im gespiegelten Code → direkt von GitHub.
+# Liefert 0, wenn die Funktionen verfügbar sind. NIE fatal.
+ld_bibliothek_laden() {
+  local k dl
+  for k in "$SKRIPT_DIR/leitstand.sh" "$KASSA_DIR/ops/leitstand.sh"; do
+    # shellcheck disable=SC1090
+    [ -f "$k" ] && { . "$k"; return 0; }
+  done
+  dl="$(mktemp 2>/dev/null)" || return 1
+  if curl -fsSL -o "$dl" "https://raw.githubusercontent.com/${REPO}/${KASSA_BRANCH}/ops/leitstand.sh" 2>/dev/null; then
+    # shellcheck disable=SC1090
+    . "$dl"; rm -f "$dl"; return 0
+  fi
+  rm -f "$dl"; return 1
+}
+
 # Fehlendes Debian/Ubuntu-Paket nachinstallieren (nur Linux, nur mit apt-get)
 linux_paket() { # $1 = Befehl, $2 = Paketname
   command -v "$1" >/dev/null 2>&1 && return 0
@@ -111,15 +144,22 @@ linux_paket() { # $1 = Befehl, $2 = Paketname
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Trockenlauf: NUR die geplanten Fernwartungs-Schritte zeigen, nichts verändern
+# Trockenlauf: NUR die geplanten Fernwartungs- und Leitstand-Schritte zeigen, nichts verändern
 # ─────────────────────────────────────────────────────────────────────────────
 if [ "${KASSA_TROCKENLAUF:-0}" = "1" ]; then
   hinweis "Trockenlauf: Es wird nichts installiert oder verändert — die Kassa-Installation selbst"
-  hinweis "wird nicht simuliert, angezeigt werden nur die Schritte der Fernwartung."
+  hinweis "wird nicht simuliert, angezeigt werden nur die Schritte der Fernwartung und des Leitstands."
   fw_k="$(fw_konfig_finden || true)"
-  [ -n "$fw_k" ] || abbruch "Keine fernwartung.json gefunden (in den aktuellen Ordner legen oder KASSA_FERNWARTUNG_KONFIG=<Pfad> setzen)."
-  fw_bibliothek_laden || abbruch "Fernwartungs-Bibliothek (ops/fernwartung.sh) nicht gefunden und nicht ladbar."
-  ( set +e; fw_ausfuehren "$fw_k" "${KASSA_FERNWARTUNG_NAME:-}" "${KASSA_FERNWARTUNG_NEU:-0}" 1 )
+  ld_k="$(ld_konfig_finden || true)"
+  { [ -n "$fw_k" ] || [ -n "$ld_k" ]; } || abbruch "Weder fernwartung.json noch leitstand.json gefunden (in den aktuellen Ordner legen oder KASSA_FERNWARTUNG_KONFIG / KASSA_LEITSTAND_KONFIG=<Pfad> setzen)."
+  if [ -n "$fw_k" ]; then
+    fw_bibliothek_laden || abbruch "Fernwartungs-Bibliothek (ops/fernwartung.sh) nicht gefunden und nicht ladbar."
+    ( set +e; fw_ausfuehren "$fw_k" "${KASSA_FERNWARTUNG_NAME:-}" "${KASSA_FERNWARTUNG_NEU:-0}" 1 )
+  fi
+  if [ -n "$ld_k" ]; then
+    ld_bibliothek_laden || abbruch "Leitstand-Bibliothek (ops/leitstand.sh) nicht gefunden und nicht ladbar."
+    ( set +e; ld_ausfuehren "$ld_k" "$KASSA_DIR" 1 "$PLATTFORM" )
+  fi
   exit 0
 fi
 
@@ -233,6 +273,28 @@ env_port() { # $1 = Name, $2 = Default
   v="$(grep -E "^$1=" "$envf" 2>/dev/null | head -1 | cut -d= -f2 | tr -dc '0-9')"
   [ -n "$v" ] && echo "$v" || echo "$2"
 }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 3a. Leitstand (optional): URL + Token der Status-Meldung in die .env eintragen.
+#     Liegt eine leitstand.json bereit, schreibt der Schritt LEITSTAND_URL und LEITSTAND_TOKEN in die
+#     .env der Box (die Kassa im Container braucht das Token zum Senden). Ohne Datei passiert nichts —
+#     bereits eingetragene Werte bleiben unangetastet. Bewusst VOR dem Container-Build: Docker Compose
+#     liest die .env beim Start. Das Token erscheint in keiner Ausgabe. Fehler hier brechen die
+#     Kassa-Installation NIE ab.
+# ─────────────────────────────────────────────────────────────────────────────
+if [ "${KASSA_OHNE_LEITSTAND:-0}" != "1" ]; then
+  ld_k="$(ld_konfig_finden || true)"
+  if [ -n "$ld_k" ] || [ "${KASSA_LEITSTAND:-0}" = "1" ]; then
+    if ld_bibliothek_laden; then
+      [ -n "$ld_k" ] || ld_k="$PWD/leitstand.json"
+      ( set +e; ld_ausfuehren "$ld_k" "$KASSA_DIR" 0 "$PLATTFORM" ) || true
+    else
+      hinweis "Leitstand übersprungen: Bibliothek (ops/leitstand.sh) nicht ladbar. Die Kassa wird trotzdem installiert — später erneut ausführen."
+    fi
+  elif [ "${KASSA_OHNE_DOCKER:-0}" != "1" ]; then
+    printf '\n   (Leitstand: keine leitstand.json gefunden — übersprungen. Siehe ops/DEPLOYMENT.md)\n'
+  fi
+fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 3b. Fernwartung (optional, nur Linux): TeamViewer Host installieren + dem Konto zuordnen

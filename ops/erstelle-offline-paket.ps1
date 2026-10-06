@@ -14,6 +14,8 @@
 #     fernwartung.ps1             <- Fernwartungs-Schritt (TeamViewer Host), siehe unten
 #     fernwartung.example.json    <- Vorlage für fernwartung.json
 #     TeamViewer_Host.msi / .exe  <- NUR mit -FernwartungKonfig (optional)
+#     leitstand.ps1               <- Leitstand-Schritt (Status-Meldung), siehe unten
+#     leitstand.example.json      <- Vorlage für leitstand.json
 #     LIES-MICH.txt
 #
 # Fernwartung (optional): Mit -FernwartungKonfig <Pfad zur fernwartung.json> (oder einer
@@ -21,6 +23,10 @@
 # Host-Installer (msiPfad / hostInstallerUrl) ins Paket. Die fernwartung.json selbst wird
 # NICHT kopiert — sie enthält das Token. Wer die Zuordnung zum TeamViewer-Konto schon beim
 # Installieren am Ziel-PC will, legt sie von Hand in den Paketordner (siehe ops/DEPLOYMENT.md).
+#
+# Leitstand (optional): Das Paket enthält leitstand.ps1 und die Vorlage leitstand.example.json.
+# Die leitstand.json selbst (enthält das Token dieser Box) wird NICHT kopiert — wer die Status-
+# Meldung schon bei der Installation am Ziel-PC einrichten will, legt sie von Hand in den Paketordner.
 #
 # Den Ordner auf einen USB-Stick kopieren -> am Ziel-PC (ganz ohne Internet)
 # Kassa-Setup-Offline.cmd doppelklicken.
@@ -118,8 +124,8 @@ Schritt 'Lege Code + Installer ins Paket'
 Copy-Item $codeZip (Join-Path $Ziel 'code.zip') -Force
 Copy-Item (Join-Path $codeDir 'ops\install-offline.ps1')     (Join-Path $Ziel 'install-offline.ps1') -Force
 Copy-Item (Join-Path $codeDir 'ops\Kassa-Setup-Offline.cmd') (Join-Path $Ziel 'Kassa-Setup-Offline.cmd') -Force
-# Fernwartungs-Schritt (optional zur Laufzeit) + Vorlage der Konfiguration
-foreach ($datei in @('fernwartung.ps1', 'fernwartung.example.json')) {
+# Fernwartungs- und Leitstand-Schritt (optional zur Laufzeit) + Vorlagen der Konfiguration
+foreach ($datei in @('fernwartung.ps1', 'fernwartung.example.json', 'leitstand.ps1', 'leitstand.example.json')) {
   $quellDatei = Join-Path $codeDir ('ops\' + $datei)
   if (Test-Path -LiteralPath $quellDatei) { Copy-Item $quellDatei (Join-Path $Ziel $datei) -Force }
 }
@@ -178,6 +184,11 @@ ordnet den PC Ihrem TeamViewer-Konto zu. Ohne Internet merkt sich TeamViewer die
 Zuordnung und fuehrt sie aus, sobald der PC online ist - dann das Setup noch einmal
 doppelklicken, damit die Kassa die Fernwartung anzeigt. Die fernwartung.json
 enthaelt Zugangsdaten: nur auf Ihrem eigenen Stick aufbewahren.
+
+Leitstand (optional): Liegt neben Kassa-Setup-Offline.cmd eine Datei leitstand.json
+(Vorlage: leitstand.example.json), traegt das Setup die Status-Meldung an den Leitstand
+in die .env ein. Die leitstand.json enthaelt das Token dieser Box: nur auf Ihrem eigenen
+Stick aufbewahren.
 "@
 Set-Content -Path (Join-Path $Ziel 'LIES-MICH.txt') -Value $liesMich -Encoding utf8
 

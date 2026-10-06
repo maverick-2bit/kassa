@@ -1,0 +1,9 @@
+{
+  "_hilfe": "VORLAGE mit Platzhaltern. Kopieren nach leitstand.json (NEBEN den Installer legen, NIE ins Repo einchecken - die echte Datei enthaelt das Token dieser Box). Felder, die mit _ beginnen, sind Kommentare. Platzhalter 'ERSETZEN' muessen durch echte Werte ersetzt werden. Beschreibung: ops/DEPLOYMENT.md, Abschnitt 'Leitstand (Status-Meldung)'.",
+
+  "_url": "Adresse der Status-Meldung im Leitstand (https://, mit Pfad). Nennt der Betreiber des Leitstands.",
+  "url": "https://ERSETZEN-DURCH-DEN-HOST-DES-LEITSTANDS/api/v1/heartbeat",
+
+  "_token": "Das Token DIESER Box (je Kasse ein eigenes). GEHEIMNIS: nicht in Chats, Tickets oder ins Repo. Erlaubt sind Buchstaben, Ziffern und . _ ~ : + / = -",
+  "token": "ERSETZEN-DURCH-DAS-TOKEN-DIESER-BOX"
+}

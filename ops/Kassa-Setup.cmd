@@ -38,12 +38,25 @@ if %errorlevel% neq 0 (
 
 rem -- 3. Installer ausfuehren --
 rem    Liegt neben dieser Datei eine fernwartung.json, richtet der Installer zusaetzlich
-rem    die Fernwartung (TeamViewer Host) ein - siehe ops/DEPLOYMENT.md.
-if exist "%~dp0fernwartung.json" goto mit_fernwartung
+rem    die Fernwartung (TeamViewer Host) ein; liegt eine leitstand.json daneben, traegt er
+rem    die Status-Meldung an den Leitstand in die .env ein - siehe ops/DEPLOYMENT.md.
+set "MIT_FERNWARTUNG="
+set "MIT_LEITSTAND="
+if exist "%~dp0fernwartung.json" set "MIT_FERNWARTUNG=1"
+if exist "%~dp0leitstand.json" set "MIT_LEITSTAND=1"
+if defined MIT_FERNWARTUNG if defined MIT_LEITSTAND goto mit_beiden
+if defined MIT_FERNWARTUNG goto mit_fernwartung
+if defined MIT_LEITSTAND goto mit_leitstand
 powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\kassa-install.ps1"
+goto installer_fertig
+:mit_beiden
+powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\kassa-install.ps1" -FernwartungKonfig "%~dp0fernwartung.json" -LeitstandKonfig "%~dp0leitstand.json"
 goto installer_fertig
 :mit_fernwartung
 powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\kassa-install.ps1" -FernwartungKonfig "%~dp0fernwartung.json"
+goto installer_fertig
+:mit_leitstand
+powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\kassa-install.ps1" -LeitstandKonfig "%~dp0leitstand.json"
 :installer_fertig
 
 echo.

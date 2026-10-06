@@ -11,6 +11,9 @@
 #   (optional) richtet die Fernwartung ein: TeamViewer Host still installieren und
 #   dem eigenen TeamViewer-Konto zuordnen — nur mit fernwartung.json, siehe
 #   ops/DEPLOYMENT.md, Abschnitt „Fernwartung (TeamViewer Host)"
+#   (optional) richtet den Leitstand ein: URL + Token der Status-Meldung in die .env
+#   schreiben — nur mit leitstand.json, siehe ops/DEPLOYMENT.md, Abschnitt
+#   „Leitstand (Status-Meldung)"
 #
 # Aufruf (PowerShell ALS ADMINISTRATOR, EINE Zeile — umgeht Execution-Policy-
 # und TLS-Stolpersteine frischer Windows-Installationen):
@@ -43,8 +46,19 @@ param(
   [switch]$OhneFernwartung,
   # Bereits zugeordnetes Gerät erneut zuordnen (--reassign; ersetzt Zuordnung, Manager, Richtlinien)
   [switch]$FernwartungNeuZuordnen,
-  # NUR die geplanten Fernwartungs-Schritte anzeigen (Token maskiert) — tut sonst nichts
-  [switch]$Trockenlauf
+  # NUR die geplanten Fernwartungs- und Leitstand-Schritte anzeigen (Token maskiert) — tut sonst nichts
+  [switch]$Trockenlauf,
+
+  # ── Leitstand (Status-Meldung an die zentrale Übersicht) — optional, siehe ops/DEPLOYMENT.md ──
+  # Läuft, sobald eine leitstand.json gefunden wird (neben diesem Installer, neben Kassa-Setup.cmd
+  # oder im aktuellen Ordner) oder -Leitstand gesetzt ist. Trägt LEITSTAND_URL und LEITSTAND_TOKEN
+  # in die .env ein; ohne Datei bleibt alles, wie es ist.
+  # Pfad zur leitstand.json (Standard: wird gesucht)
+  [string]$LeitstandKonfig = '',
+  # Schritt erzwingen (auch zusammen mit -OhneDocker) und fehlende Konfiguration melden
+  [switch]$Leitstand,
+  # Leitstand-Schritt überspringen
+  [switch]$OhneLeitstand
 )
 
 $ErrorActionPreference = 'Stop'
@@ -85,22 +99,59 @@ function Finde-FernwartungBibliothek {
   } catch { return $null }
 }
 
+# Leitstand-Bibliothek (ops\leitstand.ps1) finden: wie die Fernwartungs-Bibliothek — neben diesem
+# Skript, im bereits gespiegelten Code, sonst von GitHub. Pfad oder $null — NIE fatal.
+function Finde-LeitstandBibliothek {
+  $kandidaten = @()
+  if ($PSScriptRoot) { $kandidaten += (Join-Path $PSScriptRoot 'leitstand.ps1') }
+  $kandidaten += (Join-Path $Ziel 'ops\leitstand.ps1')
+  foreach ($k in $kandidaten) { if (Test-Path -LiteralPath $k -PathType Leaf) { return $k } }
+  try {
+    $datei = Join-Path $env:TEMP 'kassa-leitstand.ps1'
+    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/maverick-2bit/kassa/$Branch/ops/leitstand.ps1" -OutFile $datei -UseBasicParsing
+    return $datei
+  } catch { return $null }
+}
+
 Write-Host ''
 Write-Host '=============================================' -ForegroundColor Cyan
 Write-Host ' Kassa POS — Installation / Update (Windows)' -ForegroundColor Cyan
 Write-Host '=============================================' -ForegroundColor Cyan
 
-# ── Trockenlauf: NUR die geplanten Fernwartungs-Schritte zeigen, nichts verändern ─
+# ── Trockenlauf: NUR die geplanten Fernwartungs- und Leitstand-Schritte zeigen, nichts verändern ─
 if ($Trockenlauf) {
   Hinweis 'Trockenlauf: Es wird nichts installiert oder verändert — die Kassa-Installation selbst'
-  Hinweis 'wird nicht simuliert, angezeigt werden nur die Schritte der Fernwartung.'
-  $fwLib = Finde-FernwartungBibliothek
-  if (-not $fwLib) { Fehler 'Fernwartungs-Bibliothek (ops\fernwartung.ps1) nicht gefunden und nicht ladbar.'; exit 1 }
-  . $fwLib
-  $fwKonfigPfad = Finde-FernwartungKonfig -Pfad $FernwartungKonfig -InstallerOrdner $PSScriptRoot
-  if (-not $fwKonfigPfad) { Fehler 'Keine fernwartung.json gefunden (neben dem Installer legen oder -FernwartungKonfig <Pfad> angeben).'; exit 1 }
-  $fwErgebnis = Invoke-FernwartungImInstaller -KonfigPfad $fwKonfigPfad -Name $FernwartungName -NeuZuordnen:$FernwartungNeuZuordnen -Trockenlauf
-  if ($fwErgebnis.Erfolg) { exit 0 } else { exit 1 }
+  Hinweis 'wird nicht simuliert, angezeigt werden nur die Schritte der Fernwartung und des Leitstands.'
+  # Welche Konfigurationen gibt es? (ohne die Bibliotheken zu brauchen: Standardorte)
+  $fwDa = [bool]$FernwartungKonfig
+  $ldDa = [bool]$LeitstandKonfig
+  foreach ($ordner in @($PSScriptRoot, (Get-Location).Path)) {
+    if (-not $ordner) { continue }
+    if (-not $fwDa -and (Test-Path -LiteralPath (Join-Path $ordner 'fernwartung.json') -PathType Leaf)) { $fwDa = $true }
+    if (-not $ldDa -and (Test-Path -LiteralPath (Join-Path $ordner 'leitstand.json') -PathType Leaf)) { $ldDa = $true }
+  }
+  if (-not $fwDa -and -not $ldDa) {
+    Fehler 'Weder fernwartung.json noch leitstand.json gefunden (neben den Installer legen oder -FernwartungKonfig / -LeitstandKonfig <Pfad> angeben).'
+    exit 1
+  }
+  $trockenOk = $true
+  if ($fwDa) {
+    $fwLib = Finde-FernwartungBibliothek
+    if (-not $fwLib) { Fehler 'Fernwartungs-Bibliothek (ops\fernwartung.ps1) nicht gefunden und nicht ladbar.'; exit 1 }
+    . $fwLib
+    $fwKonfigPfad = Finde-FernwartungKonfig -Pfad $FernwartungKonfig -InstallerOrdner $PSScriptRoot
+    $fwErgebnis = Invoke-FernwartungImInstaller -KonfigPfad $fwKonfigPfad -Name $FernwartungName -NeuZuordnen:$FernwartungNeuZuordnen -Trockenlauf
+    if (-not $fwErgebnis.Erfolg) { $trockenOk = $false }
+  }
+  if ($ldDa) {
+    $ldLib = Finde-LeitstandBibliothek
+    if (-not $ldLib) { Fehler 'Leitstand-Bibliothek (ops\leitstand.ps1) nicht gefunden und nicht ladbar.'; exit 1 }
+    . $ldLib
+    $ldKonfigPfad = Finde-LeitstandKonfig -Pfad $LeitstandKonfig -InstallerOrdner $PSScriptRoot
+    $ldErgebnis = Invoke-Leitstand -KonfigPfad $ldKonfigPfad -Ziel $Ziel -Os 'windows' -Trockenlauf
+    if (-not $ldErgebnis.Erfolg) { $trockenOk = $false }
+  }
+  if ($trockenOk) { exit 0 } else { exit 1 }
 }
 
 # ── 0. Administrator? (für Firewall-Regeln nötig) ────────────────────────────
@@ -287,6 +338,38 @@ $ports = [ordered]@{
   'Abholmonitor'      = (Env-Port 'ABHOLMONITOR_PORT' 8085)
   'Ticket-App'        = (Env-Port 'TICKETS_PORT' 8086)
   'Einlass-App'       = (Env-Port 'EINLASS_PORT' 8087)
+}
+
+# ── 4a. Leitstand (optional): URL + Token der Status-Meldung in die .env eintragen ─
+# Liegt eine leitstand.json bereit (neben diesem Installer, neben Kassa-Setup.cmd, im aktuellen
+# Ordner oder per -LeitstandKonfig), schreibt der Schritt LEITSTAND_URL und LEITSTAND_TOKEN in die
+# .env der Box (die Kassa im Container braucht das Token zum Senden). Ohne Datei passiert nichts —
+# bereits eingetragene Werte bleiben unangetastet. Bewusst VOR dem Container-Build: Docker Compose
+# liest die .env beim Start. Das Token erscheint in keiner Ausgabe. Fehler hier brechen die
+# Kassa-Installation NIE ab.
+try {
+  if (-not $OhneLeitstand) {
+    $ldKonfigPfad = $null
+    if ($LeitstandKonfig) { $ldKonfigPfad = $LeitstandKonfig }
+    else {
+      foreach ($ordner in @($PSScriptRoot, (Get-Location).Path)) {
+        if ($ordner -and (Test-Path -LiteralPath (Join-Path $ordner 'leitstand.json') -PathType Leaf)) { $ldKonfigPfad = Join-Path $ordner 'leitstand.json'; break }
+      }
+    }
+    if ($ldKonfigPfad -or $Leitstand) {
+      $ldLib = Finde-LeitstandBibliothek
+      if (-not $ldLib) { throw 'Leitstand-Bibliothek (ops\leitstand.ps1) nicht gefunden und nicht ladbar.' }
+      . $ldLib
+      if (-not $ldKonfigPfad) { $ldKonfigPfad = Join-Path $(if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }) 'leitstand.json' }
+      [void](Invoke-Leitstand -KonfigPfad $ldKonfigPfad -Ziel $Ziel -Os 'windows')
+    } elseif (-not $OhneDocker) {
+      Write-Host ''
+      Write-Host '    (Leitstand: keine leitstand.json gefunden — übersprungen. Siehe ops/DEPLOYMENT.md)' -ForegroundColor DarkGray
+    }
+  }
+} catch {
+  Hinweis ('Leitstand übersprungen: ' + $_.Exception.Message)
+  Hinweis 'Die Kassa wird trotzdem installiert. Leitstand nachholen: Installer erneut ausführen (ops/DEPLOYMENT.md).'
 }
 
 # ── 4b. Fernwartung (optional): TeamViewer Host installieren + dem Konto zuordnen ─

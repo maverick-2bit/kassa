@@ -10,6 +10,8 @@
 #   5. Windows-Firewall + Geräte-URL-Tabelle
 #   (optional) Fernwartung: TeamViewer Host aus dem Paket installieren + dem eigenen
 #   TeamViewer-Konto zuordnen — nur mit fernwartung.json im Paketordner
+#   (optional) Leitstand: URL + Token der Status-Meldung in die .env eintragen — nur mit
+#   leitstand.json im Paketordner
 #
 # Start über Kassa-Setup-Offline.cmd (Doppelklick) im selben Ordner.
 # Erneut ausführen = Update (Daten/.env bleiben erhalten).
@@ -34,8 +36,18 @@ param(
   [switch]$OhneFernwartung,
   # Bereits zugeordnetes Gerät erneut zuordnen (--reassign; ersetzt Zuordnung, Manager, Richtlinien)
   [switch]$FernwartungNeuZuordnen,
-  # NUR die geplanten Fernwartungs-Schritte anzeigen (Token maskiert) — tut sonst nichts
-  [switch]$Trockenlauf
+  # NUR die geplanten Fernwartungs- und Leitstand-Schritte anzeigen (Token maskiert) — tut sonst nichts
+  [switch]$Trockenlauf,
+
+  # ── Leitstand (Status-Meldung an die zentrale Übersicht) — optional, siehe ops/DEPLOYMENT.md ──
+  # Läuft, sobald eine leitstand.json neben diesem Skript (im Paketordner) liegt oder -Leitstand
+  # gesetzt ist. Trägt LEITSTAND_URL und LEITSTAND_TOKEN in die .env ein (die Datei enthält das
+  # Token — von Hand in den Paketordner legen, wie die fernwartung.json).
+  [string]$LeitstandKonfig = '',
+  # Schritt erzwingen (auch zusammen mit -OhneDocker) und fehlende Konfiguration melden
+  [switch]$Leitstand,
+  # Leitstand-Schritt überspringen
+  [switch]$OhneLeitstand
 )
 
 $ErrorActionPreference = 'Stop'
@@ -67,22 +79,54 @@ function Finde-FernwartungBibliothek {
   return $null
 }
 
+# Leitstand-Bibliothek (leitstand.ps1) liegt im Paketordner neben diesem Skript (und nach Schritt 2
+# auch im installierten Code). Kein Download — dies ist die Offline-Variante.
+function Finde-LeitstandBibliothek {
+  foreach ($k in @((Join-Path $paket 'leitstand.ps1'), (Join-Path $Ziel 'ops\leitstand.ps1'))) {
+    if (Test-Path -LiteralPath $k -PathType Leaf) { return $k }
+  }
+  return $null
+}
+
 Write-Host ''
 Write-Host '=====================================================' -ForegroundColor Cyan
 Write-Host ' Kassa POS — Offline-Installation / Update (Windows)' -ForegroundColor Cyan
 Write-Host '=====================================================' -ForegroundColor Cyan
 
-# ── Trockenlauf: NUR die geplanten Fernwartungs-Schritte zeigen, nichts verändern ─
+# ── Trockenlauf: NUR die geplanten Fernwartungs- und Leitstand-Schritte zeigen, nichts verändern ─
 if ($Trockenlauf) {
   Hinweis 'Trockenlauf: Es wird nichts installiert oder verändert — die Kassa-Installation selbst'
-  Hinweis 'wird nicht simuliert, angezeigt werden nur die Schritte der Fernwartung.'
-  $fwLib = Finde-FernwartungBibliothek
-  if (-not $fwLib) { Fehler 'fernwartung.ps1 fehlt im Paketordner (neues Offline-Paket erstellen).'; exit 1 }
-  . $fwLib
-  $fwKonfigPfad = Finde-FernwartungKonfig -Pfad $FernwartungKonfig -InstallerOrdner $paket
-  if (-not $fwKonfigPfad) { Fehler 'Keine fernwartung.json gefunden (in den Paketordner legen oder -FernwartungKonfig <Pfad> angeben).'; exit 1 }
-  $fwErgebnis = Invoke-FernwartungImInstaller -KonfigPfad $fwKonfigPfad -Name $FernwartungName -NeuZuordnen:$FernwartungNeuZuordnen -Trockenlauf
-  if ($fwErgebnis.Erfolg) { exit 0 } else { exit 1 }
+  Hinweis 'wird nicht simuliert, angezeigt werden nur die Schritte der Fernwartung und des Leitstands.'
+  # Welche Konfigurationen gibt es? (ohne die Bibliotheken zu brauchen: Standardorte)
+  $fwDa = [bool]$FernwartungKonfig
+  $ldDa = [bool]$LeitstandKonfig
+  foreach ($ordner in @($paket, (Get-Location).Path)) {
+    if (-not $ordner) { continue }
+    if (-not $fwDa -and (Test-Path -LiteralPath (Join-Path $ordner 'fernwartung.json') -PathType Leaf)) { $fwDa = $true }
+    if (-not $ldDa -and (Test-Path -LiteralPath (Join-Path $ordner 'leitstand.json') -PathType Leaf)) { $ldDa = $true }
+  }
+  if (-not $fwDa -and -not $ldDa) {
+    Fehler 'Weder fernwartung.json noch leitstand.json gefunden (in den Paketordner legen oder -FernwartungKonfig / -LeitstandKonfig <Pfad> angeben).'
+    exit 1
+  }
+  $trockenOk = $true
+  if ($fwDa) {
+    $fwLib = Finde-FernwartungBibliothek
+    if (-not $fwLib) { Fehler 'fernwartung.ps1 fehlt im Paketordner (neues Offline-Paket erstellen).'; exit 1 }
+    . $fwLib
+    $fwKonfigPfad = Finde-FernwartungKonfig -Pfad $FernwartungKonfig -InstallerOrdner $paket
+    $fwErgebnis = Invoke-FernwartungImInstaller -KonfigPfad $fwKonfigPfad -Name $FernwartungName -NeuZuordnen:$FernwartungNeuZuordnen -Trockenlauf
+    if (-not $fwErgebnis.Erfolg) { $trockenOk = $false }
+  }
+  if ($ldDa) {
+    $ldLib = Finde-LeitstandBibliothek
+    if (-not $ldLib) { Fehler 'leitstand.ps1 fehlt im Paketordner (neues Offline-Paket erstellen).'; exit 1 }
+    . $ldLib
+    $ldKonfigPfad = Finde-LeitstandKonfig -Pfad $LeitstandKonfig -InstallerOrdner $paket
+    $ldErgebnis = Invoke-Leitstand -KonfigPfad $ldKonfigPfad -Ziel $Ziel -Os 'windows' -Trockenlauf
+    if (-not $ldErgebnis.Erfolg) { $trockenOk = $false }
+  }
+  if ($trockenOk) { exit 0 } else { exit 1 }
 }
 
 # ── 0. Administrator + Paket-Inhalt prüfen ───────────────────────────────────
@@ -239,6 +283,36 @@ $ports = [ordered]@{
   'Abholmonitor'      = (Env-Port 'ABHOLMONITOR_PORT' 8085)
   'Ticket-App'        = (Env-Port 'TICKETS_PORT' 8086)
   'Einlass-App'       = (Env-Port 'EINLASS_PORT' 8087)
+}
+
+# ── 3a. Leitstand (optional): URL + Token der Status-Meldung in die .env eintragen ─
+# Liegt eine leitstand.json im Paketordner (oder per -LeitstandKonfig), schreibt der Schritt
+# LEITSTAND_URL und LEITSTAND_TOKEN in die .env der Box (die Kassa im Container braucht das Token zum
+# Senden). Ohne Datei passiert nichts — bereits eingetragene Werte bleiben unangetastet. Das Token
+# erscheint in keiner Ausgabe. Fehler hier brechen die Kassa-Installation NIE ab.
+try {
+  if (-not $OhneLeitstand) {
+    $ldKonfigPfad = $null
+    if ($LeitstandKonfig) { $ldKonfigPfad = $LeitstandKonfig }
+    else {
+      foreach ($ordner in @($paket, (Get-Location).Path)) {
+        if ($ordner -and (Test-Path -LiteralPath (Join-Path $ordner 'leitstand.json') -PathType Leaf)) { $ldKonfigPfad = Join-Path $ordner 'leitstand.json'; break }
+      }
+    }
+    if ($ldKonfigPfad -or $Leitstand) {
+      $ldLib = Finde-LeitstandBibliothek
+      if (-not $ldLib) { throw 'leitstand.ps1 fehlt im Paketordner (neues Offline-Paket erstellen).' }
+      . $ldLib
+      if (-not $ldKonfigPfad) { $ldKonfigPfad = Join-Path $paket 'leitstand.json' }
+      [void](Invoke-Leitstand -KonfigPfad $ldKonfigPfad -Ziel $Ziel -Os 'windows')
+    } elseif (-not $OhneDocker) {
+      Write-Host ''
+      Write-Host '    (Leitstand: keine leitstand.json im Paketordner — übersprungen. Siehe ops/DEPLOYMENT.md)' -ForegroundColor DarkGray
+    }
+  }
+} catch {
+  Hinweis ('Leitstand übersprungen: ' + $_.Exception.Message)
+  Hinweis 'Die Kassa wird trotzdem installiert. Leitstand nachholen: Setup erneut ausführen (ops/DEPLOYMENT.md).'
 }
 
 # ── 3b. Fernwartung (optional): TeamViewer Host installieren + dem Konto zuordnen ─

@@ -18,3 +18,8 @@ db-backups/
 # Assignment-ID) und gehoert NIE ins Repo. Vorlage: ops/fernwartung.example.json
 ops/fernwartung.json
 ops/fernwartung*.local.json
+
+# Leitstand (Status-Meldung der Box): die echte Konfiguration enthaelt das Token dieser Box
+# und gehoert NIE ins Repo. Vorlage: ops/leitstand.example.json
+ops/leitstand.json
+ops/leitstand*.local.json
