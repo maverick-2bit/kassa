@@ -40,6 +40,21 @@ const ConfigSchema = z.object({
   /** Anzahl DB-Backups die aufbewahrt werden (ältere werden gelöscht) */
   DB_BACKUP_RETENTION: z.coerce.number().int().min(1).max(365).default(30),
 
+  // ── Leitstand (optional — Status-Meldung dieser Box an die zentrale Übersicht) ──
+  // Ohne LEITSTAND_URL UND LEITSTAND_TOKEN ist der Dienst aus (kein Timer, kein Netzverkehr).
+  // Bewusst nur Texte, nie ein harter Prüffehler: eine falsche Angabe schaltet den Dienst aus
+  // (die Einstellungen zeigen den Grund), sie darf aber den Start der Kassa nie verhindern —
+  // geprüft wird in services/leitstand-heartbeat.service.ts (leseLeitstandKonfig).
+  LEITSTAND_URL:                z.string().optional(),
+  LEITSTAND_TOKEN:              z.string().optional(),
+  /** Meldeintervall in Sekunden (Standard 60, Grenzen 30–300) */
+  LEITSTAND_INTERVALL_SEKUNDEN: z.string().optional(),
+  /** Nur für lokale Tests: erlaubt eine http://-Adresse (sonst nur https://) */
+  LEITSTAND_INSECURE_HTTP:      z.string().optional(),
+  /** Rechnername und Betriebssystem des Wirts — im Container nicht ermittelbar, der Installer trägt sie ein */
+  LEITSTAND_HOSTNAME:           z.string().optional(),
+  LEITSTAND_OS:                 z.string().optional(),
+
   // ── SMTP (optional — wenn nicht gesetzt, ist E-Mail-Versand deaktiviert) ──
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().default(587),

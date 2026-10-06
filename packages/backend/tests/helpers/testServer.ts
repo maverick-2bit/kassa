@@ -42,6 +42,8 @@ export interface BuildTestServerOptions {
   rateLimitMax?: number
   /** Log-Zeilen abfangen (dazu config.LOG_LEVEL setzen — Standard im Test: 'fatal') */
   logStream?: { write: (zeile: string) => void }
+  /** Leitstand-Heartbeat: Netzzugriff, Zeit und Quellen ersetzen */
+  leitstandTest?: NonNullable<Parameters<typeof buildServer>[0]['leitstandTest']>
 }
 
 export async function buildTestServer(db: Db, opts: BuildTestServerOptions = {}): Promise<TestServer> {
@@ -72,6 +74,7 @@ export async function buildTestServer(db: Db, opts: BuildTestServerOptions = {})
     ...(opts.ticketshopStripe ? { ticketshopStripe: opts.ticketshopStripe } : {}),
     ...(opts.rateLimitMax !== undefined && { rateLimitMax: opts.rateLimitMax }),
     ...(opts.logStream && { logStream: opts.logStream }),
+    ...(opts.leitstandTest && { leitstandTest: opts.leitstandTest }),
     setupDeps: {
       db,
       masterPassphrase: TEST_MASTER,

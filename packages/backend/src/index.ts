@@ -65,6 +65,11 @@ async function main(): Promise<void> {
   }, config, server.log)
   const stopTicketDatenschutz = starteTicketDatenschutzCron(db, server.log)
 
+  // Leitstand: Status-Meldung dieser Box an die zentrale Übersicht (opt-in über LEITSTAND_URL +
+  // LEITSTAND_TOKEN; sonst tut das nichts). Eigener Timer, nie ein Start-Blocker; wird mit
+  // server.close() gestoppt.
+  server.leitstand.start()
+
   // Letzte Auffanglinie für verirrte Fehler — protokollieren statt stillem Absturz
   process.on('unhandledRejection', (reason) => {
     server.log.error({ err: reason }, 'Unbehandelte Promise-Rejection')

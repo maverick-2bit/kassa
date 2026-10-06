@@ -70,6 +70,9 @@ import { ticketshopRoute } from './routes/ticketshop.route.js'
 import { ticketverkaufRoute } from './routes/ticketverkauf.route.js'
 import type { ShopStripe } from './services/ticketshop.service.js'
 import { einlassRoute } from './routes/einlass.route.js'
+import { leitstandRoute } from './routes/leitstand.route.js'
+import { erstelleLeitstandHeartbeat, type LeitstandHeartbeatAbhaengigkeiten } from './services/leitstand-heartbeat.service.js'
+import { neuesteVersion } from './services/neueste-version.js'
 
 export interface ServerDeps {
   config:          Config
@@ -87,6 +90,8 @@ export interface ServerDeps {
   rateLimitMax?:   number
   /** Nur für Tests: Log-Zeilen abfangen statt nach stdout zu schreiben. */
   logStream?:      { write: (zeile: string) => void }
+  /** Nur für Tests: Leitstand-Heartbeat (Netzzugriff, Zeit, Quellen) ersetzen. */
+  leitstandTest?:  LeitstandHeartbeatAbhaengigkeiten['test']
 }
 
 export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
@@ -171,6 +176,22 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
   // Auth-Plugin registrieren (stellt fastify.jwt + fastify.authenticate bereit)
   await registerAuth(fastify, deps.config)
 
+  // Leitstand-Heartbeat: Status-Meldung dieser Box an die zentrale Übersicht. Hier nur
+  // angelegt — gestartet wird er in index.ts (`server.leitstand.start()`); ohne
+  // LEITSTAND_URL + LEITSTAND_TOKEN tut er nichts. server.close() stoppt ihn.
+  const leitstand = erstelleLeitstandHeartbeat({
+    config:      deps.config,
+    db:          deps.db,
+    dbBackupDir: deps.dbBackupDir,
+    log:         fastify.log,
+    statfsFn:    deps.statfsFn,
+    // Im Test kein Netzzugriff auf GitHub
+    holeVerfuegbareVersion: deps.config.NODE_ENV === 'test' ? () => null : () => neuesteVersion.aktuell(),
+    ...(deps.leitstandTest && { test: deps.leitstandTest }),
+  })
+  fastify.decorate('leitstand', leitstand)
+  fastify.addHook('onClose', async () => { leitstand.stop() })
+
   // SSE ausserhalb des /api-Prefix registrieren (eigener Prefix /sse)
   await fastify.register(sseRoute)
 
@@ -247,6 +268,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       ...(deps.ticketshopStripe ? { stripe: deps.ticketshopStripe } : {}),
     })
     await api.register(einlassRoute,            { db: deps.db })
+    await api.register(leitstandRoute,          { leitstand })
   }, { prefix: '/api' })
 
   await fastify.register(monitoringRoute, {

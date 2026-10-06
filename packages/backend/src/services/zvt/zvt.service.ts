@@ -47,6 +47,28 @@ interface JobState {
 
 const jobs = new Map<string, JobState>()
 
+/**
+ * Ergebnis des jeweils LETZTEN Verbindungsversuchs zum Terminal je Kasse — nur „erreichbar /
+ * nicht erreichbar" und der Zeitpunkt. Gespeist ausschließlich von echten Zahlungen: es gibt
+ * keine Sondierung, das Terminal bekommt nie eine Verbindung, die nicht für eine Zahlung
+ * gedacht ist. Liest der Heartbeat zum Leitstand (leitstand-heartbeat.quellen.ts).
+ */
+const letzteVerbindung = new Map<string, { ok: boolean; am: Date }>()
+
+function merkeVerbindung(kasseId: string, ok: boolean): void {
+  letzteVerbindung.set(kasseId, { ok, am: new Date() })
+}
+
+/** Letzter Verbindungsversuch zum Terminal dieser Kasse (null = seit dem Start noch keiner). */
+export function holeZvtVerbindung(kasseId: string): { ok: boolean; am: Date } | null {
+  return letzteVerbindung.get(kasseId) ?? null
+}
+
+/** Nur für Tests. */
+export function _resetZvtVerbindungen(): void {
+  letzteVerbindung.clear()
+}
+
 export interface ZvtServiceDeps { db: Db }
 
 // ---------------------------------------------------------------------------
@@ -86,7 +108,7 @@ export async function starteZahlung(
   if (kasse.zvtIp.toLowerCase() === 'stub') {
     fuehreStubAus(state)
   } else {
-    fuehreTcpAus(state, kasse.zvtIp, kasse.zvtPort, input.betragCent, kasse.zvtPasswort)
+    fuehreTcpAus(state, kasse.id, kasse.zvtIp, kasse.zvtPort, input.betragCent, kasse.zvtPasswort)
   }
 
   return { jobId: id }
@@ -161,6 +183,7 @@ function finalisiere(
 
 function fuehreTcpAus(
   state:        JobState,
+  kasseId:      string,
   ip:           string,
   port:         number,
   betragCent:   number,
@@ -176,6 +199,7 @@ function fuehreTcpAus(
 
   socket.once('timeout', () => {
     if (state.job.status === 'verbinde') {
+      merkeVerbindung(kasseId, false)
       socket.destroy()
       finalisiere(state, 'fehler', `Keine Verbindung zum Terminal (${ip}:${port})`)
     } else {
@@ -187,6 +211,8 @@ function fuehreTcpAus(
 
   socket.once('error', (err) => {
     if (state.abgebrochen) return
+    // Noch nie verbunden (abgelehnt, Host nicht erreichbar …) → Terminal nicht erreichbar
+    if (state.job.status === 'verbinde') merkeVerbindung(kasseId, false)
     finalisiere(state, 'fehler', `Verbindungsfehler: ${err.message}`)
   })
 
@@ -205,6 +231,7 @@ function fuehreTcpAus(
   })
 
   socket.connect(port, ip, () => {
+    merkeVerbindung(kasseId, true)
     socket.setTimeout(TRANSACTION_TIMEOUT_MS)
     state.job.status  = 'autorisiere'
     state.job.meldung = 'Warte auf Karte…'
