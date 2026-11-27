@@ -88,6 +88,31 @@ try {
   }
   Pruefe 'lan-https.ps1 Get-EnvWert/Test-LanHttpsAktiv lesen über dieselbe Funktion' { $lanFunktionen.Ip -eq '192.168.1.5' -and $lanFunktionen.Aktiv }
 
+  Write-Host "`n1c. Relative Pfade und fehlende Datei"
+  # [System.IO.File] löst relative Pfade gegen das Prozess-Verzeichnis auf, nicht gegen Set-Location (Test-PC 2026-11-28)
+  $prozessOrdnerVorher = [Environment]::CurrentDirectory
+  $psOrdnerVorher = (Get-Location).Path
+  $anderer = Join-Path $tmp 'anderswo'
+  New-Item -ItemType Directory -Path $anderer | Out-Null
+  try {
+    [Environment]::CurrentDirectory = $anderer
+    Set-Location -LiteralPath $tmp
+    Schreibe $utf8.GetBytes("A=1`n")
+    Setze-EnvWerte -Pfad '.\.env' -Werte ([ordered]@{ B = '2' })
+    Pruefe 'relativer Pfad trifft die .env im PowerShell-Ordner' { IstGleich $utf8.GetBytes("A=1`nB=2`n") }
+    Pruefe 'relativer Pfad beim Lesen' { (Lies-EnvWert '.\.env' 'B') -eq '2' }
+    $fehlerGeworfen = $false
+    try { Setze-EnvWerte -Pfad '.\gibt-es-nicht.env' -Werte ([ordered]@{ B = '2' }) } catch { $fehlerGeworfen = $true }
+    Pruefe 'fehlende Datei: Abbruch, keine neue oder Hilfsdatei' {
+      $fehlerGeworfen -and -not (Test-Path (Join-Path $tmp 'gibt-es-nicht.env')) -and @(Get-ChildItem -LiteralPath $anderer -Force).Count -eq 0 -and
+        -not (Test-Path (Join-Path $tmp 'gibt-es-nicht.env.kartenbruecke-neu'))
+    }
+  } finally {
+    [Environment]::CurrentDirectory = $prozessOrdnerVorher
+    Set-Location -LiteralPath $psOrdnerVorher
+    Remove-Item -LiteralPath $anderer -Recurse -Force
+  }
+
   Write-Host "`n2. Version und Port"
   Pruefe 'Version aus dem ausgelieferten kartenbruecke.ps1' { (Lies-BrueckenVersion (Join-Path $here 'kartenbruecke.ps1')) -match '^\d+$' }
   Pruefe 'fehlendes Skript → keine Version' { $null -eq (Lies-BrueckenVersion (Join-Path $tmp 'gibt-es-nicht.ps1')) }

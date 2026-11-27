@@ -5,8 +5,16 @@
 # Warum nicht Get-Content/Set-Content: PowerShell 5.1 liest eine UTF-8-Datei ohne BOM als ANSI und schreibt sie
 # mit -Encoding utf8 zurück — ein Umlaut in einem Passwort (z. B. MASTER_PASSPHRASE) wäre danach zerstört.
 
+# Relativer Pfad → voller Pfad zum aktuellen PowerShell-Ordner. Nötig, weil [System.IO.File] relative Pfade gegen
+# das Arbeitsverzeichnis des Prozesses auflöst (oft C:\Windows\System32), nicht gegen Set-Location/cd.
+function Voller-EnvPfad([string]$Pfad) {
+  return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Pfad)
+}
+
 # Liest die Datei so, wie sie ist: UTF-8 (mit oder ohne BOM), sonst ANSI. UTF-16 wird abgelehnt.
 function Lies-EnvDatei([string]$Pfad) {
+  $ErrorActionPreference = 'Stop'
+  $Pfad = Voller-EnvPfad $Pfad
   $bytes = [System.IO.File]::ReadAllBytes($Pfad)
   if ($bytes.Length -ge 2 -and (($bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) -or ($bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF))) {
     throw "$Pfad ist als UTF-16 gespeichert — bitte als UTF-8 speichern und erneut ausführen."
@@ -24,6 +32,7 @@ function Lies-EnvDatei([string]$Pfad) {
 
 # Wert der ersten nicht auskommentierten Zeile NAME=… (getrimmt) oder $null; auch, wenn die Datei fehlt
 function Lies-EnvWert([string]$Pfad, [string]$Name) {
+  $Pfad = Voller-EnvPfad $Pfad
   if (-not (Test-Path -LiteralPath $Pfad -PathType Leaf)) { return $null }
   foreach ($zeile in (Lies-EnvDatei $Pfad).Text.Split([char]10)) {
     if ($zeile -match ('^' + [regex]::Escape($Name) + '=(.*)$')) { return $Matches[1].Trim() }
@@ -36,6 +45,9 @@ function Lies-EnvWert([string]$Pfad, [string]$Name) {
 # nicht: eine UTF-8-Datei ohne BOM lesen sie als ANSI, ein Umlaut in einem Passwort wäre danach zerstört.
 function Setze-EnvWerte {
   param([string]$Pfad, [System.Collections.IDictionary]$Werte)
+  # Ein Fehler (Datei fehlt, UTF-16 …) bricht sofort ab — nie eine halbe oder neue Datei schreiben
+  $ErrorActionPreference = 'Stop'
+  $Pfad = Voller-EnvPfad $Pfad
   $datei = Lies-EnvDatei $Pfad
   $text = $datei.Text; $bom = $datei.Bom; $kodierung = $datei.Kodierung
   $ende = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
