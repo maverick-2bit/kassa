@@ -1,0 +1,13 @@
+{
+  // Statische Seite (nur public/index.html) – kein Worker-Code nötig.
+  // Erreichbar unter https://tischnummern.smarte.events
+  "name": "tischnummern",
+  "account_id": "f1c8788eb10870b12ac498a71b81d1f3", // s/e smarte events OG
+  "compatibility_date": "2025-11-01",
+  "assets": {
+    "directory": "./public"
+  },
+  "routes": [
+    { "pattern": "tischnummern.smarte.events", "custom_domain": true }
+  ]
+}

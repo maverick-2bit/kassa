@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tischnummern drucken – Smarte Events</title>
+<style>
+  :root {
+    --blue: #264a9b;
+    --ink: #1c2230;
+    --muted: #667085;
+    --line: #d9dee8;
+    --bg: #f3f5f9;
+    --card: #ffffff;
+    --accent: #264a9b;
+    --on: #264a9b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font: 15px/1.4 "Segoe UI", system-ui, -apple-system, Arial, sans-serif; color: var(--ink); background: var(--bg); }
+
+  /* ===== Bedienoberfläche (nur Bildschirm) ===== */
+  .ui { max-width: 1280px; margin: 0 auto; padding: 20px 16px 8px; }
+  h1 { font-size: 22px; margin: 0 0 14px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  label.lbl { font-weight: 600; margin-right: 4px; }
+  input[type=text] { font: inherit; padding: 8px 10px; border: 1px solid #b9c1d1; border-radius: 6px; min-width: 0; }
+  input[type=text]:focus { outline: 2px solid #9db5ee; border-color: var(--accent); }
+  #auswahl { flex: 1 1 340px; font-size: 17px; }
+  #url { flex: 0 1 280px; }
+  button { font: inherit; cursor: pointer; border: 1px solid #b9c1d1; background: #fff; border-radius: 6px; padding: 8px 12px; color: var(--ink); }
+  button:hover { background: #eef2fb; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; padding: 9px 18px; }
+  button.primary:hover { background: #1d3b7d; }
+  button:disabled { opacity: .45; cursor: default; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .warn { color: #b42318; }
+  .count { font-weight: 600; }
+
+  .blocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 12px; }
+  .block { background: #fafbfd; border: 1px solid var(--line); border-radius: 8px; padding: 8px; user-select: none; }
+  .block .bh { width: 100%; font-size: 13px; font-weight: 600; margin-bottom: 6px; padding: 4px 6px; }
+  .grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; }
+  .n { font-size: 11px; padding: 4px 0; text-align: center; border: 1px solid #e3e7ef; background: #fff; border-radius: 3px; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .n:hover { border-color: var(--accent); }
+  .n.on { background: var(--on); color: #fff; border-color: var(--on); }
+
+  .previewhead { max-width: 1280px; margin: 0 auto; padding: 4px 16px; color: var(--muted); font-size: 13px; }
+  .sheets { zoom: .62; display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; padding: 10px 16px 40px; }
+
+  /* ===== Blatt: A5 quer, links/rechts je ein A6-hoch-Feld ===== */
+  .sheet { width: 210mm; height: 148mm; display: flex; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.25); overflow: hidden; break-after: page; }
+  .cell { width: 105mm; height: 148mm; position: relative; display: flex; flex-direction: column; align-items: center;
+          padding: 6mm 6mm 5mm; color: #000; }
+  .cuts .cell + .cell { border-left: .25mm dashed #b5b5b5; }
+
+  .num { height: 42mm; display: flex; align-items: center; justify-content: center; width: 100%;
+         font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif; font-weight: 700; line-height: 1; white-space: nowrap; }
+  .dies { font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif; font-weight: 700; font-size: 9.5mm; letter-spacing: .15mm; line-height: 1; margin-top: 8mm; -webkit-text-stroke: .2mm #000; }
+  .logo { position: relative; width: 100%; margin-top: 8mm; display: flex; flex-direction: column; align-items: center; }
+  .pw { position: absolute; left: 6mm; top: 6.5mm; transform: rotate(-19deg); transform-origin: left center;
+        font-family: "Bebas Neue", "Impact", "Arial Narrow", sans-serif; font-weight: 400; font-size: 5.4mm; color: #1b1b1b; letter-spacing: .15mm; white-space: nowrap; line-height: 1; }
+  .se { display: flex; align-items: center; gap: 1.3mm; margin: 0 0 1.1mm; }
+  .se i { display: block; width: .5mm; height: 10.5mm; background: var(--blue); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .qr { margin-top: auto; display: flex; flex-direction: column; align-items: center; }
+  .qr svg { width: 20mm; height: 20mm; display: block; }
+  .qr span { font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif; font-size: 3.8mm; color: #333; margin-top: .8mm; letter-spacing: .1mm; }
+
+  .crop { display: block; background-image: url(data:image/webp;base64,__LOGO_BASE64__); background-repeat: no-repeat;
+          --H: 10mm; height: var(--H); width: calc(var(--H) * var(--w) / var(--h));
+          background-size: calc(var(--H) * 1400 / var(--h)) calc(var(--H) * 717 / var(--h));
+          background-position: calc(var(--H) * var(--x) / var(--h) * -1) calc(var(--H) * var(--y) / var(--h) * -1);
+          -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .c-s    { --x: 120; --y: 150; --w: 87;   --h: 172; --H: 10.5mm; }
+  .c-e    { --x: 743; --y: 150; --w: 80;   --h: 172; --H: 10.5mm; }
+  .c-word { --x: 115; --y: 148; --w: 1167; --h: 352; --H: 18mm; }
+
+  /* ===== Druck ===== */
+  @page { size: A5 landscape; margin: 0; }
+  @media print {
+    html, body { background: #fff; }
+    .ui, .previewhead { display: none !important; }
+    .sheets { zoom: 1; display: block; padding: 0; }
+    .sheet { box-shadow: none; }
+    .sheet:last-child { break-after: auto; }
+  }
+</style>
+</head>
+<body>
+
+<div class="ui">
+  <h1>Tischnummern drucken</h1>
+
+  <div class="panel">
+    <div class="row">
+      <label class="lbl" for="auswahl">Tischnummern</label>
+      <input type="text" id="auswahl" placeholder="z. B.  1-20, 45, 100-110" autocomplete="off" spellcheck="false">
+      <button id="alle">Alle 1–1000</button>
+      <button id="keine">Leeren</button>
+    </div>
+    <div class="hint">Bereiche mit Bindestrich, einzelne Nummern mit Komma – oder unten direkt anklicken (ziehen = mehrere, Shift-Klick = Bereich, Kopfzeile = 100er-Block).</div>
+    <div class="hint warn" id="warn" hidden></div>
+  </div>
+
+  <div class="panel">
+    <div class="row">
+      <label class="lbl" for="url">QR-Code führt zu</label>
+      <input type="text" id="url" value="https://smarte.events" spellcheck="false">
+      <label><input type="checkbox" id="cuts" checked> Schnittlinie in der Mitte</label>
+      <span style="flex:1"></span>
+      <span class="count" id="count">0 Nummern</span>
+      <button class="primary" id="druck" disabled>Drucken / als PDF speichern</button>
+    </div>
+    <div class="hint">Im Druckdialog: Papier <b>A5</b>, <b>Querformat</b>, Skalierung <b>100 %</b>, Ränder <b>Keine</b>. „Als PDF speichern" geht über dasselbe Fenster.</div>
+  </div>
+
+  <div class="blocks" id="blocks"></div>
+</div>
+
+<div class="previewhead" id="previewhead"></div>
+<div class="sheets cuts" id="sheets"></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><path id="qrp" fill="#000" shape-rendering="crispEdges" d=""/></defs></svg>
+
+<script>
+/*__QR_LIB__*/
+</script>
+<script>
+(function () {
+  'use strict';
+  var MAX = 1000, PREVIEW_SHEETS = 12;
+  var sel = new Set();
+  var $ = function (id) { return document.getElementById(id); };
+  var cells = [];
+  var qrSize = 0;
+
+  /* ---------- Auswahl: Text <-> Menge ---------- */
+  function parse(text) {
+    var out = new Set(), bad = [];
+    text.split(/[\s,;]+/).forEach(function (tok) {
+      if (!tok) return;
+      var m = tok.match(/^(\d+)(?:[-–—](\d+))?$/);
+      if (!m) { bad.push(tok); return; }
+      var a = +m[1], b = m[2] ? +m[2] : a;
+      if (a > b) { var t = a; a = b; b = t; }
+      if (a < 1 || b > MAX) bad.push(tok);
+      for (var n = Math.max(1, a); n <= Math.min(MAX, b); n++) out.add(n);
+    });
+    return { set: out, bad: bad };
+  }
+  function format(set) {
+    var arr = Array.from(set).sort(function (a, b) { return a - b; }), parts = [], i = 0;
+    while (i < arr.length) {
+      var j = i;
+      while (j + 1 < arr.length && arr[j + 1] === arr[j] + 1) j++;
+      parts.push(j > i ? (j > i + 1 ? arr[i] + '-' + arr[j] : arr[i] + ', ' + arr[j]) : String(arr[i]));
+      i = j + 1;
+    }
+    return parts.join(', ');
+  }
+
+  /* ---------- Anklickbares Raster ---------- */
+  var blocksEl = $('blocks');
+  for (var b = 0; b < MAX / 100; b++) {
+    (function (b) {
+      var box = document.createElement('div'); box.className = 'block';
+      var h = document.createElement('button'); h.className = 'bh';
+      h.textContent = (b * 100 + 1) + ' – ' + (b * 100 + 100);
+      h.onclick = function () {
+        var all = true, n;
+        for (n = b * 100 + 1; n <= b * 100 + 100; n++) if (!sel.has(n)) { all = false; break; }
+        for (n = b * 100 + 1; n <= b * 100 + 100; n++) all ? sel.delete(n) : sel.add(n);
+        changed(true);
+      };
+      box.appendChild(h);
+      var g = document.createElement('div'); g.className = 'grid';
+      for (var k = 1; k <= 100; k++) {
+        var n = b * 100 + k, c = document.createElement('div');
+        c.className = 'n'; c.textContent = n; c.dataset.n = n;
+        cells[n] = c; g.appendChild(c);
+      }
+      box.appendChild(g); blocksEl.appendChild(box);
+    })(b);
+  }
+  var painting = false, paintOn = true, lastN = null;
+  function setN(n, on) { on ? sel.add(n) : sel.delete(n); cells[n].classList.toggle('on', on); }
+  blocksEl.addEventListener('mousedown', function (e) {
+    var c = e.target.closest('.n'); if (!c) return;
+    e.preventDefault();
+    var n = +c.dataset.n;
+    paintOn = !sel.has(n);
+    if (e.shiftKey && lastN) {
+      var a = Math.min(lastN, n), z = Math.max(lastN, n);
+      for (var i = a; i <= z; i++) setN(i, paintOn);
+    } else { setN(n, paintOn); painting = true; }
+    lastN = n; changed(true);
+  });
+  blocksEl.addEventListener('mouseover', function (e) {
+    if (!painting) return;
+    var c = e.target.closest('.n'); if (!c) return;
+    setN(+c.dataset.n, paintOn); changed(true);
+  });
+  window.addEventListener('mouseup', function () { painting = false; });
+
+  /* ---------- QR ---------- */
+  function buildQr(url) {
+    var q = window.QR.create(url, { errorCorrectionLevel: 'M' });
+    var n = q.modules.size, d = q.modules.data, p = '';
+    for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (d[r * n + c]) p += 'M' + (c + 1) + ' ' + (r + 1) + 'h1v1h-1z';
+    qrSize = n + 2;
+    $('qrp').setAttribute('d', p);
+  }
+  function shortUrl(u) { return u.replace(/^https?:\/\//i, '').replace(/\/$/, ''); }
+
+  /* ---------- Blätter ---------- */
+  var mctx = document.createElement('canvas').getContext('2d');
+  var NUMFONT = 'Calibri,Carlito,"Segoe UI",Arial,sans-serif';
+  function numSize(n) {            // größtmögliche Schrift, die in die Feldbreite passt (mm)
+    mctx.font = '700 100px ' + NUMFONT;
+    var w = mctx.measureText(String(n)).width / 100;
+    return Math.min(58, 84 / w);
+  }
+  function cellHtml(n, url) {
+    return '<div class="cell">' +
+      '<div class="num" style="font-size:' + numSize(n).toFixed(1) + 'mm">' + n + '</div>' +
+      '<div class="dies">DIESES EVENT</div>' +
+      '<div class="logo"><div class="pw">powered by...</div>' +
+        '<div class="se"><span class="crop c-s"></span><i></i><span class="crop c-e"></span></div>' +
+        '<span class="crop c-word"></span></div>' +
+      '<div class="qr"><svg viewBox="0 0 ' + qrSize + ' ' + qrSize + '" aria-label="QR-Code"><rect width="' + qrSize + '" height="' + qrSize + '" fill="#fff"/><use href="#qrp"/></svg>' +
+        '<span>' + esc(shortUrl(url)) + '</span></div></div>';
+  }
+  function esc(s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function render(all) {
+    var nums = Array.from(sel).sort(function (a, b) { return a - b; });
+    var url = $('url').value.trim() || 'https://smarte.events';
+    try { buildQr(url); } catch (err) { $('warn').hidden = false; $('warn').textContent = 'QR-Code konnte nicht erzeugt werden: ' + err.message; return; }
+    var sheets = Math.ceil(nums.length / 2), shown = all ? sheets : Math.min(sheets, PREVIEW_SHEETS), html = '';
+    for (var s = 0; s < shown; s++) {
+      html += '<div class="sheet">' + cellHtml(nums[2 * s], url) +
+        (nums[2 * s + 1] ? cellHtml(nums[2 * s + 1], url) : '<div class="cell"></div>') + '</div>';
+    }
+    $('sheets').innerHTML = html;
+    $('previewhead').textContent = nums.length === 0 ? 'Noch nichts ausgewählt.' :
+      'Vorschau' + (shown < sheets ? ' (erste ' + shown + ' von ' + sheets + ' Blättern – gedruckt werden alle)' : '') + ':';
+  }
+
+  /* ---------- Änderungen ---------- */
+  var timer = null;
+  function changed(fromGrid) {
+    if (fromGrid) { $('auswahl').value = format(sel); $('warn').hidden = true; }
+    var n = sel.size, sh = Math.ceil(n / 2);
+    $('count').textContent = n + (n === 1 ? ' Nummer' : ' Nummern') + (n ? ' · ' + sh + ' Blatt A5' : '');
+    $('druck').disabled = n === 0;
+    clearTimeout(timer); timer = setTimeout(function () { render(false); }, 120);
+  }
+  function syncCells() { for (var n = 1; n <= MAX; n++) cells[n].classList.toggle('on', sel.has(n)); }
+
+  $('auswahl').addEventListener('input', function () {
+    var r = parse(this.value);
+    sel = r.set; syncCells();
+    var w = $('warn');
+    if (r.bad.length) { w.hidden = false; w.textContent = 'Nicht verstanden bzw. außerhalb 1–' + MAX + ': ' + r.bad.join(', '); } else w.hidden = true;
+    changed(false);
+  });
+  $('auswahl').addEventListener('keydown', function (e) { if (e.key === 'Enter') this.blur(); });
+  $('auswahl').addEventListener('blur', function () { this.value = format(sel); });
+  $('alle').onclick = function () { for (var n = 1; n <= MAX; n++) sel.add(n); syncCells(); changed(true); };
+  $('keine').onclick = function () { sel.clear(); syncCells(); changed(true); };
+  $('cuts').onchange = function () { $('sheets').classList.toggle('cuts', this.checked); };
+  $('url').addEventListener('input', function () {
+    try { localStorage.setItem('tischnummern.url', this.value); } catch (e) {}
+    changed(false);
+  });
+  $('druck').onclick = function () { render(true); setTimeout(function () { window.print(); }, 60); };
+  window.addEventListener('beforeprint', function () { render(true); });
+  window.addEventListener('afterprint', function () { render(false); });
+
+  try { var u = localStorage.getItem('tischnummern.url'); if (u) $('url').value = u; } catch (e) {}
+  changed(false);
+})();
+</script>
+</body>
+</html>
