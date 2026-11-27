@@ -55,15 +55,13 @@
           padding: 6mm 6mm 5mm; color: #000; }
   .cuts .cell + .cell { border-left: .25mm dashed #b5b5b5; }
 
-  .num { height: 42mm; display: flex; align-items: center; justify-content: center; width: 100%;
+  .num { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; width: 100%;
          font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif; font-weight: 700; line-height: 1; white-space: nowrap; }
-  .dies { font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif; font-weight: 700; font-size: 9.5mm; letter-spacing: .15mm; line-height: 1; margin-top: 8mm; -webkit-text-stroke: .2mm #000; }
-  .logo { position: relative; width: 100%; margin-top: 8mm; display: flex; flex-direction: column; align-items: center; }
-  .pw { position: absolute; left: 6mm; top: 6.5mm; transform: rotate(-19deg); transform-origin: left center;
-        font-family: "Bebas Neue", "Impact", "Arial Narrow", sans-serif; font-weight: 400; font-size: 5.4mm; color: #1b1b1b; letter-spacing: .15mm; white-space: nowrap; line-height: 1; }
+  .dies { font-family: "Bahnschrift Condensed", "Arial Narrow", Impact, sans-serif; font-weight: 700; font-size: 12mm; letter-spacing: .3mm; line-height: 1; margin-top: 2mm; white-space: nowrap; filter: url(#rough); }
+  .logo { position: relative; width: 100%; margin-top: 4mm; display: flex; flex-direction: column; align-items: center; }
   .se { display: flex; align-items: center; gap: 1.3mm; margin: 0 0 1.1mm; }
   .se i { display: block; width: .5mm; height: 10.5mm; background: var(--blue); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .qr { margin-top: auto; display: flex; flex-direction: column; align-items: center; }
+  .qr { margin-top: 3mm; display: flex; flex-direction: column; align-items: center; }
   .qr svg { width: 20mm; height: 20mm; display: block; }
   .qr span { font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif; font-size: 3.8mm; color: #333; margin-top: .8mm; letter-spacing: .1mm; }
 
@@ -121,7 +119,7 @@
 <div class="previewhead" id="previewhead"></div>
 <div class="sheets cuts" id="sheets"></div>
 
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><path id="qrp" fill="#000" shape-rendering="crispEdges" d=""/></defs></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="rough" x="-2%" y="-8%" width="104%" height="116%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.3" xChannelSelector="R" yChannelSelector="G"/></filter><path id="qrp" fill="#000" shape-rendering="crispEdges" d=""/></defs></svg>
 
 <script>
 /*__QR_LIB__*/
@@ -224,8 +222,8 @@
   function cellHtml(n, url) {
     return '<div class="cell">' +
       '<div class="num" style="font-size:' + numSize(n).toFixed(1) + 'mm">' + n + '</div>' +
-      '<div class="dies">DIESES EVENT</div>' +
-      '<div class="logo"><div class="pw">powered by...</div>' +
+      '<div class="dies">Event powered by...</div>' +
+      '<div class="logo">' +
         '<div class="se"><span class="crop c-s"></span><i></i><span class="crop c-e"></span></div>' +
         '<span class="crop c-word"></span></div>' +
       '<div class="qr"><svg viewBox="0 0 ' + qrSize + ' ' + qrSize + '" aria-label="QR-Code"><rect width="' + qrSize + '" height="' + qrSize + '" fill="#fff"/><use href="#qrp"/></svg>' +
