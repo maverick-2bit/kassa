@@ -12,7 +12,9 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import type { TabPosition, TischplanBereich, TischTabResponse, TischTabErstellenInput } from '@kassa/shared'
+import type { TabPosition, TischplanBereich, TischplanFarbe, TischTabResponse, TischTabErstellenInput } from '@kassa/shared'
+import { istTisch } from '@kassa/shared'
+import { TISCHPLAN_FARBE_BG, TISCHPLAN_FARBE_TEXT } from './tischplanFarben'
 import { tischTabApi } from '../lib/api'
 import { getKasseIdentity } from '../lib/kasse'
 import { formatPreis } from '../lib/format'
@@ -20,6 +22,7 @@ import { Modal } from './ui/Modal'
 import { Input } from './ui/Input'
 import { Button } from './ui/Button'
 import { UmbuchenForm, ZusammenfuehrenForm, TeilUmbuchenForm } from './tischAktionenForms'
+import { TischplanDruckModal } from './TischplanDruckModal'
 
 interface Props {
   bereiche: TischplanBereich[]
@@ -37,6 +40,7 @@ export function TischplanAnsicht({ bereiche, tabs }: Props) {
   const [zusammenGruppe,  setZusammenGruppe]  = useState<TischTabResponse[] | null>(null)
   const [kellner,         setKellner]         = useState('Service')
   const [fehler,          setFehler]          = useState<string | null>(null)
+  const [druckOffen,      setDruckOffen]      = useState(false)
 
   const identity = getKasseIdentity()!
   const navigate = useNavigate()
@@ -130,9 +134,10 @@ export function TischplanAnsicht({ bereiche, tabs }: Props) {
 
   return (
     <div className="space-y-4">
-      {/* Bereich-Tabs */}
+      {/* Bereich-Tabs + PDF/Drucken des gewählten Bereichs */}
+      <div className="flex items-center gap-2">
       {bereiche.length > 1 && (
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <div className="flex flex-1 min-w-0 gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           {bereiche.map((b, i) => (
             <button
               key={b.id}
@@ -149,16 +154,50 @@ export function TischplanAnsicht({ bereiche, tabs }: Props) {
           ))}
         </div>
       )}
+        {aktiveBereich && aktiveBereich.elemente.length > 0 && (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setDruckOffen(true)}
+            title={`Tischplan „${aktiveBereich.name}" als A4 drucken oder als PDF speichern`}
+            className="ml-auto shrink-0"
+          >
+            📄 Tischplan als PDF
+          </Button>
+        )}
+      </div>
+
+      {aktiveBereich && (
+        <TischplanDruckModal
+          open={druckOffen}
+          onClose={() => setDruckOffen(false)}
+          bereichName={aktiveBereich.name}
+          elemente={aktiveBereich.elemente}
+        />
+      )}
 
       {/* Planfläche */}
       {aktiveBereich && (
-        <div className="relative w-full aspect-[4/3] bg-panel-2 rounded-xl border-2 border-line overflow-hidden">
-          {aktiveBereich.elemente.length === 0 && (
+        <div className="relative w-full aspect-[4/3] [container-type:inline-size] bg-panel-2 rounded-xl border-2 border-line overflow-hidden">
+          {!aktiveBereich.elemente.some(istTisch) && (
             <div className="absolute inset-0 flex items-center justify-center">
               <p className="text-sm text-ink-subtle">Keine Tische in diesem Bereich.</p>
             </div>
           )}
           {aktiveBereich.elemente.map((el) => {
+            // Bühne/Bar: nur Orientierung, nicht antippbar
+            if (!istTisch(el)) {
+              const f = el.farbe as TischplanFarbe
+              return (
+                <div
+                  key={el.id}
+                  style={{ position: 'absolute', left: `${el.x}%`, top: `${el.y}%`, width: `${el.breite}%`, height: `${el.hoehe}%` }}
+                  className={`flex items-center justify-center rounded-lg border-2 text-[clamp(0.75rem,1.8cqw,1.25rem)] font-extrabold uppercase tracking-[0.3em] pointer-events-none ${TISCHPLAN_FARBE_BG[f] ?? ''} ${TISCHPLAN_FARBE_TEXT[f] ?? ''}`}
+                >
+                  {el.bezeichnung}
+                </div>
+              )
+            }
             const offeneTabs = tabs.filter((t) => t.tischNummer === el.bezeichnung)
             return (
               <TischSymbol
@@ -370,7 +409,7 @@ function TischSymbol({ bezeichnung, form, x, y, breite, hoehe, tabs, onClick }: 
     : 0
 
   const { bg, border, text } = count === 0
-    ? { bg: 'bg-panel',      border: 'border-line-strong',  text: 'text-ink-muted'  }
+    ? { bg: 'bg-panel',      border: 'border-ink-subtle',   text: 'text-ink'        }
     : aeltestMin < 30
     ? { bg: 'bg-green-100',  border: 'border-green-400', text: 'text-green-900' }
     : aeltestMin < 60
@@ -403,7 +442,7 @@ function TischSymbol({ bezeichnung, form, x, y, breite, hoehe, tabs, onClick }: 
         ${bg} ${border} ${text}
       `}
     >
-      <span className="font-bold text-[clamp(0.6rem,1.4cqw,1rem)] leading-tight truncate w-full text-center px-1">
+      <span className="font-extrabold text-[clamp(0.7rem,1.7cqw,1.15rem)] leading-tight truncate w-full text-center px-0.5">
         {bezeichnung}
       </span>
       {count > 0 && (

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import type { TischplanBereich, TischTabResponse } from '@kassa/shared'
+import { istTisch } from '@kassa/shared'
 import { tischTabApi, kellnerKonfigApi, tischplanApi } from '../lib/api'
 import { getAuth, clearAuth } from '../lib/auth'
 import { getKasseIdentity } from '../lib/kasse'
@@ -354,6 +355,8 @@ function TischwahlOverlay({
 }) {
   const [bereichIdx, setBereichIdx] = useState(0)
   const bereich = bereiche[Math.min(bereichIdx, Math.max(0, bereiche.length - 1))]
+  // Bühne/Bar sind keine Tische: nicht in der Liste, im Plan nur als Orientierung
+  const tische = bereich?.elemente.filter(istTisch) ?? []
 
   return (
     <div className="fixed inset-0 bg-surface z-50 flex flex-col max-w-lg mx-auto">
@@ -388,7 +391,7 @@ function TischwahlOverlay({
           </div>
         )}
 
-        {!laedt && (bereiche.length === 0 || !bereich || bereich.elemente.length === 0) && (
+        {!laedt && (bereiche.length === 0 || !bereich || tische.length === 0) && (
           <div className="text-center py-12 space-y-2">
             <p className="text-ink-subtle text-sm">
               {bereiche.length === 0
@@ -401,9 +404,9 @@ function TischwahlOverlay({
         {fehler && <p className="text-red-500 text-sm text-center mb-3">{fehler}</p>}
 
         {/* Liste */}
-        {!laedt && bereich && modus === 'liste' && bereich.elemente.length > 0 && (
+        {!laedt && bereich && modus === 'liste' && tische.length > 0 && (
           <div className="grid grid-cols-2 gap-2">
-            {bereich.elemente.map(el => {
+            {tische.map(el => {
               const offene = tabs.filter(t => t.tischNummer === el.bezeichnung)
               const belegt = offene.length > 0
               const summe  = offene.reduce((s, t) => s + t.summeGesamtCent, 0)
@@ -436,9 +439,20 @@ function TischwahlOverlay({
         )}
 
         {/* Mini-Tischplan */}
-        {!laedt && bereich && modus === 'plan' && bereich.elemente.length > 0 && (
-          <div className="relative w-full aspect-[4/3] bg-panel-2 rounded-xl border-2 border-line overflow-hidden">
-            {bereich.elemente.map(el => {
+        {!laedt && bereich && modus === 'plan' && tische.length > 0 && (
+          <div className="relative w-full aspect-[4/3] [container-type:inline-size] bg-panel-2 rounded-xl border-2 border-line overflow-hidden">
+            {bereich.elemente.filter(el => !istTisch(el)).map(el => (
+              <div
+                key={el.id}
+                style={{ position: 'absolute', left: `${el.x}%`, top: `${el.y}%`, width: `${el.breite}%`, height: `${el.hoehe}%` }}
+                className={`flex items-center justify-center rounded-lg border-2 text-[10px] font-bold uppercase tracking-widest pointer-events-none ${
+                  el.art === 'buehne' ? 'bg-purple-100 border-purple-400 text-purple-900' : 'bg-orange-100 border-orange-400 text-orange-900'
+                }`}
+              >
+                {el.bezeichnung}
+              </div>
+            ))}
+            {tische.map(el => {
               const offene = tabs.filter(t => t.tischNummer === el.bezeichnung)
               const belegt = offene.length > 0
               const summe  = offene.reduce((s, t) => s + t.summeGesamtCent, 0)

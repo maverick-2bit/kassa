@@ -627,7 +627,7 @@ export const HILFE_THEMEN: HilfeThema[] = [
     titel: 'Einstellungen',
     zweck: 'Kassen, Drucker, Belege, Geräte und Systemeinstellungen.',
     pfade: ['/einstellungen'],
-    stichworte: ['drucker', 'ip', 'kasse anlegen', 'geräte', 'qr', 'update', 'sicherung', 'bonierdrucker'],
+    stichworte: ['drucker', 'ip', 'kasse anlegen', 'geräte', 'qr', 'update', 'sicherung', 'bonierdrucker', 'tischplan', 'saalplan', 'bühne'],
     schritte: [
       'Oben gibt es die Bereiche: „Kassen & Drucker", „Geräte", „Beleg & Layout", „RKSV", „Gastro", „SB-Terminal" (wenn aktiv) und „System".',
     ],
@@ -645,6 +645,17 @@ export const HILFE_THEMEN: HilfeThema[] = [
       {
         titel: 'Geräte',
         schritte: ['QR-Codes für Kellner-Handys, Küchen-Bildschirm (KDS), Kundendisplay und Gast-Bestellung. Handy scannen, fertig.'],
+      },
+      {
+        titel: 'Gastro: Tischplan und Tischplan-Assistent',
+        schritte: [
+          'Unter „Gastro" → „Tischplan" legst du Bereiche an und ziehst Tische an ihren Platz.',
+          'Für einen ganzen Saal: „🪄 Tischplan-Assistent". Je Reihe die Zahl der Tafeln und die Tischnummern je Tafel eintragen, dazu Startnummer, Präfix und ob horizontal (zeilenweise) oder vertikal (tafelweise) nummeriert wird.',
+          '„Jede Zeile beginnt beim nächsten Zehner" ergibt z. B. 11–17, 21–27, 31–37.',
+          'In der Vorschau eine Nummer antippen und überschreiben; Enter springt zum nächsten Tisch. Rot = leer, doppelt oder in einem anderen Bereich schon vergeben.',
+          'Übernehmen als „Grafischer Tischplan" (mit Bühne und Bar) oder „Nur die Tischnummern" (schlichtes Raster) — in einen neuen Bereich oder als Ersatz eines bestehenden.',
+          '„🖨 Drucken / PDF" (im Tischplan oder schon im Assistenten): A4 im Hoch- oder Querformat, mit eigener Überschrift und Logo rechts unten — drucken oder als PDF herunterladen.',
+        ],
       },
       {
         titel: 'System',

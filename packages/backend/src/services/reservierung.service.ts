@@ -126,7 +126,11 @@ async function ladeTisch(db: Db, mandantId: string, tischId: string) {
       plaetze:            tischplanElemente.plaetze,
     })
     .from(tischplanElemente)
-    .where(and(eq(tischplanElemente.id, tischId), eq(tischplanElemente.mandantId, mandantId)))
+    .where(and(
+      eq(tischplanElemente.id, tischId),
+      eq(tischplanElemente.mandantId, mandantId),
+      eq(tischplanElemente.art, 'tisch'),   // Bühne/Bar sind keine Tische
+    ))
     .limit(1)
   if (!t) throw new ReservierungError(404, 'Tisch nicht gefunden')
   return t
@@ -447,6 +451,7 @@ export async function listeTischVerfuegbarkeit(
     .where(and(
       eq(tischplanElemente.mandantId, mandantId),
       eq(tischplanElemente.kasseId, kasseId),
+      eq(tischplanElemente.art, 'tisch'),   // Bühne/Bar sind keine Tische
       ...(opts.nurOnline ? [eq(tischplanElemente.onlineReservierbar, true)] : []),
     ))
     .orderBy(tischplanBereiche.reihenfolge, tischplanElemente.bezeichnung)

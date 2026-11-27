@@ -64,6 +64,8 @@ import type {
   TischplanBereichAktualisieren,
   TischplanElementErstellen,
   TischplanElementAktualisieren,
+  TischplanUebernahme,
+  TischplanLogo,
   TischplanElement,
   TabEreignis,
   Artikel,
@@ -1230,6 +1232,18 @@ export const tischplanApi = {
     request<void>('PATCH', `/api/tischplan/elemente/${id}`, input),
   loescheElement: (id: string) =>
     request<void>('DELETE', `/api/tischplan/elemente/${id}`),
+
+  /** Tischplan-Assistent: ganzer Bereich (neu oder ersetzt) in einem Schritt */
+  uebernehme: (input: TischplanUebernahme) =>
+    request<TischplanBereich>('POST', '/api/tischplan/uebernahme', input),
+
+  /** Logo des Betriebs für den gedruckten Tischplan (zentral, gilt auf jedem Gerät) */
+  ladeLogo: () =>
+    request<{ logo: TischplanLogo | null }>('GET', '/api/tischplan/logo'),
+  speichereLogo: (logo: TischplanLogo) =>
+    request<void>('PUT', '/api/tischplan/logo', logo),
+  loescheLogo: () =>
+    request<void>('DELETE', '/api/tischplan/logo'),
 }
 
 // ---------------------------------------------------------------------------

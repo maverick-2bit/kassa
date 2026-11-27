@@ -1198,6 +1198,8 @@ export const tischplanElemente = pgTable('tischplan_elemente', {
   bereichId:   uuid('bereich_id').notNull().references(() => tischplanBereiche.id, { onDelete: 'cascade' }),
   /** Muss tischNummer eines TischTabs entsprechen — so wird der offene Tab gefunden */
   bezeichnung: text('bezeichnung').notNull(),
+  /** 'tisch' | 'buehne' | 'bar' — nur 'tisch' ist ein echter Tisch (Tabs, Reservierung, QR) */
+  art:         varchar('art', { length: 20 }).notNull().default('tisch'),
   /** 'rechteck' | 'rund' */
   form:        varchar('form', { length: 20 }).notNull().default('rechteck'),
   /** Farbschlüssel (grau | rot | orange | gelb | gruen | blau | lila | pink) */
@@ -1215,6 +1217,20 @@ export const tischplanElemente = pgTable('tischplan_elemente', {
 }, (t) => ({
   bereichIdx: index('tischplan_elemente_bereich_idx').on(t.bereichId),
 }))
+
+// ---------------------------------------------------------------------------
+// Logo des Betriebs (gedruckter Tischplan) — eigene Tabelle, damit das Bild nicht
+// bei jedem Lesen des Mandanten mitkommt. Höchstens eine Zeile je Mandant.
+// ---------------------------------------------------------------------------
+
+export const mandantLogo = pgTable('mandant_logo', {
+  mandantId:   uuid('mandant_id').primaryKey().references(() => mandanten.id, { onDelete: 'cascade' }),
+  /** Data-URL (PNG/JPEG, base64) */
+  daten:       text('daten').notNull(),
+  /** Breite / Höhe */
+  verhaeltnis: real('verhaeltnis').notNull(),
+  updatedAt:   timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
 
 // ---------------------------------------------------------------------------
 // Type-Exports (für Service-Layer)

@@ -9,6 +9,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
+import { istTisch } from '@kassa/shared'
 import { druckerApi, druckerPoolApi, tischplanApi } from '../lib/api'
 import { Modal } from './ui/Modal'
 import { Button } from './ui/Button'
@@ -89,7 +90,7 @@ export function TischEtikettenModal({
       .map(b => ({
         id:     b.id,
         name:   b.name,
-        tische: [...new Set(b.elemente.map(e => e.bezeichnung.trim()).filter(Boolean))],
+        tische: [...new Set(b.elemente.filter(istTisch).map(e => e.bezeichnung.trim()).filter(Boolean))],
       }))
       .filter(b => b.tische.length > 0),
     [bereicheQuery.data],

@@ -29,7 +29,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { farbeZuHex, type Artikel, type Kategorie, type Startseite, type KellnerTischwahl, type KellnerModus } from '@kassa/shared'
+import { farbeZuHex, istTisch, type Artikel, type Kategorie, type Startseite, type KellnerTischwahl, type KellnerModus } from '@kassa/shared'
 import { artikelApi, kategorieApi, posConfigApi, bonierdruckerApi, tischplanApi, kasseApi } from '../lib/api'
 import { getKasseIdentity } from '../lib/kasse'
 import { Button } from '../components/ui/Button'
@@ -964,7 +964,7 @@ function TabKellner({ kasseId }: { kasseId: string }) {
     queryKey: ['tischplan-bereiche', kasseId],
     queryFn:  () => tischplanApi.listeBereiche(kasseId),
   })
-  const planVorhanden = (bereicheQuery.data ?? []).some(b => b.elemente.length > 0)
+  const planVorhanden = (bereicheQuery.data ?? []).some(b => b.elemente.some(istTisch))
 
   const mut = useMutation({
     mutationFn: (input: { kellnerModus?: KellnerModus; kellnerTischwahl?: KellnerTischwahl; kellnerFavoritenAktiv?: boolean }) =>

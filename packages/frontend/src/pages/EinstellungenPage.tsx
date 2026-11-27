@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
-import { beginnFuer, formatiereIban, istGueltigeIban, normalisiereIban, type Artikel, type Kategorie, type SeeTyp } from '@kassa/shared'
+import { beginnFuer, istTisch, formatiereIban, istGueltigeIban, normalisiereIban, type Artikel, type Kategorie, type SeeTyp } from '@kassa/shared'
 import { druckerApi, druckerPoolApi, kdsGeraetApi, seeApi, downloadDepExport, healthApi, monitoringApi, mandantApi, stripeApi, kasseErweiterungApi, kategorieApi, artikelApi, tischplanApi, dbBackupApi, mandantUebergabeApi, belegApi, systemApi, rksvSelbsttestApi, type DbSicherungRow, type MonitoringStatus } from '../lib/api'
 import { FernwartungKarte } from '../components/FernwartungKarte'
 import { EinrichtungSeite } from '../components/einrichtung/EinrichtungSeite'
@@ -1192,7 +1192,8 @@ function TischplanSektion() {
     <section className="rounded-lg border border-line bg-panel p-5">
       <h2 className="text-base font-semibold text-ink mb-1">Tischplan</h2>
       <p className="text-sm text-ink-muted mb-4">
-        Bereiche anlegen und Tische per Drag &amp; Drop positionieren.
+        Bereiche anlegen und Tische per Drag &amp; Drop positionieren — oder mit dem
+        Tischplan-Assistenten einen ganzen Saal aus Reihen und Tafeln erzeugen.
         Der fertige Plan erscheint auf der Tische-Seite als grafische Ansicht.
       </p>
       <TischplanEditor />
@@ -1396,7 +1397,7 @@ function GastQrCodeSektion() {
     .map(b => ({
       id:     b.id,
       name:   b.name,
-      tische: [...new Set(b.elemente.map(e => e.bezeichnung.trim()).filter(Boolean))],
+      tische: [...new Set(b.elemente.filter(istTisch).map(e => e.bezeichnung.trim()).filter(Boolean))],
     }))
     .filter(b => b.tische.length > 0)
   const planTische = [...new Set(bereichGruppen.flatMap(b => b.tische))]

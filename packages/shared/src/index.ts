@@ -679,8 +679,15 @@ export {
   TischplanBereichSchema,
   TischplanBereichErstellenSchema,
   TischplanBereichAktualisierenSchema,
+  TischplanArtSchema,
+  TischplanVorlageElementSchema,
+  TischplanUebernahmeSchema,
+  TischplanLogoSchema,
+  TISCHPLAN_LOGO_MAX_ZEICHEN,
   TISCHPLAN_FORM_LABELS,
   TISCHPLAN_FARBE_LABELS,
+  TISCHPLAN_ART_LABELS,
+  istTisch,
 } from './schemas/tischplan.js'
 export type {
   TischplanForm,
@@ -691,6 +698,10 @@ export type {
   TischplanBereich,
   TischplanBereichErstellen,
   TischplanBereichAktualisieren,
+  TischplanArt,
+  TischplanVorlageElement,
+  TischplanUebernahme,
+  TischplanLogo,
 } from './schemas/tischplan.js'
 
 // SSE-Events
@@ -1230,3 +1241,24 @@ export type {
   TicketBestellungAdmin,
   TicketBestellungSenden,
 } from './schemas/ticketshop.js'
+
+// Tischplan-Assistent (Saalplan aus Reihen/Tafeln erzeugen)
+export {
+  nummeriereTische,
+  erzeugeTischplan,
+  erzeugeNummernRaster,
+  pruefeAssistentOptionen,
+  pruefeTischnummern,
+  tischSchluessel,
+  TISCHPLAN_ASSISTENT_STANDARD,
+  ASSISTENT_GRENZEN,
+} from './tischplan-generator.js'
+export type {
+  TischplanAssistentOptionen,
+  TischplanAssistentReihe,
+  TischplanNummerierung,
+  TischplanTafelAusrichtung,
+  TischplanZonePosition,
+  AssistentTisch,
+  AssistentPlan,
+} from './tischplan-generator.js'

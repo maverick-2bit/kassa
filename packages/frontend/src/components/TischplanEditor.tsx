@@ -3,7 +3,9 @@
  *
  * Bereiche: anlegen, umbenennen, löschen (mit Cascade auf Elemente)
  * Elemente: hinzufügen, per Pointer-Drag verschieben, Eigenschaften im
- *           Seitenpanel ändern, löschen.
+ *           Seitenpanel ändern, löschen. Art Tisch / Bühne / Bar — nur Tische
+ *           sind buchbar, Bühne und Bar dienen der Orientierung.
+ * Assistent: ganzen Saal aus Reihen/Tafeln erzeugen (TischplanAssistent).
  *
  * Positionen/Größen werden als Prozent der Canvas-Fläche gespeichert.
  */
@@ -11,31 +13,20 @@
 import { useCallback, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
+  TischplanArt,
   TischplanBereich,
   TischplanElement,
   TischplanFarbe,
   TischplanForm,
 } from '@kassa/shared'
-import { TISCHPLAN_FARBE_LABELS, TISCHPLAN_FORM_LABELS } from '@kassa/shared'
+import { TISCHPLAN_ART_LABELS, TISCHPLAN_FARBE_LABELS, TISCHPLAN_FORM_LABELS, istTisch } from '@kassa/shared'
 import { tischplanApi } from '../lib/api'
 import { getKasseIdentity } from '../lib/kasse'
 import { Button } from './ui/Button'
 import { Input } from './ui/Input'
-
-// ---------------------------------------------------------------------------
-// Farb-Mapping für Editor-Darstellung
-// ---------------------------------------------------------------------------
-
-const FARBE_BG: Record<TischplanFarbe, string> = {
-  grau:   'bg-panel-2 border-line-strong',
-  rot:    'bg-red-200 border-red-500',
-  orange: 'bg-orange-200 border-orange-500',
-  gelb:   'bg-yellow-200 border-yellow-500',
-  gruen:  'bg-green-200 border-green-500',
-  blau:   'bg-blue-200 border-blue-500',
-  lila:   'bg-purple-200 border-purple-500',
-  pink:   'bg-pink-200 border-pink-500',
-}
+import { TischplanAssistent } from './TischplanAssistent'
+import { TischplanDruckModal } from './TischplanDruckModal'
+import { TISCHPLAN_FARBE_BG as FARBE_BG, TISCHPLAN_FARBE_TEXT } from './tischplanFarben'
 
 const ALLE_FARBEN: TischplanFarbe[] = ['grau','rot','orange','gelb','gruen','blau','lila','pink']
 
@@ -51,6 +42,8 @@ export function TischplanEditor() {
   const [selectedElId,     setSelectedElId]     = useState<string | null>(null)
   const [neuerBereichName, setNeuerBereichName] = useState('')
   const [fehler,           setFehler]           = useState<string | null>(null)
+  const [assistentOffen,   setAssistentOffen]   = useState(false)
+  const [druckOffen,       setDruckOffen]       = useState(false)
 
   const { data: bereiche = [], isLoading } = useQuery({
     queryKey: ['tischplan', identity.kasseId],
@@ -91,7 +84,8 @@ export function TischplanEditor() {
       tischplanApi.erstelleElement({
         kasseId:     identity.kasseId,
         bereichId:   aktiveBereich!.id,
-        bezeichnung: `T${(aktiveBereich!.elemente.length + 1)}`,
+        bezeichnung: `T${(aktiveBereich!.elemente.filter(istTisch).length + 1)}`,
+        art:         'tisch',
         form:        'rechteck',
         farbe:       'grau',
         x:           5,
@@ -165,7 +159,42 @@ export function TischplanEditor() {
             +
           </Button>
         </div>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => setAssistentOffen(true)}
+          className="h-8 ml-auto"
+        >
+          🪄 Tischplan-Assistent
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => setDruckOffen(true)}
+          disabled={!aktiveBereich || aktiveBereich.elemente.length === 0}
+          title="Aktuellen Bereich als A4 drucken oder als PDF speichern"
+          className="h-8"
+        >
+          🖨 Drucken / PDF
+        </Button>
       </div>
+
+      {aktiveBereich && (
+        <TischplanDruckModal
+          open={druckOffen}
+          onClose={() => setDruckOffen(false)}
+          bereichName={aktiveBereich.name}
+          elemente={aktiveBereich.elemente}
+        />
+      )}
+
+      <TischplanAssistent
+        open={assistentOffen}
+        onClose={() => setAssistentOffen(false)}
+        kasseId={identity.kasseId}
+        bereiche={bereiche}
+        onUebernommen={(id) => { setAktiverBereichId(id); setSelectedElId(null) }}
+      />
 
       {aktiveBereich ? (
         <div className="flex gap-4 items-start">
@@ -195,7 +224,7 @@ export function TischplanEditor() {
               el={selectedEl}
               onUpdate={(patch) => aktualisiereElMut.mutate({ id: selectedEl.id, ...patch })}
               onDelete={() => {
-                if (confirm(`Tisch „${selectedEl.bezeichnung}" löschen?`)) {
+                if (confirm(`${TISCHPLAN_ART_LABELS[selectedEl.art] ?? 'Element'} „${selectedEl.bezeichnung}" löschen?`)) {
                   loescheElMut.mutate(selectedEl.id)
                 }
               }}
@@ -203,7 +232,9 @@ export function TischplanEditor() {
           )}
         </div>
       ) : (
-        <p className="text-sm text-ink-subtle">Bereich auswählen oder neu anlegen.</p>
+        <p className="text-sm text-ink-subtle">
+          Bereich auswählen oder neu anlegen — oder einen ganzen Saal mit dem 🪄 Tischplan-Assistent erzeugen.
+        </p>
       )}
     </div>
   )
@@ -318,8 +349,8 @@ function PlanCanvas({
       const r = resizeRef.current
       const dx = ((e.clientX - r.startX) / rect.width)  * 100
       const dy = ((e.clientY - r.startY) / rect.height) * 100
-      const nb = Math.max(4, Math.min(40, r.origB + dx))
-      const nh = Math.max(4, Math.min(40, r.origH + dy))
+      const nb = Math.max(2, Math.min(100, r.origB + dx))
+      const nh = Math.max(2, Math.min(100, r.origH + dy))
       setLocal(prev => { const m = new Map(prev); m.set(r.id, { breite: nb, hoehe: nh }); return m })
     }
   }, [])
@@ -347,7 +378,7 @@ function PlanCanvas({
       onPointerMove={onCanvasPointerMove}
       onPointerUp={onCanvasPointerUp}
       onPointerLeave={onCanvasPointerUp}
-      className="relative w-full aspect-[4/3] bg-panel-2 rounded-xl border-2 border-dashed border-line-strong overflow-hidden select-none"
+      className="relative w-full aspect-[4/3] [container-type:inline-size] bg-panel-2 rounded-xl border-2 border-dashed border-line-strong overflow-hidden select-none"
     >
       {bereich.elemente.length === 0 && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
@@ -383,10 +414,11 @@ function PlanCanvas({
               transition-shadow
               ${el.form === 'rund' ? 'rounded-full' : 'rounded-lg'}
               ${FARBE_BG[el.farbe as TischplanFarbe] ?? FARBE_BG.grau}
+              ${istTisch(el) ? '' : `${TISCHPLAN_FARBE_TEXT[el.farbe as TischplanFarbe] ?? ''} uppercase tracking-widest`}
               ${isSelected ? 'ring-2 ring-brand-500 shadow-lg' : 'hover:shadow-md'}
             `}
           >
-            <span className="text-[clamp(0.5rem,1.2cqw,0.875rem)] font-semibold leading-tight px-1 truncate w-full text-center">
+            <span className={`text-[clamp(0.55rem,1.5cqw,1rem)] leading-tight px-0.5 truncate w-full text-center ${istTisch(el) ? 'font-extrabold' : 'font-bold'}`}>
               {el.bezeichnung}
             </span>
 
@@ -420,7 +452,29 @@ function ElementPanel({
 }) {
   return (
     <div className="w-48 shrink-0 space-y-3 bg-panel rounded-lg border border-line p-3">
-      <p className="text-xs font-semibold text-ink-muted uppercase tracking-wide">Tisch</p>
+      <p className="text-xs font-semibold text-ink-muted uppercase tracking-wide">{TISCHPLAN_ART_LABELS[el.art] ?? 'Tisch'}</p>
+
+      <label className="block">
+        <span className="text-xs font-medium text-ink-muted">Art</span>
+        <select
+          value={el.art}
+          onChange={(e) => {
+            const art = e.target.value as TischplanArt
+            // Bühne/Bar sind nie online buchbar
+            onUpdate(art === 'tisch' ? { art } : { art, onlineReservierbar: false })
+          }}
+          className="mt-0.5 w-full rounded-md border border-line-strong px-2 py-1 text-sm"
+        >
+          {(Object.keys(TISCHPLAN_ART_LABELS) as TischplanArt[]).map((a) => (
+            <option key={a} value={a}>{TISCHPLAN_ART_LABELS[a]}</option>
+          ))}
+        </select>
+        {!istTisch(el) && (
+          <span className="mt-0.5 block text-[11px] leading-tight text-ink-subtle">
+            Nur Orientierung — nicht buchbar, in keiner Tischliste.
+          </span>
+        )}
+      </label>
 
       <label className="block">
         <span className="text-xs font-medium text-ink-muted">Bezeichnung</span>
@@ -463,7 +517,7 @@ function ElementPanel({
       </div>
 
       {/* Reservierung: Sitzplätze + Online-Freigabe je Tisch */}
-      <div className="space-y-1.5 rounded-md border border-line bg-panel-2 p-2">
+      {istTisch(el) && <div className="space-y-1.5 rounded-md border border-line bg-panel-2 p-2">
         <label className="block">
           <span className="text-xs font-medium text-ink-muted">Sitzplätze</span>
           <Input
@@ -485,13 +539,13 @@ function ElementPanel({
             <span className="block text-ink-subtle">Gäste dürfen diesen Tisch selbst buchen</span>
           </span>
         </label>
-      </div>
+      </div>}
 
       <div className="grid grid-cols-2 gap-1.5">
         <label className="block">
           <span className="text-xs font-medium text-ink-muted">Breite %</span>
           <Input
-            type="number" min="4" max="40"
+            type="number" min="2" max="100"
             value={Math.round(el.breite)}
             onChange={(e) => onUpdate({ breite: Number(e.target.value) })}
             className="mt-0.5 h-8 text-sm"
@@ -500,7 +554,7 @@ function ElementPanel({
         <label className="block">
           <span className="text-xs font-medium text-ink-muted">Höhe %</span>
           <Input
-            type="number" min="4" max="40"
+            type="number" min="2" max="100"
             value={Math.round(el.hoehe)}
             onChange={(e) => onUpdate({ hoehe: Number(e.target.value) })}
             className="mt-0.5 h-8 text-sm"
@@ -513,7 +567,7 @@ function ElementPanel({
         onClick={onDelete}
         className="w-full text-xs text-red-600 border-red-200 hover:bg-red-50"
       >
-        Tisch löschen
+        {TISCHPLAN_ART_LABELS[el.art] ?? 'Element'} löschen
       </Button>
     </div>
   )

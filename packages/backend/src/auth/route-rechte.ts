@@ -471,6 +471,7 @@ export const ROUTEN_RECHTE: ReadonlyArray<readonly [Zugriff, readonly RoutenSchl
       'POST /api/tisch-tabs/:id/verwerfen',
       'POST /api/tisch-tabs/:id/zusammenfuehren',
       'GET /api/tischplan/bereiche',
+      'GET /api/tischplan/logo',
       'POST /api/zvt/zahlung',
       'GET /api/zvt/zahlung/:jobId',
       'POST /api/zvt/zahlung/:jobId/abbrechen',

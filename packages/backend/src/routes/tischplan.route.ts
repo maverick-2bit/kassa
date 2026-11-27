@@ -5,6 +5,8 @@ import {
   TischplanBereichAktualisierenSchema,
   TischplanElementErstellenSchema,
   TischplanElementAktualisierenSchema,
+  TischplanUebernahmeSchema,
+  TischplanLogoSchema,
 } from '@kassa/shared'
 import {
   listeBereiche,
@@ -14,6 +16,10 @@ import {
   erstelleElement,
   aktualisiereElement,
   loescheElement,
+  uebernehmeVorlage,
+  ladeLogo,
+  speichereLogo,
+  loescheLogo,
   TischplanError,
   type TischplanServiceDeps,
 } from '../services/tischplan.service.js'
@@ -69,6 +75,38 @@ export const tischplanRoute: FastifyPluginAsync<TischplanRouteOptions> = async (
     try {
       await loescheBereich(id, request.user.mandantId, opts.deps)
       return reply.status(204).send()
+    } catch (err) {
+      if (err instanceof TischplanError) return reply.status(err.httpStatus).send({ fehler: err.message })
+      throw err
+    }
+  })
+
+  // GET /api/tischplan/logo — Logo für den gedruckten Tischplan ({ logo: null } = keins)
+  fastify.get('/tischplan/logo', auth, async (request, reply) => {
+    return reply.send({ logo: await ladeLogo(request.user.mandantId, opts.deps) })
+  })
+
+  // PUT /api/tischplan/logo — nur Admin
+  fastify.put('/tischplan/logo', adminOk, async (request, reply) => {
+    const parsed = TischplanLogoSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ fehler: parsed.error.issues[0]?.message ?? 'Ungültiges Logo' })
+    await speichereLogo(request.user.mandantId, parsed.data, opts.deps)
+    return reply.status(204).send()
+  })
+
+  // DELETE /api/tischplan/logo — nur Admin
+  fastify.delete('/tischplan/logo', adminOk, async (request, reply) => {
+    await loescheLogo(request.user.mandantId, opts.deps)
+    return reply.status(204).send()
+  })
+
+  // POST /api/tischplan/uebernahme — nur Admin: ganzer Bereich aus dem Tischplan-Assistenten
+  fastify.post('/tischplan/uebernahme', adminOk, async (request, reply) => {
+    const parsed = TischplanUebernahmeSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ fehler: parsed.error.issues })
+    try {
+      const bereich = await uebernehmeVorlage(parsed.data, request.user.mandantId, opts.deps)
+      return reply.status(201).send(bereich)
     } catch (err) {
       if (err instanceof TischplanError) return reply.status(err.httpStatus).send({ fehler: err.message })
       throw err
