@@ -1,0 +1,186 @@
+import { describe, it, expect, vi } from 'vitest'
+import type { BetriebUebersicht, BoxKurz, BoxStatus, Uebersicht } from '@kassa/shared'
+import { ApiError, erstelleClient } from './api'
+import { filtereBetriebe, passtZumFilter, sortiereNachDringlichkeit } from './filter'
+import { tokenGekuerzt, umgebungsZeilen } from './token'
+import { datum, datumZeit, gb, laufzeit, vorZeit } from './zeit'
+
+const JETZT = new Date('2026-12-02T12:00:00.000Z')
+const vor = (sek: number) => new Date(JETZT.getTime() - sek * 1000).toISOString()
+const G = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+
+describe('Zeitangaben', () => {
+  it('vorZeit: gerade eben, Minuten, Stunden, Tage, Einzahl/Mehrzahl', () => {
+    expect(vorZeit(null, JETZT)).toBe('noch nie')
+    expect(vorZeit('kein-datum', JETZT)).toBe('unbekannt')
+    expect(vorZeit(vor(10), JETZT)).toBe('gerade eben')
+    expect(vorZeit(vor(-30), JETZT)).toBe('gerade eben') // Uhr der Box geht etwas vor
+    expect(vorZeit(vor(60), JETZT)).toBe('vor 1 Minute')
+    expect(vorZeit(vor(5 * 60), JETZT)).toBe('vor 5 Minuten')
+    expect(vorZeit(vor(3600), JETZT)).toBe('vor 1 Stunde')
+    expect(vorZeit(vor(3 * 3600), JETZT)).toBe('vor 3 Stunden')
+    expect(vorZeit(vor(86_400), JETZT)).toBe('vor 1 Tag')
+    expect(vorZeit(vor(2 * 86_400), JETZT)).toBe('vor 2 Tagen')
+  })
+
+  it('Datum in Wiener Zeit', () => {
+    expect(datumZeit('2026-12-02T12:05:00.000Z')).toMatch(/02\.12\.26|2\.12\.2026/)
+    expect(datumZeit('2026-12-02T12:05:00.000Z')).toContain('13:05') // MEZ = UTC+1
+    expect(datumZeit(null)).toBe('—')
+    expect(datumZeit('quatsch')).toBe('—')
+    expect(datum(null)).toBe('—')
+    expect(datum('2026-12-02T12:05:00.000Z')).toMatch(/2\.12\./)
+  })
+
+  it('Laufzeit und Gigabyte', () => {
+    expect(laufzeit(45)).toBe('45 Sek')
+    expect(laufzeit(3 * 60)).toBe('3 Min')
+    expect(laufzeit(3 * 3600 + 12 * 60)).toBe('3 Std 12 Min')
+    expect(laufzeit(26 * 3600)).toBe('1 Tag 2 Std')
+    expect(laufzeit(3 * 86_400)).toBe('3 Tage 0 Std')
+    expect(laufzeit(-5)).toBe('0 Sek')
+    expect(gb(60)).toBe('60,0 GB')
+    expect(gb(1.234)).toBe('1,2 GB')
+    expect(gb(null)).toBe('—')
+  })
+})
+
+// ---------------------------------------------------------------------------
+
+const box = (id: number, name: string, status: BoxStatus): BoxKurz => ({ id: G(id), name, aktiv: true, status, gruende: [], zuletztGesehen: null, version: null })
+const betrieb = (id: number, name: string, status: BoxStatus, boxen: BoxKurz[], notiz: string | null = null): BetriebUebersicht =>
+  ({ id: G(id), name, notiz, aktiv: true, module: [], status, boxen })
+const uebersicht = (betriebe: BetriebUebersicht[]): Uebersicht =>
+  ({ betriebe, zusammenfassung: { boxen: 0, ok: 0, warnung: 0, kritisch: 0, offline: 0, neu: 0 } })
+
+describe('Filter und Sortierung', () => {
+  const u = uebersicht([
+    betrieb(1, 'Gasthaus Zur Post', 'warnung', [box(11, 'Hauptkassa', 'ok'), box(12, 'Zweitkassa', 'warnung')], 'Stammkunde'),
+    betrieb(2, 'Café Mitte', 'ok', [box(21, 'Kassa 1', 'ok')]),
+    betrieb(3, 'Neuer Betrieb', 'ok', []),
+    betrieb(4, 'Pizzeria Roma', 'offline', [box(41, 'Kassa', 'offline')]),
+  ])
+
+  it('Statusfilter „problem" fasst warnung, kritisch und offline zusammen', () => {
+    expect(passtZumFilter('warnung', 'problem')).toBe(true)
+    expect(passtZumFilter('kritisch', 'problem')).toBe(true)
+    expect(passtZumFilter('offline', 'problem')).toBe(true)
+    expect(passtZumFilter('ok', 'problem')).toBe(false)
+    expect(passtZumFilter('neu', 'problem')).toBe(false)
+    expect(passtZumFilter('neu', 'alle')).toBe(true)
+  })
+
+  it('ohne Filter bleibt alles, auch ein Betrieb ohne Box', () => {
+    expect(filtereBetriebe(u, { status: 'alle', suche: '' }).map(b => b.name)).toEqual(['Gasthaus Zur Post', 'Café Mitte', 'Neuer Betrieb', 'Pizzeria Roma'])
+  })
+
+  it('Statusfilter zeigt nur noch passende Boxen; Betriebe ohne passende Box fallen weg', () => {
+    const r = filtereBetriebe(u, { status: 'problem', suche: '' })
+    expect(r.map(b => b.name)).toEqual(['Gasthaus Zur Post', 'Pizzeria Roma'])
+    expect(r[0]!.boxen.map(b => b.name)).toEqual(['Zweitkassa'])
+    expect(filtereBetriebe(u, { status: 'ok', suche: '' }).map(b => b.name)).toEqual(['Gasthaus Zur Post', 'Café Mitte'])
+  })
+
+  it('Suche in Betriebsname, Notiz und Boxname, ohne Rücksicht auf Groß-/Kleinschreibung', () => {
+    expect(filtereBetriebe(u, { status: 'alle', suche: 'POST' }).map(b => b.name)).toEqual(['Gasthaus Zur Post'])
+    expect(filtereBetriebe(u, { status: 'alle', suche: 'stammkunde' }).map(b => b.name)).toEqual(['Gasthaus Zur Post'])
+    expect(filtereBetriebe(u, { status: 'alle', suche: '  café ' }).map(b => b.name)).toEqual(['Café Mitte'])
+    expect(filtereBetriebe(u, { status: 'alle', suche: 'nichts-davon' })).toEqual([])
+  })
+
+  it('trifft der Betrieb, bleiben alle Boxen; trifft nur eine Box, bleibt nur sie', () => {
+    expect(filtereBetriebe(u, { status: 'alle', suche: 'gasthaus' })[0]!.boxen).toHaveLength(2)
+    const nurBox = filtereBetriebe(u, { status: 'alle', suche: 'zweitkassa' })
+    expect(nurBox.map(b => b.name)).toEqual(['Gasthaus Zur Post'])
+    expect(nurBox[0]!.boxen.map(b => b.name)).toEqual(['Zweitkassa'])
+  })
+
+  it('Sortierung: dringendste zuerst (offline > kritisch > warnung > neu > ok), dann nach Name; verändert die Eingabe nicht', () => {
+    const vorher = JSON.stringify(u)
+    const s = sortiereNachDringlichkeit(u.betriebe)
+    expect(s.map(b => b.name)).toEqual(['Pizzeria Roma', 'Gasthaus Zur Post', 'Café Mitte', 'Neuer Betrieb'])
+    expect(s[1]!.boxen.map(b => b.name)).toEqual(['Zweitkassa', 'Hauptkassa'])
+    expect(JSON.stringify(u)).toBe(vorher)
+  })
+})
+
+// ---------------------------------------------------------------------------
+
+describe('API-Client', () => {
+  const antwort = (status: number, body?: unknown) =>
+    new Response(body === undefined ? null : typeof body === 'string' ? body : JSON.stringify(body), { status })
+
+  function client(fetchFn: typeof fetch, token: string | null = 'sitzung') {
+    const beiAbgemeldet = vi.fn()
+    return { api: erstelleClient({ fetchFn, holeToken: () => token, beiAbgemeldet }), beiAbgemeldet }
+  }
+
+  it('schickt die Sitzung als Bearer-Token und den Body als JSON', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(antwort(201, { id: G(1) }))
+    const { api } = client(fetchFn as unknown as typeof fetch)
+    await expect(api.betriebAnlegen({ name: 'X' })).resolves.toEqual({ id: G(1) })
+    expect(fetchFn).toHaveBeenCalledWith('/api/betriebe', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer sitzung' }, body: JSON.stringify({ name: 'X' }),
+    })
+  })
+
+  it('204 liefert nichts', async () => {
+    const { api } = client(vi.fn().mockResolvedValue(antwort(204)) as unknown as typeof fetch)
+    await expect(api.boxAendern(G(1), { aktiv: false })).resolves.toBeUndefined()
+  })
+
+  it('Fehler werden zu ApiError mit Meldung und Code des Servers', async () => {
+    const { api } = client(vi.fn().mockResolvedValue(antwort(409, { fehler: 'Es gibt schon einen Betrieb mit diesem Namen.' })) as unknown as typeof fetch)
+    const err = await api.betriebAnlegen({ name: 'X' }).catch(e => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err).toMatchObject({ status: 409, message: 'Es gibt schon einen Betrieb mit diesem Namen.' })
+
+    const { api: a2 } = client(vi.fn().mockResolvedValue(antwort(401, { fehler: 'Bitte Code eingeben.', code: 'code_erforderlich' })) as unknown as typeof fetch, null)
+    expect(await a2.anmelden('a@b.at', 'x').catch(e => e)).toMatchObject({ status: 401, code: 'code_erforderlich' })
+  })
+
+  it('Antwort ohne JSON (Proxy-Fehlerseite) → allgemeine Meldung mit Status', async () => {
+    const { api } = client(vi.fn().mockResolvedValue(antwort(502, '<html>Bad Gateway</html>')) as unknown as typeof fetch)
+    expect(await api.uebersicht().catch(e => e)).toMatchObject({ status: 502, message: 'Anfrage fehlgeschlagen (HTTP 502).' })
+  })
+
+  it('Netzfehler → verständliche Meldung, Status 0', async () => {
+    const { api } = client(vi.fn().mockRejectedValue(new TypeError('Failed to fetch')) as unknown as typeof fetch)
+    expect(await api.uebersicht().catch(e => e)).toMatchObject({ status: 0, message: expect.stringContaining('nicht erreichbar') })
+  })
+
+  it('401 auf einer Sitzungs-Anfrage meldet ab; bei der Anmeldung und mit Einrichtungs-Token nicht', async () => {
+    const f = vi.fn().mockResolvedValue(antwort(401, { fehler: 'Authentifizierung erforderlich' })) as unknown as typeof fetch
+    const { api, beiAbgemeldet } = client(f)
+    await api.uebersicht().catch(() => {})
+    expect(beiAbgemeldet).toHaveBeenCalledTimes(1)
+
+    await api.anmelden('a@b.at', 'falsch').catch(() => {})      // falsches Passwort ist keine Abmeldung
+    await api.totpEinrichten('einrichtungs-token').catch(() => {}) // abgelaufenes Einrichtungs-Token auch nicht
+    expect(beiAbgemeldet).toHaveBeenCalledTimes(1)
+  })
+
+  it('Anmeldung schickt kein Token mit; der Code nur, wenn vorhanden', async () => {
+    // Jede Antwort neu erzeugen: der Inhalt eines Response lässt sich nur einmal lesen
+    const f = vi.fn().mockImplementation(() => Promise.resolve(antwort(200, { status: 'angemeldet' })))
+    const { api } = client(f as unknown as typeof fetch)
+    await api.anmelden('a@b.at', 'pw')
+    await api.anmelden('a@b.at', 'pw', '123456')
+    expect(f.mock.calls[0]![1].headers.authorization).toBeUndefined()
+    expect(JSON.parse(f.mock.calls[0]![1].body)).toEqual({ email: 'a@b.at', passwort: 'pw' })
+    expect(JSON.parse(f.mock.calls[1]![1].body)).toEqual({ email: 'a@b.at', passwort: 'pw', code: '123456' })
+  })
+})
+
+describe('Token-Anleitung', () => {
+  it('Zeilen für die .env der Box (ohne doppelten Schrägstrich)', () => {
+    expect(umgebungsZeilen('https://portal.example.at/', 'kpt_abc')).toBe('PORTAL_URL=https://portal.example.at\nPORTAL_TOKEN=kpt_abc')
+  })
+
+  it('gekürztes Token zeigt nie das ganze', () => {
+    const t = 'kpt_' + 'A'.repeat(43)
+    expect(tokenGekuerzt(t)).toBe('kpt_AAA…AAAA')
+    expect(tokenGekuerzt(t)).not.toContain('A'.repeat(10))
+    expect(tokenGekuerzt('kurz')).toBe('kurz')
+  })
+})
