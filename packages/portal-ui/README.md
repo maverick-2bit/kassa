@@ -19,7 +19,7 @@ als `PORTAL_URL` ein; die Oberfläche zeigt sie beim Anlegen einer Box fertig an
 ## Aufbau
 
 - `src/lib/` — reine Logik mit Tests: Zeitangaben (`zeit.ts`), Filter/Sortierung (`filter.ts`), API-Client mit
-  Fehlerbehandlung (`api.ts`), Anleitung zum Token (`token.ts`)
+  Fehlerbehandlung (`api.ts`), Anleitung zum Token (`token.ts`), Alarmzähler und -stand (`alarme.ts`)
 - `src/lib/sitzung.ts` — die Sitzung liegt im `sessionStorage` (endet mit dem Tab; kein „dauerhaft angemeldet")
-- `src/pages/` — Anmeldung (mit Einrichtung der Authenticator-App), Übersicht, Box-Detail
+- `src/pages/` — Anmeldung (mit Einrichtung der Authenticator-App), Übersicht, Box-Detail, Alarme (offene Alarme quittieren, Kanal-Status, Testnachricht)
 - Der Zugangs-Token einer Box wird **nur einmal** angezeigt (Portal speichert nur den Hash)

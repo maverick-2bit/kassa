@@ -92,3 +92,33 @@ export const portalFehler = pgTable('portal_fehler', {
   eindeutigIdx: uniqueIndex('portal_fehler_box_hash_idx').on(t.boxId, t.hash),
   letzterIdx:   index('portal_fehler_letzter_idx').on(t.boxId, t.letzterAm),
 }))
+
+// ---------------------------------------------------------------------------
+// Alarme: ein Alarm ist ein Zustand mit Lebenslauf (erkannt → ausgelöst → behoben), kein einzelnes Ereignis.
+// Identität: Box + Schlüssel (Code + Ziel, z. B. 'drucker|<Betrieb>/bonier/Küche'). Solange ein Alarm nicht behoben ist,
+// gibt es je Box und Schlüssel genau eine Zeile.
+// ---------------------------------------------------------------------------
+
+export const portalAlarme = pgTable('portal_alarme', {
+  id:         uuid('id').primaryKey().defaultRandom(),
+  boxId:      uuid('box_id').notNull().references(() => portalBoxen.id, { onDelete: 'cascade' }),
+  schluessel: varchar('schluessel', { length: 300 }).notNull(),
+  code:       varchar('code', { length: 40 }).notNull(),
+  ziel:       varchar('ziel', { length: 250 }),
+  /** 'kritisch' | 'warnung' */
+  stufe:      varchar('stufe', { length: 10 }).notNull(),
+  /** Letzter bekannter Wortlaut */
+  text:       varchar('text', { length: 400 }).notNull(),
+  erkanntAm:  timestamp('erkannt_am', { withTimezone: true }).notNull(),
+  /** Zuletzt in einer Bewertung als Problem gesehen — Grundlage der Schonfrist vor „behoben" */
+  zuletztGesehenAm: timestamp('zuletzt_gesehen_am', { withTimezone: true }).notNull(),
+  /** Benachrichtigung ausgelöst (null = noch in der Entprellung, oder noch nicht zustellbar) */
+  ausgeloestAm: timestamp('ausgeloest_am', { withTimezone: true }),
+  letzteBenachrichtigungAm: timestamp('letzte_benachrichtigung_am', { withTimezone: true }),
+  quittiertAm:  timestamp('quittiert_am', { withTimezone: true }),
+  quittiertVon: varchar('quittiert_von', { length: 200 }),
+  behobenAm:    timestamp('behoben_am', { withTimezone: true }),
+}, (t) => ({
+  offenIdx: uniqueIndex('portal_alarme_offen_idx').on(t.boxId, t.schluessel).where(sql`${t.behobenAm} IS NULL`),
+  boxIdx:   index('portal_alarme_box_idx').on(t.boxId, t.behobenAm),
+}))

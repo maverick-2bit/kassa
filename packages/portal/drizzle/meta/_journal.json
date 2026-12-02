@@ -8,6 +8,13 @@
       "when": 1795795453236,
       "tag": "0000_portal_grundgeruest",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796205769482,
+      "tag": "0001_portal_alarme",
+      "breakpoints": true
     }
   ]
 }

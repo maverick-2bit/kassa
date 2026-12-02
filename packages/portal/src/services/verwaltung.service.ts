@@ -22,7 +22,7 @@ export interface Zeitrahmen {
 type BoxZeile = typeof portalBoxen.$inferSelect
 
 /** Die gespeicherte Meldung ist beim Empfang geprüft worden; ändert sich das Schema später, wird sie hier nicht zum Absturz. */
-function leseMeldung(zeile: BoxZeile) {
+export function leseMeldung(zeile: Pick<BoxZeile, 'meldung'>) {
   if (zeile.meldung === null) return null
   const r = PortalMeldungSchema.safeParse(zeile.meldung)
   return r.success ? r.data : null

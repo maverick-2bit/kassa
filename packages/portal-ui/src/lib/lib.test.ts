@@ -184,3 +184,34 @@ describe('Token-Anleitung', () => {
     expect(tokenGekuerzt('kurz')).toBe('kurz')
   })
 })
+
+// ---------------------------------------------------------------------------
+import type { Alarm, AlarmeAntwort } from '@kassa/shared'
+import { alarmStand, zaehleOffene, zaehlerText } from './alarme'
+
+const alarm = (o: Partial<Alarm> = {}): Alarm => ({
+  id: G(1), boxId: G(2), boxName: 'Hauptkassa', betriebId: G(3), betriebName: 'Gasthaus Zur Post', code: 'db', ziel: null, stufe: 'kritisch',
+  text: 'Die Datenbank der Box ist nicht erreichbar.', erkanntAm: vor(3600), ausgeloestAm: vor(3500), quittiertAm: null, quittiertVon: null, behobenAm: null, ...o,
+})
+const antwort = (offen: Alarm[]): AlarmeAntwort => ({ offen, behoben: [], kanaele: { email: true, push: false } })
+
+describe('Alarme — Darstellung', () => {
+  it('zählt offene Alarme nach Stufe und Quittierung; ohne Daten alles 0', () => {
+    expect(zaehleOffene(undefined)).toEqual({ kritisch: 0, warnung: 0, unquittiert: 0, gesamt: 0 })
+    const z = zaehleOffene(antwort([alarm(), alarm({ stufe: 'warnung' }), alarm({ quittiertAm: vor(60) })]))
+    expect(z).toEqual({ kritisch: 2, warnung: 1, unquittiert: 2, gesamt: 3 })
+  })
+
+  it('Zähler-Text', () => {
+    expect(zaehlerText({ kritisch: 0, warnung: 0, unquittiert: 0, gesamt: 0 })).toBe('keine')
+    expect(zaehlerText({ kritisch: 0, warnung: 2, unquittiert: 2, gesamt: 2 })).toBe('2')
+    expect(zaehlerText({ kritisch: 1, warnung: 2, unquittiert: 3, gesamt: 3 })).toBe('3 (1 kritisch)')
+  })
+
+  it('Stand: gemeldet, in Beobachtung, quittiert, behoben', () => {
+    expect(alarmStand(alarm(), JETZT)).toBe('erkannt vor 1 Stunde · gemeldet vor 58 Minuten')
+    expect(alarmStand(alarm({ ausgeloestAm: null, stufe: 'warnung' }), JETZT)).toContain('noch nicht gemeldet')
+    expect(alarmStand(alarm({ quittiertAm: vor(600), quittiertVon: 'chef@kassa.at' }), JETZT)).toContain('quittiert von chef@kassa.at vor 10 Minuten')
+    expect(alarmStand(alarm({ behobenAm: vor(300) }), JETZT)).toBe('behoben vor 5 Minuten (bestand seit 1 Stunde)')
+  })
+})
