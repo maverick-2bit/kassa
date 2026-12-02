@@ -158,7 +158,7 @@ describe('Kanäle aus der Konfiguration', () => {
 
   it('Alarm-Einstellungen: Vorgaben und Grenzen', () => {
     const c = config()
-    expect(c).toMatchObject({ ALARME_AKTIV: true, ALARM_PRUEFUNG_SEKUNDEN: 60, ALARM_WARNUNG_NACH_MINUTEN: 30, ALARM_ERINNERUNG_STUNDEN: 4, ALARM_BEHOBEN_NACH_SEKUNDEN: 120, ALARM_PUSH_MIT_NAMEN: false, PORTAL_OEFFENTLICHE_URL: '' })
+    expect(c).toMatchObject({ ALARME_AKTIV: true, ALARM_PRUEFUNG_SEKUNDEN: 60, ALARM_WARNUNG_NACH_MINUTEN: 30, ALARM_ERINNERUNG_STUNDEN: 4, ALARM_BEHOBEN_NACH_SEKUNDEN: 120, ALARM_ANLAUF_SEKUNDEN: 180, ALARM_PUSH_MIT_NAMEN: false, PORTAL_OEFFENTLICHE_URL: '' })
     expect(config({ ALARME_AKTIV: 'false' }).ALARME_AKTIV).toBe(false)
     expect(config({ PORTAL_OEFFENTLICHE_URL: 'https://portal.example.at/' }).PORTAL_OEFFENTLICHE_URL).toBe('https://portal.example.at')
     expect(() => config({ ALARM_PRUEFUNG_SEKUNDEN: '1' })).toThrow(/ALARM_PRUEFUNG_SEKUNDEN/)

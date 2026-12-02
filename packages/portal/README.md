@@ -47,6 +47,28 @@ in < 30 Tagen ab …) · `kritisch` (Datenbank, Signatureinheit, Zertifikat abge
 (länger als `PORTAL_OFFLINE_NACH_SEKUNDEN` keine Meldung) · `neu`. Die Regeln stehen in `src/services/bewertung.ts`
 (rein, mit Tests).
 
+## Alarme
+
+Das Portal prüft jede Minute (`ALARM_PRUEFUNG_SEKUNDEN`) den Zustand aller Boxen und führt Alarme als Zustände mit
+Lebenslauf: erkannt → ausgelöst → behoben. Ein Alarm ist ein Problem je Box, Art und Ziel (z. B. ein bestimmter Drucker).
+
+- **Kritisch** meldet sich sofort, **Warnungen** erst, wenn sie `ALARM_WARNUNG_NACH_MINUTEN` (30) bestehen.
+- **Erinnerung** alle `ALARM_ERINNERUNG_STUNDEN` (4) — nur für kritische, nicht quittierte Alarme.
+- **Entwarnung**, sobald das Problem `ALARM_BEHOBEN_NACH_SEKUNDEN` (120) nicht mehr gesehen wurde (gegen Flackern).
+- **Quittieren** (`POST /alarme/:id/quittieren`) heißt „ich kümmere mich" und stoppt die Erinnerungen.
+- Nach einem Neustart wartet das Portal `ALARM_ANLAUF_SEKUNDEN` (180), bis sich die Boxen wieder gemeldet haben.
+- Meldungen einer Box im selben Takt werden zu **einer** Nachricht gebündelt. Gelingt kein Kanal, versucht das Portal
+  es im nächsten Takt erneut.
+
+Kanäle (mindestens einer nötig, sonst erscheinen Alarme nur in der Oberfläche):
+
+- **E-Mail**: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, Empfänger `ALARM_EMAIL_AN` (Komma-Liste).
+  Mails nennen Betrieb und Box beim Namen.
+- **Push über ntfy**: `NTFY_URL`, `NTFY_TOPIC`, optional `NTFY_TOKEN`. Push-Nachrichten enthalten **keine Namen**
+  (nur `Box …d4Qo — Datenbank nicht erreichbar`), solange `ALARM_PUSH_MIT_NAMEN` nicht `true` ist.
+- `PORTAL_OEFFENTLICHE_URL` setzt die Links in den Nachrichten. Ob alles ankommt, prüft in der Oberfläche
+  „Testnachricht senden" (`POST /alarme/testnachricht`).
+
 ## API (alles unter `/api`)
 
 | Route | Schutz |
@@ -54,7 +76,7 @@ in < 30 Tagen ab …) · `kritisch` (Datenbank, Signatureinheit, Zertifikat abge
 | `GET /health` | offen (ohne Daten) |
 | `POST /auth/anmelden`, `/auth/totp/einrichten`, `/auth/totp/bestaetigen`, `GET /ich` | Anmeldung bzw. Einrichtungs-Token |
 | `POST /box/meldung` | Box-Token (Bearer) |
-| `GET /uebersicht`, `/boxen/:id`; `POST /betriebe`, `PATCH /betriebe/:id`, `POST /betriebe/:id/boxen`, `PATCH /boxen/:id`, `POST /boxen/:id/token-erneuern` | Sitzung |
+| `GET /uebersicht`, `/boxen/:id`; `POST /betriebe`, `PATCH /betriebe/:id`, `POST /betriebe/:id/boxen`, `PATCH /boxen/:id`, `POST /boxen/:id/token-erneuern`, `GET /alarme`, `POST /alarme/:id/quittieren`, `POST /alarme/testnachricht` | Sitzung |
 
 `tests/route-schutz.test.ts` hält jede Route samt Schutz fest — eine neue Route oder ein verlorener Wächter lässt den Test
 anschlagen.

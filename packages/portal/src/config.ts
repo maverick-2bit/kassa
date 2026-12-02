@@ -30,6 +30,11 @@ const ConfigSchema = z.object({
   ALARME_AKTIV: z.string().optional().default('true').transform(v => !(v === 'false' || v === '0')),
   /** Wie oft die Alarme geprüft werden. */
   ALARM_PRUEFUNG_SEKUNDEN: z.coerce.number().int().min(10).max(3600).default(60),
+  /**
+   * Anlaufzeit nach dem Start, bevor zum ersten Mal geprüft wird. Nach einem Neustart haben die Boxen sich noch nicht
+   * wieder gemeldet; ohne Anlaufzeit stünden alle als „offline" da und lösten gemeinsam Alarm aus.
+   */
+  ALARM_ANLAUF_SEKUNDEN: z.coerce.number().int().min(0).max(3600).default(180),
   /** Eine Warnung löst erst aus, wenn sie so lange besteht (Kritisches sofort). */
   ALARM_WARNUNG_NACH_MINUTEN: z.coerce.number().int().min(0).max(1440).default(30),
   /** Ein kritischer, unquittierter Alarm erinnert alle so viele Stunden (0 = nie). */

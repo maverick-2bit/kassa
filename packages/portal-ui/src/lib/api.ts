@@ -7,7 +7,7 @@
  */
 
 import type {
-  BetriebAktualisieren, BetriebAnlegen, BoxAktualisieren, BoxDetail, BoxMitToken, PortalAnmeldeAntwort, Uebersicht,
+  AlarmeAntwort, AlarmTestErgebnis, BetriebAktualisieren, BetriebAnlegen, BoxAktualisieren, BoxDetail, BoxMitToken, PortalAnmeldeAntwort, Uebersicht,
   TotpEinrichtenAntwort,
 } from '@kassa/shared'
 
@@ -81,6 +81,10 @@ export function erstelleClient(opt: ClientOptionen) {
     boxAnlegen:      (betriebId: string, name: string) => anfrage<BoxMitToken>('POST', `/api/betriebe/${betriebId}/boxen`, { name }),
     boxAendern:      (id: string, eingabe: BoxAktualisieren) => anfrage<void>('PATCH', `/api/boxen/${id}`, eingabe),
     tokenErneuern:   (id: string) => anfrage<BoxMitToken>('POST', `/api/boxen/${id}/token-erneuern`),
+
+    alarme:            () => anfrage<AlarmeAntwort>('GET', '/api/alarme'),
+    alarmQuittieren:   (id: string) => anfrage<void>('POST', `/api/alarme/${id}/quittieren`),
+    alarmTestnachricht: () => anfrage<AlarmTestErgebnis>('POST', '/api/alarme/testnachricht'),
   }
 }
 

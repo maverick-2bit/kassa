@@ -33,7 +33,7 @@ async function main(): Promise<void> {
           portalUrl: config.PORTAL_OEFFENTLICHE_URL === '' ? null : config.PORTAL_OEFFENTLICHE_URL,
           pushMitNamen: config.ALARM_PUSH_MIT_NAMEN,
         },
-      }, config.ALARM_PRUEFUNG_SEKUNDEN * 1000, undefined, server.log)
+      }, config.ALARM_PRUEFUNG_SEKUNDEN * 1000, config.ALARM_ANLAUF_SEKUNDEN * 1000, server.log)
     : () => {}
   server.log.info(`Alarme ${config.ALARME_AKTIV ? 'aktiv' : 'aus'}; Benachrichtigung über: ${kanaele.length > 0 ? kanaele.map(k => k.name).join(', ') : 'nichts eingerichtet (nur Anzeige im Portal)'}`)
 
