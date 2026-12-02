@@ -76,7 +76,8 @@ export function bewerteBox(e: BewertungsEingabe): Bewertung {
   }
 
   const gruende: BoxGrund[] = []
-  const grund = (stufe: BoxGrund['stufe'], code: string, text: string) => gruende.push({ stufe, code, text })
+  const grund = (stufe: BoxGrund['stufe'], code: string, text: string, ziel?: string) =>
+    gruende.push({ stufe, code, text, ...(ziel !== undefined ? { ziel } : {}) })
 
   // ---- Box selbst ----
   if (!meldung.db.ok) {
@@ -109,33 +110,35 @@ export function bewerteBox(e: BewertungsEingabe): Bewertung {
     for (const kasse of betrieb.kassen) {
       if (kasse.status !== 'aktiv') continue
       const wo = `Kasse ${kasse.kassenId}${meldung.betriebe.length > 1 ? `, ${betrieb.firmenname}` : ''}`
+      // Stabile Kennung der Kasse (Betrieb + Kassen-ID): dieselbe Kasse bleibt über Meldungen hinweg dasselbe Ziel
+      const ziel = `${betrieb.id}/${kasse.kassenId}`
 
       if (kasse.seeAusgefallenSeit !== null) {
         const seit = zeitpunkt(kasse.seeAusgefallenSeit)
         grund('kritisch', 'see', seit !== null
           ? `Signatureinheit ausgefallen seit ${dauerText((jetzt.getTime() - seit) / 1000)} (${wo}).`
-          : `Signatureinheit ausgefallen (${wo}).`)
+          : `Signatureinheit ausgefallen (${wo}).`, ziel)
       }
 
       const gueltigBis = zeitpunkt(kasse.seeGueltigBis)
       if (gueltigBis !== null) {
         const tage = (gueltigBis - jetzt.getTime()) / 86_400_000
-        if (tage < 0) grund('kritisch', 'zertifikat', `Signaturzertifikat abgelaufen (${wo}).`)
+        if (tage < 0) grund('kritisch', 'zertifikat', `Signaturzertifikat abgelaufen (${wo}).`, ziel)
         else if (tage < ZERTIFIKAT_WARNUNG_TAGE) {
           const n = Math.ceil(tage)
-          grund('warnung', 'zertifikat', `Signaturzertifikat läuft in ${n} ${n === 1 ? 'Tag' : 'Tagen'} ab (${wo}).`)
+          grund('warnung', 'zertifikat', `Signaturzertifikat läuft in ${n} ${n === 1 ? 'Tag' : 'Tagen'} ab (${wo}).`, ziel)
         }
       }
 
       if (kasse.offeneBonProbleme > 0) {
-        grund('warnung', 'bon-probleme', `${kasse.offeneBonProbleme} ${kasse.offeneBonProbleme === 1 ? 'Bon' : 'Bons'} nicht zugestellt (${wo}).`)
+        grund('warnung', 'bon-probleme', `${kasse.offeneBonProbleme} ${kasse.offeneBonProbleme === 1 ? 'Bon' : 'Bons'} nicht zugestellt (${wo}).`, ziel)
       }
     }
 
     for (const drucker of betrieb.drucker) {
       if (!drucker.erreichbar) {
         const art = drucker.quelle === 'bonier' ? 'Bonierdrucker' : 'Belegdrucker'
-        grund('warnung', 'drucker', `${art} „${drucker.name}" nicht erreichbar${drucker.fehler ? `: ${drucker.fehler}` : ''}.`)
+        grund('warnung', 'drucker', `${art} „${drucker.name}" nicht erreichbar${drucker.fehler ? `: ${drucker.fehler}` : ''}.`, `${betrieb.id}/${drucker.quelle}/${drucker.name}`)
       }
     }
   }

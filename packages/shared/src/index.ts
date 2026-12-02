@@ -865,6 +865,11 @@ export {
   PortalAnmeldeAntwortSchema,
   TotpEinrichtenAntwortSchema,
   TotpBestaetigenSchema,
+  AlarmStufeSchema,
+  AlarmSchema,
+  AlarmKanaeleSchema,
+  AlarmeAntwortSchema,
+  AlarmTestErgebnisSchema,
 } from './schemas/portal-verwaltung.js'
 export type {
   PortalModul,
@@ -885,6 +890,11 @@ export type {
   PortalAnmeldeAntwort,
   TotpEinrichtenAntwort,
   TotpBestaetigen,
+  AlarmStufe,
+  Alarm,
+  AlarmKanaele,
+  AlarmeAntwort,
+  AlarmTestErgebnis,
 } from './schemas/portal-verwaltung.js'
 
 

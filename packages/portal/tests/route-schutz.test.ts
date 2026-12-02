@@ -31,6 +31,9 @@ const ERWARTET: Record<string, 'portal' | 'totp-setup' | 'oeffentlich'> = {
   'GET /api/boxen/:id':                 'portal',
   'PATCH /api/boxen/:id':               'portal',
   'POST /api/boxen/:id/token-erneuern': 'portal',
+  'GET /api/alarme':                    'portal',
+  'POST /api/alarme/:id/quittieren':    'portal',
+  'POST /api/alarme/testnachricht':     'portal',
 }
 
 describe('Routen-Schutz des Portals', () => {

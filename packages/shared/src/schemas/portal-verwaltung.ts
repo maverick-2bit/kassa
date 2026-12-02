@@ -44,6 +44,12 @@ export const BoxGrundSchema = z.object({
   /** Maschinenlesbar, z. B. 'db', 'backup-db', 'drucker' — für Alarme und Filter */
   code:  z.string(),
   text:  z.string(),
+  /**
+   * Stabile Kennung, WORAUF sich der Grund bezieht (Kassen-ID, Druckername …). Anders als der Text ändert sie sich nicht
+   * von Meldung zu Meldung („seit 5 Minuten" → „seit 6 Minuten") — so erkennen Alarme dasselbe Problem wieder und
+   * merken, wenn ein ZWEITER Drucker ausfällt.
+   */
+  ziel:  z.string().optional(),
 })
 export type BoxGrund = z.infer<typeof BoxGrundSchema>
 
@@ -186,3 +192,46 @@ export const TotpBestaetigenSchema = z.object({
   code: z.string().trim().regex(/^\d{6}$/),
 })
 export type TotpBestaetigen = z.infer<typeof TotpBestaetigenSchema>
+
+// ---- Alarme ------------------------------------------------------------------
+
+export const AlarmStufeSchema = z.enum(['kritisch', 'warnung'])
+export type AlarmStufe = z.infer<typeof AlarmStufeSchema>
+
+export const AlarmSchema = z.object({
+  id:           z.string().guid(),
+  boxId:        z.string().guid(),
+  boxName:      z.string(),
+  betriebId:    z.string().guid(),
+  betriebName:  z.string(),
+  code:         z.string(),
+  ziel:         z.string().nullable(),
+  stufe:        AlarmStufeSchema,
+  /** Letzter bekannter Wortlaut des Problems */
+  text:         z.string(),
+  erkanntAm:    z.string(),
+  /** Wann der Alarm ausgelöst (Benachrichtigung verschickt) wurde; null = noch in der Entprellung */
+  ausgeloestAm: z.string().nullable(),
+  quittiertAm:  z.string().nullable(),
+  quittiertVon: z.string().nullable(),
+  behobenAm:    z.string().nullable(),
+})
+export type Alarm = z.infer<typeof AlarmSchema>
+
+export const AlarmKanaeleSchema = z.object({ email: z.boolean(), push: z.boolean() })
+export type AlarmKanaele = z.infer<typeof AlarmKanaeleSchema>
+
+export const AlarmeAntwortSchema = z.object({
+  /** Noch bestehende Probleme, die dringendsten zuerst */
+  offen:   z.array(AlarmSchema),
+  /** Behobene der letzten 7 Tage, neueste zuerst */
+  behoben: z.array(AlarmSchema),
+  /** Welche Benachrichtigungswege eingerichtet sind */
+  kanaele: AlarmKanaeleSchema,
+})
+export type AlarmeAntwort = z.infer<typeof AlarmeAntwortSchema>
+
+export const AlarmTestErgebnisSchema = z.object({
+  kanaele: z.array(z.object({ kanal: z.string(), ok: z.boolean(), fehler: z.string().nullable() })),
+})
+export type AlarmTestErgebnis = z.infer<typeof AlarmTestErgebnisSchema>

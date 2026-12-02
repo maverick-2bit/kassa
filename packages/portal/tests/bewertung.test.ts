@@ -103,7 +103,7 @@ describe('Bewertung — Box', () => {
 describe('Bewertung — Kassen', () => {
   it('Signatureinheit ausgefallen → kritisch, mit Dauer', () => {
     const m = meldung({}, { kassen: [kasse({ seeAusgefallenSeit: vor(3 * 3600).toISOString() })] })
-    expect(bewerte(m).gruende[0]).toEqual({ stufe: 'kritisch', code: 'see', text: 'Signatureinheit ausgefallen seit 3 Stunden (Kasse K-001).' })
+    expect(bewerte(m).gruende[0]).toEqual({ stufe: 'kritisch', code: 'see', text: 'Signatureinheit ausgefallen seit 3 Stunden (Kasse K-001).', ziel: `${G(1)}/K-001` })
   })
 
   it('Zertifikat: abgelaufen kritisch, bald ablaufend Warnung, später nichts', () => {
@@ -152,6 +152,25 @@ describe('Bewertung — Drucker und Fehler', () => {
       'Bonierdrucker „Küche" nicht erreichbar: Zeitüberschreitung.',
       'Belegdrucker „Bar" nicht erreichbar.',
     ])
+  })
+
+  it('Ziel: stabile Kennung — gleich, auch wenn sich der Text ändert; verschieden für verschiedene Kassen und Drucker', () => {
+    const ausfall = (sekunden: number) => meldung({}, { kassen: [kasse({ seeAusgefallenSeit: vor(sekunden).toISOString() })] })
+    const a = bewerte(ausfall(600)).gruende[0]!, b = bewerte(ausfall(7200)).gruende[0]!
+    expect(a.text).not.toBe(b.text)   // „seit 10 Minuten" ↔ „seit 2 Stunden"
+    expect(a.ziel).toBe(b.ziel)       // …aber dasselbe Problem
+
+    const zweiKassen = meldung({}, { kassen: [kasse({ kassenId: 'K-001', offeneBonProbleme: 1 }), kasse({ kassenId: 'K-002', offeneBonProbleme: 1 })] })
+    const ziele = bewerte(zweiKassen).gruende.map(g => g.ziel)
+    expect(new Set(ziele).size).toBe(2)
+
+    const druckerFehlt = (...namen: string[]) => meldung({}, { drucker: namen.map(n => drucker({ name: n, erreichbar: false })) })
+    expect(bewerte(druckerFehlt('Küche', 'Bar')).gruende.map(g => g.ziel)).toEqual([`${G(1)}/bonier/Küche`, `${G(1)}/bonier/Bar`])
+  })
+
+  it('Gründe ohne Bezug auf ein einzelnes Ding (Datenbank, Sicherung, Speicher) haben kein Ziel', () => {
+    const b = bewerte(meldung({ db: { ok: false, latenzMs: null }, speicher: { zustand: 'knapp', gesamtGb: 100, freiGb: 5, freiProzent: 5 } }))
+    expect(b.gruende.every(g => g.ziel === undefined)).toBe(true)
   })
 
   it('Serverfehler sind nur eine Info und ändern den Status nicht', () => {

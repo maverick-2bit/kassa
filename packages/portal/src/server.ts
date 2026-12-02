@@ -12,6 +12,8 @@ import type { Db } from './db/client.js'
 import { PortalFehler } from './fehler.js'
 import { registriereAuth } from './auth/jwt.js'
 import { leiteSchluesselAb } from './auth/verschluesselung.js'
+import { baueKanaele, type Kanal } from './services/kanaele.js'
+import { alarmRoute } from './routes/alarm.route.js'
 import { authRoute } from './routes/auth.route.js'
 import { boxRoute } from './routes/box.route.js'
 import { verwaltungRoute } from './routes/verwaltung.route.js'
@@ -21,9 +23,12 @@ export interface ServerAbhaengigkeiten {
   db:     Db
   /** Uhr (für Tests); Standard: jetzt */
   jetzt?: () => Date
+  /** Benachrichtigungswege (Standard: aus der Konfiguration); Tests setzen eigene */
+  kanaele?: readonly Kanal[]
   /** Tests heben die Begrenzungen an */
   anmeldeLimit?:  number
   meldungsLimit?: number
+  testLimit?:     number
   /** Jede Route mit ihren Wächtern festhalten (nur für den Schutz-Test) */
   routenRegister?: { method: string | string[]; url: string; onRequest: unknown }[]
 }
@@ -66,6 +71,7 @@ export async function buildServer(deps: ServerAbhaengigkeiten): Promise<FastifyI
   await registriereAuth(fastify, config, db)
   const totpSchluessel = leiteSchluesselAb(config.PORTAL_MASTER_KEY)
   const testModus = config.NODE_ENV === 'test'
+  const kanaele = deps.kanaele ?? baueKanaele(config)
 
   await fastify.register(async (api) => {
     api.get('/health', async (_request, reply) => {
@@ -79,6 +85,10 @@ export async function buildServer(deps: ServerAbhaengigkeiten): Promise<FastifyI
     await api.register(authRoute, { config, db, totpSchluessel, jetzt, anmeldeLimit: deps.anmeldeLimit ?? (testModus ? 10_000 : 10) })
     await api.register(boxRoute, { db, jetzt, meldungsLimit: deps.meldungsLimit ?? (testModus ? 10_000 : 30) })
     await api.register(verwaltungRoute, { config, db, jetzt })
+    await api.register(alarmRoute, {
+      db, kanaele, jetzt, portalUrl: config.PORTAL_OEFFENTLICHE_URL === '' ? null : config.PORTAL_OEFFENTLICHE_URL,
+      testLimit: deps.testLimit ?? (testModus ? 10_000 : 5),
+    })
   }, { prefix: '/api' })
 
   return fastify
