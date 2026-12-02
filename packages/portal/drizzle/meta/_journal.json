@@ -15,6 +15,13 @@
       "when": 1796205769482,
       "tag": "0001_portal_alarme",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796208691168,
+      "tag": "0002_portal_auftraege",
+      "breakpoints": true
     }
   ]
 }

@@ -14,6 +14,7 @@ import { registriereAuth } from './auth/jwt.js'
 import { leiteSchluesselAb } from './auth/verschluesselung.js'
 import { baueKanaele, type Kanal } from './services/kanaele.js'
 import { alarmRoute } from './routes/alarm.route.js'
+import { auftragRoute } from './routes/auftrag.route.js'
 import { authRoute } from './routes/auth.route.js'
 import { boxRoute } from './routes/box.route.js'
 import { verwaltungRoute } from './routes/verwaltung.route.js'
@@ -85,6 +86,9 @@ export async function buildServer(deps: ServerAbhaengigkeiten): Promise<FastifyI
     await api.register(authRoute, { config, db, totpSchluessel, jetzt, anmeldeLimit: deps.anmeldeLimit ?? (testModus ? 10_000 : 10) })
     await api.register(boxRoute, { db, jetzt, meldungsLimit: deps.meldungsLimit ?? (testModus ? 10_000 : 30) })
     await api.register(verwaltungRoute, { config, db, jetzt })
+    await api.register(auftragRoute, {
+      db, jetzt, einstellungen: { schluessel: config.PORTAL_AUFTRAG_SCHLUESSEL, gueltigStunden: config.AUFTRAG_GUELTIG_STUNDEN },
+    })
     await api.register(alarmRoute, {
       db, kanaele, jetzt, portalUrl: config.PORTAL_OEFFENTLICHE_URL === '' ? null : config.PORTAL_OEFFENTLICHE_URL,
       testLimit: deps.testLimit ?? (testModus ? 10_000 : 5),

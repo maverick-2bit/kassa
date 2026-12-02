@@ -1292,3 +1292,38 @@ export type {
   TicketBestellungAdmin,
   TicketBestellungSenden,
 } from './schemas/ticketshop.js'
+
+// Serviceportal: Aufträge an die Box (Betrieb einrichten)
+export {
+  AUFTRAG_SCHEMA,
+  AUFTRAG_ARTEN,
+  AUFTRAG_ART_NAME,
+  AuftragDruckerSchema,
+  AuftragKasseSchema,
+  LayoutAnwendenSchema,
+  BonierdruckerAnlegenSchema,
+  KassenBenennenSchema,
+  AuftragAktionSchema,
+  PortalAuftragSchema,
+  AuftragAbholungSchema,
+  AuftragStatusSchema,
+  AuftragErgebnisSchema,
+  VorlageAnlegenSchema,
+  AuftragAnlegenSchema,
+} from './schemas/portal-auftraege.js'
+export type {
+  AuftragDrucker,
+  AuftragKasse,
+  AuftragAktion,
+  AuftragArt,
+  PortalAuftrag,
+  AuftragAbholung,
+  AuftragStatus,
+  AuftragErgebnis,
+  VorlageAnlegen,
+  Vorlage,
+  AuftragAnlegen,
+  AuftragEintrag,
+  AuftraegeAntwort,
+  AuftragZiel,
+} from './schemas/portal-auftraege.js'

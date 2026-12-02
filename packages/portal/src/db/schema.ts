@@ -7,9 +7,9 @@
 
 import { sql } from 'drizzle-orm'
 import {
-  bigint, boolean, index, integer, jsonb, pgTable, timestamp, uniqueIndex, uuid, varchar,
+  bigint, boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar,
 } from 'drizzle-orm/pg-core'
-import type { PortalMeldung } from '@kassa/shared'
+import type { AuftragErgebnis, LayoutImport, PortalMeldung } from '@kassa/shared'
 
 // ---------------------------------------------------------------------------
 // Benutzer des Portals (Betreiber). Anmeldung mit Passwort UND Authenticator-App (TOTP).
@@ -121,4 +121,44 @@ export const portalAlarme = pgTable('portal_alarme', {
 }, (t) => ({
   offenIdx: uniqueIndex('portal_alarme_offen_idx').on(t.boxId, t.schluessel).where(sql`${t.behobenAm} IS NULL`),
   boxIdx:   index('portal_alarme_box_idx').on(t.boxId, t.behobenAm),
+}))
+
+// ---------------------------------------------------------------------------
+// Vorlagen (Grundstruktur eines Betriebs: Warengruppen, Artikel, Optionen) und Aufträge an die Boxen
+// ---------------------------------------------------------------------------
+
+export const portalVorlagen = pgTable('portal_vorlagen', {
+  id:           uuid('id').primaryKey().defaultRandom(),
+  name:         varchar('name', { length: 120 }).notNull(),
+  beschreibung: varchar('beschreibung', { length: 500 }),
+  /** Das Layout im Format des Layout-Imports der Kassa (Layout-Export einer fertigen Kassa) */
+  layout:       jsonb('layout').$type<LayoutImport>().notNull(),
+  gruppen:      integer('gruppen').notNull(),
+  artikel:      integer('artikel').notNull(),
+  createdAt:    timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  nameIdx: uniqueIndex('portal_vorlagen_name_idx').on(t.name),
+}))
+
+export const portalAuftraege = pgTable('portal_auftraege', {
+  id:         uuid('id').primaryKey().defaultRandom(),
+  boxId:      uuid('box_id').notNull().references(() => portalBoxen.id, { onDelete: 'cascade' }),
+  /** Betrieb (Mandant) auf der Box */
+  mandantId:  uuid('mandant_id').notNull(),
+  art:        varchar('art', { length: 40 }).notNull(),
+  /** Kurzbeschreibung für die Anzeige (enthält keine Daten, die nicht ohnehin im Portal stehen) */
+  titel:      varchar('titel', { length: 300 }).notNull(),
+  /** Der exakte, signierte Text (JSON eines PortalAuftrag) — wird unverändert an die Box ausgeliefert */
+  inhalt:     text('inhalt').notNull(),
+  signatur:   varchar('signatur', { length: 200 }).notNull(),
+  /** 'offen' | 'abgeholt' | 'angewendet' | 'fehlgeschlagen' | 'abgelehnt' | 'abgelaufen' */
+  status:     varchar('status', { length: 20 }).notNull().default('offen'),
+  erstelltAm: timestamp('erstellt_am', { withTimezone: true }).notNull().defaultNow(),
+  erstelltVon: varchar('erstellt_von', { length: 200 }).notNull(),
+  gueltigBis: timestamp('gueltig_bis', { withTimezone: true }).notNull(),
+  abgeholtAm: timestamp('abgeholt_am', { withTimezone: true }),
+  erledigtAm: timestamp('erledigt_am', { withTimezone: true }),
+  ergebnis:   jsonb('ergebnis').$type<AuftragErgebnis>(),
+}, (t) => ({
+  boxIdx: index('portal_auftraege_box_idx').on(t.boxId, t.status),
 }))
