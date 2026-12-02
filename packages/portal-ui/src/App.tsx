@@ -8,6 +8,7 @@ import { LoginPage } from './pages/LoginPage'
 import { UebersichtPage } from './pages/UebersichtPage'
 import { BoxPage } from './pages/BoxPage'
 import { AlarmePage } from './pages/AlarmePage'
+import { EinrichtungPage } from './pages/EinrichtungPage'
 
 /** Navigationspunkt „Alarme" mit Zähler: rot, sobald etwas Kritisches offen ist. */
 function AlarmLink() {
@@ -36,6 +37,7 @@ function Geschuetzt() {
             <nav className="flex items-center gap-1" aria-label="Hauptmenü">
               <NavLink to="/" end className={({ isActive }) => `rounded-lg px-3 py-1.5 text-sm font-semibold transition hover:bg-panel-2 ${isActive ? 'text-brand-700' : 'text-ink-muted'}`}>Übersicht</NavLink>
               <AlarmLink />
+              <NavLink to="/einrichtung" className={({ isActive }) => `rounded-lg px-3 py-1.5 text-sm font-semibold transition hover:bg-panel-2 ${isActive ? 'text-brand-700' : 'text-ink-muted'}`}>Einrichtung</NavLink>
             </nav>
           </div>
           <div className="flex items-center gap-3">
@@ -58,6 +60,7 @@ export function App() {
           <Route path="/" element={<UebersichtPage />} />
           <Route path="/boxen/:id" element={<BoxPage />} />
           <Route path="/alarme" element={<AlarmePage />} />
+          <Route path="/einrichtung" element={<EinrichtungPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

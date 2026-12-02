@@ -69,14 +69,41 @@ Kanäle (mindestens einer nötig, sonst erscheinen Alarme nur in der Oberfläche
 - `PORTAL_OEFFENTLICHE_URL` setzt die Links in den Nachrichten. Ob alles ankommt, prüft in der Oberfläche
   „Testnachricht senden" (`POST /alarme/testnachricht`).
 
+## Aufträge an die Boxen (Betrieb einrichten)
+
+Das Portal kann einer Box eine **Grundstruktur** schicken. Die Box holt Aufträge selbst ab (`GET /api/box/auftraege`,
+ausgehend, kein offener Port) und meldet das Ergebnis zurück. Es gibt genau drei Arten:
+
+- **Layout anwenden**: Warengruppen, Artikel, Optionen, Farben und Raster aus einer **Vorlage** (Layout-Export einer
+  fertigen Kassa). Es wird nur hinzugefügt und zugeordnet, nie gelöscht; ein zweiter Lauf ändert nichts mehr.
+- **Bonierdrucker anlegen**: gleichnamige, schon vorhandene bleiben unverändert.
+- **Kassen benennen**: nur Bezeichnungen **vorhandener** Kassen.
+
+**Nicht** möglich, und das ist Absicht: Kassen anlegen (eigene Signatureinheit, Startbeleg, FinanzOnline — nur vor Ort),
+Löschen, Preise, Benutzer, Zugangsdaten.
+
+Sicherheit — ein übernommenes Portal soll keine Kassen verändern können:
+
+1. Das Portal **signiert** jeden Auftrag (Ed25519). Den privaten Schlüssel (`PORTAL_AUFTRAG_SCHLUESSEL`) hat nur das Portal;
+   die Box kennt den öffentlichen (`PORTAL_AUFTRAG_OEFFENTLICH`). Erzeugen: `pnpm --filter @kassa/portal auftrag-schluessel`.
+2. Die Box nimmt Aufträge **nur an, wenn sie es eingeschaltet hat** (`PORTAL_AUFTRAEGE_AKTIV=true`, Standard aus).
+3. Ein Auftrag gilt für **genau eine Box** (SHA-256 ihres Tokens steckt im signierten Text), läuft nach
+   `AUFTRAG_GUELTIG_STUNDEN` (72) ab und wird **höchstens einmal** ausgeführt.
+4. Unbekannte Arten lehnt die Box auch mit gültiger Signatur ab. Jede Entscheidung steht im Audit-Log der Box.
+5. Zurück ans Portal gehen nur Zahlen und feste Sätze, nie Namen oder Preise.
+
+Ablauf in der Oberfläche („Einrichtung"): Vorlage hochladen → Auftrag erteilen (Betrieb auf der Box wählen — aus der
+letzten Meldung der Box) → Stand beobachten (wartet / abgeholt / ausgeführt / abgelehnt). Zurücknehmen geht nur, solange
+keine Box den Auftrag abgeholt hat.
+
 ## API (alles unter `/api`)
 
 | Route | Schutz |
 |---|---|
 | `GET /health` | offen (ohne Daten) |
 | `POST /auth/anmelden`, `/auth/totp/einrichten`, `/auth/totp/bestaetigen`, `GET /ich` | Anmeldung bzw. Einrichtungs-Token |
-| `POST /box/meldung` | Box-Token (Bearer) |
-| `GET /uebersicht`, `/boxen/:id`; `POST /betriebe`, `PATCH /betriebe/:id`, `POST /betriebe/:id/boxen`, `PATCH /boxen/:id`, `POST /boxen/:id/token-erneuern`, `GET /alarme`, `POST /alarme/:id/quittieren`, `POST /alarme/testnachricht` | Sitzung |
+| `POST /box/meldung`, `GET /box/auftraege`, `POST /box/auftraege/:id/ergebnis` | Box-Token (Bearer) |
+| `GET /uebersicht`, `/boxen/:id`; `POST /betriebe`, `PATCH /betriebe/:id`, `POST /betriebe/:id/boxen`, `PATCH /boxen/:id`, `POST /boxen/:id/token-erneuern`, `GET /alarme`, `POST /alarme/:id/quittieren`, `POST /alarme/testnachricht`, `GET/POST /vorlagen`, `DELETE /vorlagen/:id`, `GET /auftrags-ziele`, `GET/POST /auftraege`, `POST /auftraege/:id/zuruecknehmen` | Sitzung |
 
 `tests/route-schutz.test.ts` hält jede Route samt Schutz fest — eine neue Route oder ein verlorener Wächter lässt den Test
 anschlagen.

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
-import type { BetriebUebersicht, BoxKurz, BoxStatus, Uebersicht } from '@kassa/shared'
+import type { AuftragEintrag, AuftragZiel, BetriebUebersicht, BoxKurz, BoxStatus, Uebersicht } from '@kassa/shared'
 import { ApiError, erstelleClient } from './api'
+import { auftragStand, geaenderteKassen, istUnterwegs, laesstSichZuruecknehmen, leseLayoutDatei, pruefeDrucker, zielName } from './auftraege'
 import { filtereBetriebe, passtZumFilter, sortiereNachDringlichkeit } from './filter'
 import { tokenGekuerzt, umgebungsZeilen } from './token'
 import { datum, datumZeit, gb, laufzeit, vorZeit } from './zeit'
@@ -213,5 +214,80 @@ describe('Alarme — Darstellung', () => {
     expect(alarmStand(alarm({ ausgeloestAm: null, stufe: 'warnung' }), JETZT)).toContain('noch nicht gemeldet')
     expect(alarmStand(alarm({ quittiertAm: vor(600), quittiertVon: 'chef@kassa.at' }), JETZT)).toContain('quittiert von chef@kassa.at vor 10 Minuten')
     expect(alarmStand(alarm({ behobenAm: vor(300) }), JETZT)).toBe('behoben vor 5 Minuten (bestand seit 1 Stunde)')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Einrichtung: Vorlagen und Aufträge
+// ---------------------------------------------------------------------------
+
+const eintrag = (o: Partial<AuftragEintrag> = {}): AuftragEintrag => ({
+  id: G(1), boxId: G(2), boxName: 'Hauptkassa', betriebName: 'Gasthaus Zur Post GmbH', mandantName: 'Gasthaus Zur Post', mandantId: G(3),
+  art: 'layout-anwenden', titel: 'Layout „Standard"', status: 'offen', erstelltAm: vor(300), gueltigBis: vor(-3600),
+  abgeholtAm: null, erledigtAm: null, zusammenfassung: null, zeilen: [], ...o,
+})
+const ziel: AuftragZiel = {
+  boxId: G(2), boxName: 'Hauptkassa', betriebName: 'Gasthaus Zur Post GmbH', mandantId: G(3), mandantName: 'Gasthaus Zur Post',
+  kassen: [{ kassenId: 'K-001', bezeichnung: 'Schank' }, { kassenId: 'K-002', bezeichnung: null }],
+}
+const layoutDatei = { gruppen: [{ name: 'Getränke', farbe: '#2563eb', artikel: [{ name: 'Bier', preisCent: 420, mwst: 0.2, slot: 1 }], untergruppen: [] }], favoriten: [] }
+
+describe('Aufträge — Darstellung', () => {
+  it('Stand je Status', () => {
+    expect(auftragStand(eintrag(), JETZT)).toBe('angelegt vor 5 Minuten · die Box holt ihn beim nächsten Abruf')
+    expect(auftragStand(eintrag({ status: 'abgeholt', abgeholtAm: vor(60) }), JETZT)).toBe('abgeholt vor 1 Minute · Ergebnis steht noch aus')
+    expect(auftragStand(eintrag({ status: 'angewendet', erledigtAm: vor(3600) }), JETZT)).toBe('ausgeführt vor 1 Stunde')
+    expect(auftragStand(eintrag({ status: 'abgelehnt', erledigtAm: vor(120) }), JETZT)).toBe('von der Box abgelehnt vor 2 Minuten')
+    expect(auftragStand(eintrag({ status: 'abgelaufen' }), JETZT)).toContain('nie ausgeführt')
+  })
+
+  it('zurücknehmen nur vor dem Abholen; „unterwegs" sind offen und abgeholt', () => {
+    expect(laesstSichZuruecknehmen(eintrag())).toBe(true)
+    expect(laesstSichZuruecknehmen(eintrag({ status: 'abgeholt' }))).toBe(false)
+    expect(laesstSichZuruecknehmen(eintrag({ status: 'angewendet' }))).toBe(false)
+    expect(istUnterwegs('offen') && istUnterwegs('abgeholt')).toBe(true)
+    expect(istUnterwegs('angewendet') || istUnterwegs('abgelaufen')).toBe(false)
+  })
+
+  it('Zielname nennt Betrieb auf der Box, Box und Kunde', () => {
+    expect(zielName(ziel)).toBe('Gasthaus Zur Post — Hauptkassa (Gasthaus Zur Post GmbH)')
+  })
+})
+
+describe('Layout-Datei lesen', () => {
+  it('das Layout selbst und die Antwort des Layout-Exports werden gelesen, Größe wird gezählt', () => {
+    const a = leseLayoutDatei(JSON.stringify(layoutDatei))
+    expect(a).toMatchObject({ ok: true, gruppen: 1, artikel: 1 })
+    const b = leseLayoutDatei(JSON.stringify({ layout: layoutDatei, zusammenfassung: { gruppen: 1, artikel: 1, optionsgruppen: 0 }, hinweise: [] }))
+    expect(b).toMatchObject({ ok: true, gruppen: 1, artikel: 1 })
+  })
+
+  it('Unsinn wird verständlich abgelehnt', () => {
+    expect(leseLayoutDatei('kein json')).toEqual({ ok: false, fehler: 'Das ist keine JSON-Datei.' })
+    const r = leseLayoutDatei(JSON.stringify({ irgendwas: 1 }))
+    expect(r.ok).toBe(false)
+    expect(!r.ok && r.fehler).toContain('keine Layout-Datei der Kassa')
+    expect(leseLayoutDatei(JSON.stringify({ gruppen: [] })).ok).toBe(false)
+  })
+})
+
+describe('Eingaben für Drucker und Kassen', () => {
+  it('Drucker: leere Zeilen fallen weg, Port leer = 9100', () => {
+    const r = pruefeDrucker([{ name: ' Küche ', ip: '192.168.1.50', port: '' }, { name: '', ip: '', port: '9100' }])
+    expect(r).toEqual({ ok: true, drucker: [{ name: 'Küche', ip: '192.168.1.50', port: 9100 }] })
+  })
+
+  it('Drucker: Pflichtfelder, Port, doppelte Namen', () => {
+    expect(pruefeDrucker([{ name: '', ip: '', port: '' }])).toMatchObject({ ok: false, fehler: 'Mindestens einen Drucker eintragen.' })
+    expect(pruefeDrucker([{ name: 'Küche', ip: '', port: '9100' }])).toMatchObject({ ok: false, fehler: 'Jeder Drucker braucht Name und Adresse.' })
+    expect(pruefeDrucker([{ name: 'Küche', ip: '1.2.3.4', port: '70000' }])).toMatchObject({ ok: false })
+    expect(pruefeDrucker([{ name: 'Küche', ip: '1.2.3.4', port: 'abc' }])).toMatchObject({ ok: false })
+    expect(pruefeDrucker([{ name: 'Küche', ip: '1.2.3.4', port: '9100' }, { name: 'küche', ip: '1.2.3.5', port: '9100' }])).toMatchObject({ ok: false, fehler: 'Zwei Drucker haben denselben Namen.' })
+  })
+
+  it('Kassen: nur geänderte, nicht leere Bezeichnungen werden zum Auftrag', () => {
+    expect(geaenderteKassen(ziel, {})).toEqual([])
+    expect(geaenderteKassen(ziel, { 'K-001': 'Schank', 'K-002': '  Terrasse ' })).toEqual([{ kassenId: 'K-002', bezeichnung: 'Terrasse' }])
+    expect(geaenderteKassen(ziel, { 'K-001': '   ' })).toEqual([])
   })
 })
