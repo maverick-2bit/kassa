@@ -749,6 +749,7 @@ export {
   SeeConfigUpdateSchema,
   KartenbrueckeStatusSchema,
   SeeTestErgebnisSchema,
+  FiskalisierungVorpruefungSchema,
   ATRUST_ERLAUBTE_HOSTS,
   istErlaubteAtrustBasisUrl,
 } from './schemas/see.js'
@@ -758,6 +759,7 @@ export type {
   SeeConfigUpdate,
   KartenbrueckeStatus,
   SeeTestErgebnis,
+  FiskalisierungVorpruefung,
 } from './schemas/see.js'
 
 // SB-Terminal (Kiosk + Abholmonitor)
