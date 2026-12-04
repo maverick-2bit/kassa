@@ -93,6 +93,7 @@ export const ROUTEN_RECHTE: ReadonlyArray<readonly [Zugriff, readonly RoutenSchl
       'GET /api/kassen/:id/see',
       'PATCH /api/kassen/:id/see',
       'GET /api/kassen/:id/see/kartenbruecke',
+      'GET /api/kassen/:id/fiskalisierung/vorpruefung',
       'POST /api/kassen/:id/see/test',
       'PATCH /api/kassen/:id/zvt',
       'GET /api/kassen/:kasseId/abschluss-email',

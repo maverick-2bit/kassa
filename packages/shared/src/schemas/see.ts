@@ -103,3 +103,21 @@ export const SeeTestErgebnisSchema = z.object({
   hinweis:       z.string().optional(),
 })
 export type SeeTestErgebnis = z.infer<typeof SeeTestErgebnisSchema>
+
+// ---------------------------------------------------------------------------
+// Vorprüfung vor der Fiskalisierung (Meldung an FinanzOnline)
+// ---------------------------------------------------------------------------
+
+/**
+ * Antwort von GET /kassen/:id/fiskalisierung/vorpruefung: womit signiert die Kasse, und steht der Fiskalisierung
+ * etwas im Weg? `probleme` blockieren (die Registrierung lehnt der Server dann ebenfalls ab), `hinweise` nicht.
+ */
+export const FiskalisierungVorpruefungSchema = z.object({
+  seeTyp:       SeeTypSchema,
+  umgebung:     z.string(),
+  registriert:  z.boolean(),
+  zertifikatSn: z.string().nullable(),
+  probleme:     z.array(z.string()),
+  hinweise:     z.array(z.string()),
+})
+export type FiskalisierungVorpruefung = z.infer<typeof FiskalisierungVorpruefungSchema>

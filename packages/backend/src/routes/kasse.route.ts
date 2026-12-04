@@ -16,7 +16,7 @@ import { X509Certificate } from 'node:crypto'
 import { decryptPrivateKey, encryptPrivateKey } from '../crypto/master-key.js'
 import { legeWeitereKasseAn } from '../services/kasse.service.js'
 import type { SetupServiceDeps } from '../services/setup.service.js'
-import { BelegError, nimmKasseAusserBetrieb, type BelegServiceDeps } from '../services/beleg.service.js'
+import { BelegError, fiskalisierungsProblem, nimmKasseAusserBetrieb, type BelegServiceDeps } from '../services/beleg.service.js'
 import { uuidParam } from './uuid-param.js'
 
 export interface KasseRouteOptions { db: Db; setupDeps: SetupServiceDeps; belegDeps: BelegServiceDeps; config: Pick<Config, 'NODE_ENV'> }
@@ -412,6 +412,49 @@ export const kasseRoute: FastifyPluginAsync<KasseRouteOptions> = async (fastify,
   })
 
   /**
+   * GET /kassen/:id/fiskalisierung/vorpruefung — VOR der Meldung an FinanzOnline: Womit signiert diese Kasse, und
+   * steht der Fiskalisierung etwas im Weg? Prüft ohne PIN (kein Fehlversuch der Karte): Stick gesteckt und es ist die
+   * Karte dieser Kasse, bzw. A-Trust online erreichbar und der Zugang gilt.
+   */
+  fastify.get('/kassen/:id/fiskalisierung/vorpruefung', auth, async (request, reply) => {
+    if (!darfVerwalten(request.user)) return reply.status(403).send({ fehler: 'Keine Berechtigung' })
+    const kasse = await ladeKasse(uuidParam(request.params), request.user.mandantId)
+    if (!kasse) return reply.status(404).send({ fehler: 'Kasse nicht gefunden' })
+
+    const [sb] = await opts.db.select({ code: belege.maschinenlesbareCode }).from(belege)
+      .where(and(eq(belege.kasseId, kasse.id), eq(belege.belegTyp, 'Startbeleg'))).limit(1)
+    const probleme: string[] = []
+    const hinweise: string[] = []
+    const grundsaetzlich = fiskalisierungsProblem({ seeTyp: kasse.seeTyp, umgebung: kasse.umgebung, startbelegCode: sb?.code ?? null })
+    if (grundsaetzlich) probleme.push(grundsaetzlich)
+
+    if (kasse.seeTyp === 'software') {
+      hinweise.push('Diese Kasse signiert mit Test/Demo (ZDA AT0). FinanzOnline nimmt sie nicht an.')
+    } else if (kasse.seeTyp === 'atrust_chip') {
+      const k = await pruefeSignaturkarte(kasse, undefined)
+      if (!k.ok) probleme.push(k.fehler)
+      else if (k.zertifikatDer.toString('base64') !== kasse.seeZertifikatDer) {
+        probleme.push('Im Stick steckt nicht die Signaturkarte, mit der diese Kasse eingerichtet wurde.')
+      }
+    } else {
+      const zugang = atrustZugang(kasse, {})
+      if ('fehler' in zugang) probleme.push(zugang.fehler)
+      else {
+        try { await new ATrustHsmEinheit(zugang).zdaId() }
+        catch (err) {
+          if (!(err instanceof ATrustHsmError)) throw err
+          probleme.push(`A-Trust online nicht erreichbar: ${err.message}`)
+        }
+      }
+    }
+
+    return reply.send({
+      seeTyp: kasse.seeTyp, umgebung: kasse.umgebung, registriert: kasse.bei_fo_registriert,
+      zertifikatSn: kasse.seeZertifikatSn, probleme, hinweise,
+    })
+  })
+
+  /**
    * PATCH /kassen/:id/see — SEE-Konfiguration speichern.
    * Bei atrust_hsm wird die Verbindung geprueft und Zertifikat + ZDA der Kasse
    * uebernommen. Achtung Zertifikatswechsel: aeltere Belege verifizieren nur
@@ -428,6 +471,11 @@ export const kasseRoute: FastifyPluginAsync<KasseRouteOptions> = async (fastify,
     if (!kasse) return reply.status(404).send({ fehler: 'Kasse nicht gefunden' })
 
     if (body.data.seeTyp === 'software') {
+      // Eine Produktionskasse oder eine bei FinanzOnline gemeldete Kasse bleibt bei A-Trust: zurück auf Test/Demo
+      // würde ihre Belege nach AT0 wechseln lassen und die Kette brechen.
+      if (kasse.umgebung === 'produktion' || kasse.bei_fo_registriert) {
+        return reply.status(409).send({ erfolgreich: false, fehler: 'Diese Kasse ist für den Echtbetrieb bestimmt oder bei FinanzOnline gemeldet — sie darf nicht auf Test/Demo zurückgestellt werden.' })
+      }
       // Zurück von A-Trust/Signaturkarte: deren Zertifikat steht noch in der Kasse — ohne ein Zertifikat zum
       // Software-Schlüssel schlüge die Gegenprobe jeder Signatur fehl (die Kasse liefe still im Ausfall).
       let zert: { der: string; sn: string; bis: Date } | null = null

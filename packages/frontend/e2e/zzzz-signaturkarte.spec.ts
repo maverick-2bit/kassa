@@ -129,6 +129,7 @@ test('Einrichtung mit dem Stick: Abfrage der Signatur, Karte prüfen, Startbeleg
   await wahl.getByRole('button', { name: 'Karte prüfen (ohne PIN)' }).click()
   await expect(wahl.getByText(/Karte erkannt — A-Trust ACOS-ID 4\.1/)).toBeVisible({ timeout: 10_000 })
   await page.getByTestId('setup-karte-pin').fill('123456')
+  await page.getByTestId('signatur-bestaetigung').check()
   await page.locator('fieldset', { has: wahl }).screenshot({ path: test.info().outputPath('setup-signatur.png') })
   await page.getByRole('button', { name: 'Kasse einrichten' }).click()
 

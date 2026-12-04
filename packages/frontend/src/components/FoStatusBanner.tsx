@@ -12,7 +12,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useKassenLeistenAusgeblendet } from '../lib/kassenLeisten'
-import { belegApi } from '../lib/api'
+import { SEE_TYP_LABELS } from '@kassa/shared'
+import { belegApi, seeApi } from '../lib/api'
 import { hasBerechtigung } from '../lib/auth'
 import { getKasseIdentity } from '../lib/kasse'
 
@@ -65,12 +66,22 @@ export function FoStatusBanner() {
   const [benId, setBenId]   = useState('')
   const [pin, setPin]       = useState('')
   const [fehler, setFehler] = useState<string | null>(null)
+  const [bestaetigt, setBestaetigt] = useState(false)
 
   const { data: status } = useQuery({
     queryKey: ['fo-status', kasseId],
     queryFn:  () => belegApi.foStatus(kasseId),
     enabled:  !!kasseId,
     refetchInterval: 60_000,
+  })
+
+  // Vor der Fiskalisierung noch einmal prüfen, womit die Kasse signiert (Stick gesteckt? A-Trust online erreichbar?)
+  const darfPruefen = hasBerechtigung('einstellungen')
+  const { data: vorpruefung, isFetching: pruefIstAm, refetch: neuPruefen } = useQuery({
+    queryKey: ['fo-vorpruefung', kasseId],
+    queryFn:  () => seeApi.fiskalisierungVorpruefung(kasseId),
+    enabled:  !!kasseId && offen && darfPruefen,
+    staleTime: 0,
   })
 
   const registrieren = useMutation({
@@ -88,7 +99,8 @@ export function FoStatusBanner() {
   // Auf der Kassen-Seite per Knopf ausblendbar (Tablet quer: mehr Platz für Artikel)
   if (leistenAus && /^\/kasse\/?$/.test(pfad)) return null
 
-  const kannRegistrieren = tid.trim() && benId.trim() && pin.trim()
+  const vorpruefungOk = !!vorpruefung && vorpruefung.probleme.length === 0
+  const kannRegistrieren = tid.trim() && benId.trim() && pin.trim() && vorpruefungOk && bestaetigt
   // Der Server verlangt für die Registrierung das Recht „Einstellungen" (POST /belege/fo-registrierung) — wer es nicht hat,
   // bekommt statt des Formulars den Hinweis, es der Chefin oder dem Chef zu sagen.
   const darfRegistrieren = hasBerechtigung('einstellungen')
@@ -126,7 +138,7 @@ export function FoStatusBanner() {
           <FoNachtragenAktion
             darfRegistrieren={darfRegistrieren}
             offen={offen}
-            onUmschalten={() => { setOffen(o => !o); setFehler(null) }}
+            onUmschalten={() => { setOffen(o => !o); setFehler(null); setBestaetigt(false) }}
           />
           <button
             type="button"
@@ -140,6 +152,29 @@ export function FoStatusBanner() {
 
         {offen && darfRegistrieren && (
           <div className="mt-2.5 rounded-md bg-amber-50 border border-amber-300 p-3">
+            <div data-testid="fo-vorpruefung" className="mb-3 rounded border border-amber-300 bg-white p-2.5 text-xs text-ink">
+              {pruefIstAm && !vorpruefung && <p>Prüfe die Signatur dieser Kasse …</p>}
+              {vorpruefung && (
+                <>
+                  <p>
+                    Signatur dieser Kasse: <strong>{SEE_TYP_LABELS[vorpruefung.seeTyp]}</strong>
+                    {vorpruefung.zertifikatSn ? <span className="text-ink-muted"> · Zertifikat {vorpruefung.zertifikatSn}</span> : null}
+                  </p>
+                  {vorpruefung.probleme.map(p => <p key={p} className="mt-1 font-medium text-red-700" role="alert">✗ {p}</p>)}
+                  {vorpruefung.hinweise.map(h => <p key={h} className="mt-1 text-amber-800">{h}</p>)}
+                  {vorpruefung.probleme.length === 0 && <p className="mt-1 text-green-700">✓ Signatur geprüft — die Kasse kann fiskalisiert werden.</p>}
+                  <button type="button" onClick={() => { void neuPruefen() }} disabled={pruefIstAm}
+                    className="mt-1.5 underline disabled:opacity-50">{pruefIstAm ? 'Prüfe …' : 'Noch einmal prüfen'}</button>
+                </>
+              )}
+              {!vorpruefung && !pruefIstAm && <p className="text-red-700" role="alert">Die Signatur konnte nicht geprüft werden. Bitte „Jetzt nachtragen“ schließen und erneut öffnen.</p>}
+              {vorpruefung && (
+                <label className="mt-2 flex items-start gap-2">
+                  <input type="checkbox" className="mt-0.5" checked={bestaetigt} onChange={e => setBestaetigt(e.target.checked)} data-testid="fo-signatur-bestaetigung" />
+                  <span>Bestätigt: Der Kunde signiert mit <strong>{SEE_TYP_LABELS[vorpruefung.seeTyp]}</strong>. Danach ist die Kasse bei FinanzOnline gemeldet.</span>
+                </label>
+              )}
+            </div>
             <p className="text-xs text-amber-800 mb-2">
               FinanzOnline-Zugangsdaten eingeben — Kasse und Signatureinrichtung werden registriert
               und der Kassenstatus abgefragt (den Startbeleg prüfst du danach mit der BMF-BelegCheck-App).

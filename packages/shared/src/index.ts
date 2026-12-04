@@ -159,6 +159,8 @@ export type {
 export {
   SetupModuleSchema,
   SignaturWahlSchema,
+  SIGNATUR_WEG_LABELS,
+  loeseSignaturAuf,
   SetupInputSchema,
   SetupResponseSchema,
   EinrichtungsSchrittSchema,

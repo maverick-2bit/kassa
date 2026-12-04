@@ -375,17 +375,90 @@ describe('SEE: Signaturkarte über die Kartenbrücke (Integration, echtes Postgr
     })
   })
 
-  it('FinanzOnline-Nachtrag meldet die Einheit als SIGNATURKARTE mit vda AT1', async () => {
-    gesteckt = karte
-    const res = await srv.fastify.inject({
+  describe('FinanzOnline-Nachtrag (Fiskalisierung)', () => {
+    const fon = (id: string) => srv.fastify.inject({
       method: 'POST', url: '/api/belege/fo-registrierung', headers: auth(),
-      payload: { kasseId, credentials: { teilnehmerId: 'TID', benutzerkennung: 'BID', pin: 'FONPIN' } },
+      payload: { kasseId: id, credentials: { teilnehmerId: 'TID', benutzerkennung: 'BID', pin: 'FONPIN' } },
     })
-    expect(res.statusCode).toBe(200)
-    expect(foClient.kasseInBetriebNehmen).toHaveBeenCalledWith(expect.objectContaining({ artSe: 'SIGNATURKARTE', vdaId: 'AT1' }))
+    const vorpruefung = (id: string) => srv.fastify.inject({ method: 'GET', url: `/api/kassen/${id}/fiskalisierung/vorpruefung`, headers: auth() })
+
+    it('Kasse mit Test/Demo-Startbeleg (AT0), später auf die Karte umgestellt: 409, FinanzOnline wird nicht angesprochen', async () => {
+      gesteckt = karte
+      vi.mocked(foClient.kasseInBetriebNehmen).mockClear()
+      const res = await fon(kasseId)
+      expect(res.statusCode).toBe(409)
+      expect((res.json() as { fehler: string }).fehler).toMatch(/Startbeleg.*AT0/)
+      expect(foClient.kasseInBetriebNehmen).not.toHaveBeenCalled()
+      expect((await kasse()).bei_fo_registriert).toBe(false)
+    })
+
+    it('Vorprüfung dieser Kasse nennt das Problem (Startbeleg AT0), die Karte selbst ist in Ordnung', async () => {
+      gesteckt = karte
+      const res = await vorpruefung(kasseId)
+      expect(res.statusCode).toBe(200)
+      const v = res.json() as { seeTyp: string; probleme: string[] }
+      expect(v.seeTyp).toBe('atrust_chip')
+      expect(v.probleme).toHaveLength(1)
+      expect(v.probleme[0]).toMatch(/Startbeleg.*AT0/)
+    })
+
+    describe('Kasse, die von Anfang an mit der Karte eingerichtet wurde', () => {
+      let direktId: string
+
+      beforeAll(async () => {
+        gesteckt = karte
+        const neu = await srv.fastify.inject({
+          method: 'POST', url: '/api/kassen', headers: auth(),
+          payload: { kassenId: 'SK-DIREKT', umgebung: 'test', signatur: { art: 'atrust_chip', kartePin: RICHTIGE_PIN } },
+        })
+        expect([200, 201]).toContain(neu.statusCode)
+        direktId = (neu.json() as { kasseId: string }).kasseId
+        // Der Umsatzzähler-Schlüssel entsteht mit dem ersten Beleg
+        const v = await srv.fastify.inject({
+          method: 'POST', url: '/api/belege/barzahlung', headers: auth(),
+          payload: {
+            kasseId: direktId,
+            positionen: [{ bezeichnung: 'Probe', preisBruttoCent: 300, mwstSatz: 'normal', menge: 1 }],
+            zahlung: { barCent: 300, karteCent: 0, sonstigeCent: 0 },
+          },
+        })
+        expect(v.statusCode).toBe(201)
+      })
+
+      it('Vorprüfung: Karte gesteckt und es ist die Karte dieser Kasse — keine Probleme', async () => {
+        gesteckt = karte
+        const v = (await vorpruefung(direktId)).json() as { seeTyp: string; probleme: string[] }
+        expect(v.seeTyp).toBe('atrust_chip')
+        expect(v.probleme).toEqual([])
+      })
+
+      it('Vorprüfung: Karte nicht gesteckt bzw. fremde Karte — Problem, ohne die PIN anzufassen', async () => {
+        gesteckt = fremdeKarte
+        const v = (await vorpruefung(direktId)).json() as { probleme: string[] }
+        expect(v.probleme.length).toBeGreaterThan(0)
+        gesteckt = karte
+      })
+
+      it('meldet die Einheit als SIGNATURKARTE mit vda AT1 und markiert die Kasse als registriert', async () => {
+        gesteckt = karte
+        const res = await fon(direktId)
+        expect(res.statusCode).toBe(200)
+        expect(foClient.kasseInBetriebNehmen).toHaveBeenCalledWith(expect.objectContaining({ artSe: 'SIGNATURKARTE', vdaId: 'AT1' }))
+      })
+
+      it('danach ist zurück auf Test/Demo gesperrt (409), die Karte bleibt eingestellt', async () => {
+        const res = await srv.fastify.inject({
+          method: 'PATCH', url: `/api/kassen/${direktId}/see`, headers: auth(), payload: { seeTyp: 'software' },
+        })
+        expect(res.statusCode).toBe(409)
+        const [k] = await idb.db.select().from(kassen).where(eq(kassen.id, direktId))
+        expect(k!.seeTyp).toBe('atrust_chip')
+      })
+    })
   })
 
   it('zurück auf die Software-SEE: neues Zertifikat zum Software-Schlüssel, Belege wieder signiert (kein stiller Ausfall)', async () => {
+    // Nur eine Kasse, die noch nicht bei FinanzOnline gemeldet ist, darf zurück auf Test/Demo (kasseId ist es nicht)
     const res = await seePatch({ seeTyp: 'software' })
     expect(res.statusCode).toBe(200)
     const k = await kasse()
