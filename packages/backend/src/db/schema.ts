@@ -875,6 +875,8 @@ export const artikel = pgTable('artikel', {
   lagerstandMenge:     integer('lagerstand_menge'),
   /** Mindestbestand – Alarm wenn lagerstandMenge ≤ mindestbestand */
   mindestbestand:      integer('mindestbestand'),
+  /** Storno bucht zurück ins Lager? null = automatisch (ohne Rezeptur ja, mit Rezeptur nein) — storno-lager.service */
+  stornoLagerRueck:    boolean('storno_lager_rueck'),
   /** Seriennummern-Verwaltung: Bestand = Anzahl freier Seriennummern im Pool */
   seriennummernAktiv:  boolean('seriennummern_aktiv').notNull().default(false),
   /** SB-Terminal-Sichtbarkeit: NULL = erbt von der Kategorie, true/false = Override */
@@ -1513,6 +1515,21 @@ export const bonierBestellungen = pgTable('bonier_bestellungen', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   createdIdx: index('bonier_bestellungen_created_idx').on(t.createdAt),
+}))
+
+/**
+ * Lagerabzug einer Bonierung an der Kasse („Bonieren", dann kassieren): Der Beleg verrechnet ihn, damit jede Ware
+ * genau einmal vom Lager abgebucht wird (Migration 0088). positionen = [{ artikelId, menge }] je Verkaufsartikel.
+ */
+export const bonierLagerabzuege = pgTable('bonier_lagerabzuege', {
+  bestellId:    uuid('bestell_id').primaryKey(),
+  mandantId:    uuid('mandant_id').notNull().references(() => mandanten.id, { onDelete: 'cascade' }),
+  kasseId:      uuid('kasse_id').notNull().references(() => kassen.id, { onDelete: 'cascade' }),
+  positionen:   jsonb('positionen').notNull(),
+  verrechnetAm: timestamp('verrechnet_am', { withTimezone: true }),
+  createdAt:    timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  createdIdx: index('bonier_lagerabzuege_created_idx').on(t.createdAt),
 }))
 
 /**

@@ -378,24 +378,32 @@ export const HILFE_THEMEN: HilfeThema[] = [
   {
     id: 'lagerstand',
     titel: 'Lagerstand',
-    zweck: 'Übersicht über Bestände und Mindestbestände.',
+    zweck: 'Übersicht über Bestände, Mindestbestände und wie lange der Bestand voraussichtlich reicht.',
     pfade: ['/lagerstand'],
     schritte: [
       'Die Liste zeigt je Artikel den aktuellen Bestand. „Suche…" grenzt sie ein.',
+      '„Reicht" ist die erwartete Reichweite in Tagen: Lagerstand geteilt durch den Ø-Verbrauch der letzten 14 Tage (einstellbar). Rot unter einer Woche. Ist schon Ware bestellt, steht darunter, wie lange es samt Bestellung reicht.',
+      '„Sortieren nach: Reichweite" stellt die Artikel nach oben, die zuerst ausgehen.',
+      '„CSV-Export", „PDF" und „Drucken" geben die Liste samt Reichweite aus.',
       '„Warengruppe in Lagerführung aufnehmen" schaltet den Lagerstand für eine ganze Warengruppe ein.',
-      'Fällt der Bestand unter den Mindestbestand, erscheint der Artikel in der Bestellliste.',
+      'Abgebucht wird jede verkaufte Ware genau einmal — auch ohne Bon (z. B. eine Speisen-Bar ohne Küchendrucker). Wird an der Kasse erst boniert und dann kassiert, zählt der Beleg das Bonierte nicht noch einmal. Am Tisch bucht das Erfassen der Positionen ab.',
     ],
   },
   {
     id: 'bestellliste',
     titel: 'Bestellliste',
-    zweck: 'Artikel unter Mindestbestand — was nachbestellt werden muss.',
+    zweck: 'Bestellvorschlag aus dem Verbrauch — was nachbestellt werden muss.',
     pfade: ['/bestellliste'],
     schritte: [
-      'Die Liste zeigt automatisch alle Artikel, die den Mindestbestand unterschreiten, samt Lieferant.',
-      '„CSV-Export" speichert sie für die Bestellung.',
+      'Der Vorschlag rechnet je Artikel: Verbrauch der letzten 14 Tage hochgerechnet auf die Reichweite („Bestellen für"), plus Mindestbestand, minus Lagerstand, minus schon bestellte und noch nicht gelieferte Ware.',
+      'Verbrauch = Verkäufe minus Stornos aller Kassen; Rohstoffe zählen über die Rezepturen ihrer Artikel mit.',
+      'Die Menge in „Bestellen" kannst du ändern. „Bestellung anlegen" macht daraus je Lieferant eine Bestellung.',
+      '„CSV-Export", „PDF" und „Drucken" geben den Vorschlag aus.',
     ],
-    tipps: ['Den Mindestbestand trägst du beim Artikel ein (Lagerstand aktivieren).'],
+    tipps: [
+      'Den Mindestbestand trägst du beim Artikel ein (Lagerstand aktivieren); er bleibt als Sicherheitsbestand übrig.',
+      'Nur Bestellungen mit Status „gesendet" oder „teilgeliefert" zählen als unterwegs, Entwürfe nicht.',
+    ],
   },
   {
     id: 'lieferanten',
@@ -500,6 +508,7 @@ export const HILFE_THEMEN: HilfeThema[] = [
         schritte: [
           'Den falschen Beleg öffnen und „Storno" wählen.',
           'Unter „Storno-Grund" kurz eintragen, warum.',
+          'Unter „Lager" ist je Position angehakt, ob sie zurück ins Lager geht: Ware (Flasche, Dose) ja, Zubereitetes (Artikel mit Rezeptur) nein. Ein reklamiertes Schnitzel bleibt so verbraucht. Die Vorgabe stellst du beim Artikel unter „Bei Storno zurück ins Lager" ein, hier lässt sie sich je Storno ändern.',
           'Verlangt die Kassa die „Freigabe — PIN eines Berechtigten", gibt eine berechtigte Person ihre PIN ein.',
           '„Storno bestätigen". Es entsteht ein eigener Stornobeleg — der Originalbeleg wird nie gelöscht (Vorschrift).',
           'Der Stornobeleg entsteht immer auf der Kasse des Originalbelegs (deren RKSV-Kette), auch wenn du ihn an einem anderen Gerät auslöst.',
@@ -512,7 +521,7 @@ export const HILFE_THEMEN: HilfeThema[] = [
           'Die Kassa storniert ihn wie oben (gegebenenfalls mit Freigabe-PIN) und legt seine Positionen in den Warenkorb dieses Geräts.',
           'Im Warenkorb korrigieren und wie gewohnt neu kassieren. Bis dahin bleibt er auf diesem Gerät gespeichert, auch nach dem Neuladen; „Verwerfen" fragt nach.',
           'Belege, die mit Gutschein oder auf Kredit bezahlt wurden, lassen sich nicht zurückholen. Eine Kartenzahlung buchst du am Terminal selbst zurück.',
-          'Die Positionen kommen mit Bezeichnung, Preis und Steuersatz wie gebucht zurück. Lagerstand und Küchenbons werden dabei nicht noch einmal gebucht.',
+          'Die Positionen kommen mit Bezeichnung, Preis und Steuersatz wie gebucht zurück. Lagerstand und Küchenbons werden dabei nicht noch einmal gebucht — der Storno beim Zurückholen bucht darum auch nichts ins Lager zurück.',
         ],
       },
       {

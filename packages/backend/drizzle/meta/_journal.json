@@ -600,8 +600,22 @@
     {
       "idx": 85,
       "version": "7",
-      "when": 1793404800000,
+      "when": 1793577600000,
       "tag": "0087_portal_auftraege_erledigt",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1793664000000,
+      "tag": "0088_storno_lager",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1793750400000,
+      "tag": "0089_bonier_lagerabzug",
       "breakpoints": true
     }
   ]
