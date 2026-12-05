@@ -2128,3 +2128,23 @@ export const ticketEinlassLog = pgTable('ticket_einlass_log', {
 
 export type EinlassGeraetRow    = typeof einlassGeraete.$inferSelect
 export type TicketEinlassLogRow = typeof ticketEinlassLog.$inferSelect
+
+// ---------------------------------------------------------------------------
+// Aufträge vom Serviceportal: was diese Box schon ausgeführt (oder abgelehnt) hat.
+// Zweck: jeder Auftrag läuft höchstens EINMAL (auch wenn das Portal ihn erneut ausliefert) und die Rückmeldung
+// lässt sich wiederholen, falls sie das Portal nicht erreicht hat.
+// ---------------------------------------------------------------------------
+
+export const portalAuftraegeErledigt = pgTable('portal_auftraege_erledigt', {
+  auftragId:       uuid('auftrag_id').primaryKey(),
+  /** 'layout-anwenden' | 'bonierdrucker-anlegen' | 'kassen-benennen' | 'unbekannt' */
+  art:             varchar('art', { length: 40 }).notNull(),
+  mandantId:       uuid('mandant_id'),
+  /** 'angewendet' | 'fehlgeschlagen' | 'abgelehnt' */
+  status:          varchar('status', { length: 20 }).notNull(),
+  zusammenfassung: varchar('zusammenfassung', { length: 500 }).notNull(),
+  zeilen:          jsonb('zeilen').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  erledigtAm:      timestamp('erledigt_am', { withTimezone: true }).notNull().defaultNow(),
+  /** Das Portal hat das Ergebnis angenommen */
+  gemeldetAm:      timestamp('gemeldet_am', { withTimezone: true }),
+})

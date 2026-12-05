@@ -38,6 +38,10 @@ export type AuditAktion =
   | 'see.automatisch_wiederhergestellt'
   /** Systemuhr ging nach: der Beleg bekam die Zeit des Vorbelegs */
   | 'beleg.zeit_angeglichen'
+  /** Auftrag vom Serviceportal ausgeführt (Layout, Bonierdrucker, Kassen-Bezeichnung) */
+  | 'portal.auftrag_ausgefuehrt'
+  /** Auftrag vom Serviceportal abgelehnt (Signatur, falsche Box, abgelaufen, schon ausgeführt …) oder fehlgeschlagen */
+  | 'portal.auftrag_abgelehnt'
   | 'setup.mandant_angelegt'
   | 'setup.verweigert'
 

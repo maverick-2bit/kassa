@@ -82,6 +82,24 @@ const ConfigSchema = z.object({
   ),
 
   /**
+   * Aufträge vom Serviceportal (optional, STANDARD AUS): Die Box holt beim Portal Aufträge ab (Layout anwenden,
+   * Bonierdrucker anlegen, Kassen benennen) und führt sie aus — aber nur, wenn
+   *   1. PORTAL_AUFTRAEGE_AKTIV=true gesetzt ist,
+   *   2. die Signatur zum öffentlichen Schlüssel PORTAL_AUFTRAG_OEFFENTLICH passt (base64, SPKI; erzeugt mit
+   *      `pnpm --filter @kassa/portal auftrag-schluessel` — den privaten Schlüssel hat nur das Portal),
+   *   3. der Auftrag für genau diese Box (PORTAL_TOKEN) bestimmt und noch gültig ist.
+   * Ohne PORTAL_URL/PORTAL_TOKEN passiert nichts. Kassen anlegen, Löschen und Zugangsdaten gibt es auf diesem Weg nie.
+   */
+  PORTAL_AUFTRAEGE_AKTIV: z.string().optional().default('false').transform(v => v === 'true' || v === '1'),
+  PORTAL_AUFTRAG_OEFFENTLICH: z.string().optional()
+    .transform(v => (v === undefined || v.trim() === '' ? undefined : v.trim()))
+    .refine(v => v === undefined || /^[A-Za-z0-9+/=]{40,200}$/.test(v), 'PORTAL_AUFTRAG_OEFFENTLICH ist kein gültiger öffentlicher Schlüssel (base64)'),
+  PORTAL_AUFTRAEGE_INTERVALL_SEKUNDEN: z.preprocess(
+    v => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.coerce.number().int().min(30).max(3600).default(120),
+  ),
+
+  /**
    * Einrichtungs-Schlüssel (optional): Wer ihn im Header `x-setup-token` mitschickt, darf
    * POST /api/setup auch auf einer SCHON EINGERICHTETEN Installation aufrufen und einen weiteren
    * Mandanten anlegen — ohne als Betreiber angemeldet zu sein. Gedacht als Notweg und für Skripte

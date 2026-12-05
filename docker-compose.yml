@@ -50,6 +50,10 @@ services:
       PORTAL_URL:        ${PORTAL_URL:-}
       PORTAL_TOKEN:      ${PORTAL_TOKEN:-}
       PORTAL_INTERVALL_SEKUNDEN: ${PORTAL_INTERVALL_SEKUNDEN:-60}
+      # Aufträge vom Portal (Standard AUS): Layout/Bonierdrucker/Kassen-Bezeichnung nur mit Signatur des Portals, siehe .env.example
+      PORTAL_AUFTRAEGE_AKTIV:      ${PORTAL_AUFTRAEGE_AKTIV:-false}
+      PORTAL_AUFTRAG_OEFFENTLICH:  ${PORTAL_AUFTRAG_OEFFENTLICH:-}
+      PORTAL_AUFTRAEGE_INTERVALL_SEKUNDEN: ${PORTAL_AUFTRAEGE_INTERVALL_SEKUNDEN:-120}
       # Einrichtungs-Schlüssel (leer = aus): weiterer Mandant ohne Betreiber-Anmeldung, siehe .env.example
       SETUP_TOKEN:       ${SETUP_TOKEN:-}
       # Hersteller-ID für den FinanzOnline-Login = UID-Nummer des SOFTWAREHERSTELLERS (leer = Platzhalter), siehe .env.example

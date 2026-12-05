@@ -2,16 +2,20 @@
  * Empfang der Meldungen der Boxen.
  *
  *   POST /api/box/meldung     Authorization: Bearer <Token der Box>, Body = PortalMeldung (Schema 1)
+ *   GET  /api/box/auftraege   Aufträge für diese Box abholen (signiert; die Box prüft die Signatur)
+ *   POST /api/box/auftraege/:id/ergebnis   Ergebnis eines Auftrags melden (nur Zahlen und Hinweise)
  *
  * Kein Benutzer-Login: die Box ist über ihr Token ausgewiesen (gespeichert ist nur der Hash). Die Meldung wird gegen das
  * Schema geprüft; was nicht darin steht, nimmt das Portal nicht an.
  */
 
-import type { FastifyPluginAsync } from 'fastify'
-import { PortalMeldungSchema } from '@kassa/shared'
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
+import { z } from 'zod'
+import { AuftragErgebnisSchema, PortalMeldungSchema } from '@kassa/shared'
 import type { Db } from '../db/client.js'
 import { tokenAusAuthorization } from '../auth/box-token.js'
-import { findeBoxPerToken, verarbeiteMeldung } from '../services/meldung.service.js'
+import { findeBoxPerToken, verarbeiteMeldung, type BoxKontext } from '../services/meldung.service.js'
+import { holeAuftraegeFuerBox, nimmErgebnisAn } from '../services/auftrag.service.js'
 
 export interface BoxRouteOptions {
   db:    Db
@@ -22,6 +26,18 @@ export interface BoxRouteOptions {
 
 export const boxRoute: FastifyPluginAsync<BoxRouteOptions> = async (fastify, opts) => {
   const { db, jetzt } = opts
+  const limit = {
+    rateLimit: {
+      max: opts.meldungsLimit,
+      timeWindow: '1 minute',
+      keyGenerator: (request: FastifyRequest) => request.headers.authorization ?? request.ip,
+    },
+  }
+  /** Token → Box; 401 mit immer derselben Antwort, wenn es nicht passt. */
+  async function boxZu(authorization: string | undefined): Promise<BoxKontext | null> {
+    const token = tokenAusAuthorization(authorization)
+    return token ? findeBoxPerToken(db, token) : null
+  }
 
   fastify.post('/box/meldung', {
     config: {
@@ -45,5 +61,21 @@ export const boxRoute: FastifyPluginAsync<BoxRouteOptions> = async (fastify, opt
 
     await verarbeiteMeldung(db, box, meldung.data, jetzt())
     return reply.send({ ok: true })
+  })
+
+  fastify.get('/box/auftraege', { config: limit }, async (request, reply) => {
+    const box = await boxZu(request.headers.authorization)
+    if (!box) return reply.status(401).send({ fehler: 'Token ungültig' })
+    return reply.send(await holeAuftraegeFuerBox(db, box, jetzt()))
+  })
+
+  fastify.post('/box/auftraege/:id/ergebnis', { config: limit }, async (request, reply) => {
+    const box = await boxZu(request.headers.authorization)
+    if (!box) return reply.status(401).send({ fehler: 'Token ungültig' })
+    const p = z.object({ id: z.string().guid() }).safeParse(request.params)
+    const ergebnis = AuftragErgebnisSchema.safeParse(request.body)
+    if (!p.success || !ergebnis.success) return reply.status(400).send({ fehler: 'Ergebnis ungültig' })
+    await nimmErgebnisAn(db, box, p.data.id, ergebnis.data, jetzt())
+    return reply.status(204).send()
   })
 }

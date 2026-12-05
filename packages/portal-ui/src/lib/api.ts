@@ -7,8 +7,8 @@
  */
 
 import type {
-  AlarmeAntwort, AlarmTestErgebnis, BetriebAktualisieren, BetriebAnlegen, BoxAktualisieren, BoxDetail, BoxMitToken, PortalAnmeldeAntwort, Uebersicht,
-  TotpEinrichtenAntwort,
+  AlarmeAntwort, AlarmTestErgebnis, AuftraegeAntwort, AuftragAnlegen, AuftragEintrag, AuftragZiel, BetriebAktualisieren, BetriebAnlegen, BoxAktualisieren, BoxDetail, BoxMitToken, PortalAnmeldeAntwort, Uebersicht,
+  TotpEinrichtenAntwort, Vorlage, VorlageAnlegen,
 } from '@kassa/shared'
 
 export class ApiError extends Error {
@@ -85,6 +85,14 @@ export function erstelleClient(opt: ClientOptionen) {
     alarme:            () => anfrage<AlarmeAntwort>('GET', '/api/alarme'),
     alarmQuittieren:   (id: string) => anfrage<void>('POST', `/api/alarme/${id}/quittieren`),
     alarmTestnachricht: () => anfrage<AlarmTestErgebnis>('POST', '/api/alarme/testnachricht'),
+
+    vorlagen:          () => anfrage<Vorlage[]>('GET', '/api/vorlagen'),
+    vorlageAnlegen:    (eingabe: VorlageAnlegen) => anfrage<Vorlage>('POST', '/api/vorlagen', eingabe),
+    vorlageLoeschen:   (id: string) => anfrage<void>('DELETE', `/api/vorlagen/${id}`),
+    auftragsZiele:     () => anfrage<AuftragZiel[]>('GET', '/api/auftrags-ziele'),
+    auftraege:         () => anfrage<AuftraegeAntwort>('GET', '/api/auftraege'),
+    auftragAnlegen:    (eingabe: AuftragAnlegen) => anfrage<AuftragEintrag>('POST', '/api/auftraege', eingabe),
+    auftragZuruecknehmen: (id: string) => anfrage<void>('POST', `/api/auftraege/${id}/zuruecknehmen`),
   }
 }
 

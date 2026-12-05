@@ -24,6 +24,8 @@ const ERWARTET: Record<string, 'portal' | 'totp-setup' | 'oeffentlich'> = {
   'POST /api/auth/totp/bestaetigen':    'totp-setup',
   'GET /api/ich':                       'portal',
   'POST /api/box/meldung':              'oeffentlich',   // Box-Token im Handler (nur Hash gespeichert), kein Benutzer-Login
+  'GET /api/box/auftraege':             'oeffentlich',   // Box-Token im Handler; liefert nur signierte Aufträge dieser Box
+  'POST /api/box/auftraege/:id/ergebnis': 'oeffentlich', // Box-Token im Handler; nur Zahlen und Hinweise
   'GET /api/uebersicht':                'portal',
   'POST /api/betriebe':                 'portal',
   'PATCH /api/betriebe/:id':            'portal',
@@ -34,6 +36,13 @@ const ERWARTET: Record<string, 'portal' | 'totp-setup' | 'oeffentlich'> = {
   'GET /api/alarme':                    'portal',
   'POST /api/alarme/:id/quittieren':    'portal',
   'POST /api/alarme/testnachricht':     'portal',
+  'GET /api/vorlagen':                  'portal',
+  'POST /api/vorlagen':                 'portal',
+  'DELETE /api/vorlagen/:id':           'portal',
+  'GET /api/auftrags-ziele':            'portal',
+  'GET /api/auftraege':                 'portal',
+  'POST /api/auftraege':                'portal',
+  'POST /api/auftraege/:id/zuruecknehmen': 'portal',
 }
 
 describe('Routen-Schutz des Portals', () => {

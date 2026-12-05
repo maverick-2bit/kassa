@@ -4,6 +4,7 @@
  */
 
 import { z } from 'zod'
+import { istPrivaterSchluessel } from './auth/auftrag-signatur.js'
 
 const ConfigSchema = z.object({
   DATABASE_URL: z.string().url(),
@@ -42,6 +43,15 @@ const ConfigSchema = z.object({
   /** Ein Problem gilt erst als behoben, wenn es so lange nicht mehr gesehen wurde (gegen Flackern). */
   ALARM_BEHOBEN_NACH_SEKUNDEN: z.coerce.number().int().min(0).max(3600).default(120),
 
+  // ---- Aufträge an die Boxen (Betrieb einrichten) ----------------------------------------------------------------
+  /**
+   * Privater Ed25519-Schlüssel (base64, PKCS#8), mit dem das Portal Aufträge unterschreibt. Erzeugen mit
+   * `pnpm --filter @kassa/portal auftrag-schluessel`. Ohne ihn lassen sich keine Aufträge anlegen. GEHEIM.
+   */
+  PORTAL_AUFTRAG_SCHLUESSEL: z.string().optional().default('').transform(v => v.trim()),
+  /** So lange ist ein Auftrag gültig, danach führt die Box ihn nicht mehr aus. */
+  AUFTRAG_GUELTIG_STUNDEN: z.coerce.number().int().min(1).max(720).default(72),
+
   // E-Mail (dieselben Namen wie in der Kassa — das Postfach lässt sich mitbenutzen)
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().default(587),
@@ -69,6 +79,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (!result.success) {
     const probleme = result.error.issues.map(i => `  - ${i.path.join('.') || '(Konfiguration)'}: ${i.message}`).join('\n')
     throw new Error(`Ungültige Portal-Konfiguration:\n${probleme}`)
+  }
+  if (result.data.PORTAL_AUFTRAG_SCHLUESSEL !== '' && !istPrivaterSchluessel(result.data.PORTAL_AUFTRAG_SCHLUESSEL)) {
+    throw new Error('Ungültige Portal-Konfiguration:\n  - PORTAL_AUFTRAG_SCHLUESSEL: kein privater Ed25519-Schlüssel (erzeugen mit „pnpm --filter @kassa/portal auftrag-schluessel“)')
   }
   return result.data
 }
