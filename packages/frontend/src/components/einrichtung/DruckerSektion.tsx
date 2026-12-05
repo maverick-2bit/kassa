@@ -12,7 +12,7 @@
 
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { STATION_LABELS, type Bonierdrucker, type DruckerPool, type DruckerPoolInput } from '@kassa/shared'
+import { STATION_LABELS, type Bonierdrucker, type DruckerPool, type DruckerPoolInput, type ScanGeraet } from '@kassa/shared'
 import { artikelApi, bonierdruckerApi, druckerPoolApi, kategorieApi, kdsDruckerApi } from '../../lib/api'
 import { getAuth } from '../../lib/auth'
 import { useServerHost } from '../../lib/serverHost'
@@ -23,8 +23,12 @@ import { Input } from '../ui/Input'
 import { Modal } from '../ui/Modal'
 import { DruckerStatusLed } from '../DruckerStatusLed'
 import { useEinrichtung } from './EinrichtungKontext'
+import { NetzScanModal } from './NetzScanModal'
 
 type Art = 'bon' | 'bonier'
+
+/** Vorbelegung eines neuen Druckers, z. B. aus der Netzsuche */
+interface DruckerVorlage { name: string; ip: string; port: number }
 
 const LEERER_BON: DruckerPoolInput = { name: '', ip: '', port: 9100, breite: 42, timeoutSek: 5, aktiv: true }
 const AUSWAHL = 'block w-full rounded-md border border-line-strong bg-panel px-3 py-2 text-sm text-ink shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-500/40'
@@ -69,7 +73,11 @@ export function DruckerSektion() {
     ...(bonierQuery.data ?? []).map((d): Eintrag => ({ art: 'bonier', id: d.id, name: d.name, ip: d.ip, port: d.port, aktiv: d.aktiv, roh: d })),
   ]
 
-  const [modal, setModal]       = useState<{ art: Art; eintrag: Eintrag | null } | null>(null)
+  const [modal, setModal]       = useState<{ art: Art; eintrag: Eintrag | null; vorlage?: DruckerVorlage } | null>(null)
+  const [scanOffen, setScanOffen] = useState(false)
+  const vorhandeneIps = new Map(eintraege.map(e => [e.ip, e.name]))
+  // Ein gefundener Drucker ist an einer Gastro-Kassa meist ein Bonierdrucker (Küche/Schank); sonst der Rechnungsdrucker
+  const ausScan = (g: ScanGeraet) => setModal({ art: istGastro ? 'bonier' : 'bon', eintrag: null, vorlage: { name: g.name ?? '', ip: g.ip, port: 9100 } })
   const [testMeldung, setTestMeldung] = useState<Record<string, string>>({})
 
   const nachAenderung = () => {
@@ -128,7 +136,12 @@ export function DruckerSektion() {
             {istGastro && ' Der Backup-Drucker eines Bonierdruckers springt ein, wenn dieser nicht erreichbar ist.'}
           </p>
         </div>
-        <Button variant="secondary" onClick={() => setModal({ art: 'bon', eintrag: null })}>+ weiteren Drucker einrichten</Button>
+        <div className="flex flex-wrap gap-2">
+          {auth.user.rolle === 'admin' && (
+            <Button variant="secondary" onClick={() => setScanOffen(true)} data-testid="drucker-suchen">Drucker im Netz suchen</Button>
+          )}
+          <Button variant="secondary" onClick={() => setModal({ art: 'bon', eintrag: null })}>+ weiteren Drucker einrichten</Button>
+        </div>
       </div>
 
       {laedt ? (
@@ -209,10 +222,15 @@ export function DruckerSektion() {
         </div>
       )}
 
+      {scanOffen && (
+        <NetzScanModal sichtbar={!modal} vorhanden={vorhandeneIps} onClose={() => setScanOffen(false)} onUebernehmen={ausScan} />
+      )}
+
       {modal && (
         <DruckerFormular
           art={modal.art}
           eintrag={modal.eintrag}
+          {...(modal.vorlage ? { vorlage: modal.vorlage } : {})}
           istGastro={istGastro}
           bonierListe={bonierQuery.data ?? []}
           onClose={() => setModal(null)}
@@ -264,9 +282,10 @@ function NetzHinweis({ ip, onPraefix }: { ip: string; onPraefix: (ip: string) =>
   )
 }
 
-function DruckerFormular({ art: startArt, eintrag, istGastro, bonierListe, onClose, onGespeichert }: {
+function DruckerFormular({ art: startArt, eintrag, vorlage, istGastro, bonierListe, onClose, onGespeichert }: {
   art:           Art
   eintrag:       Eintrag | null
+  vorlage?:      DruckerVorlage
   istGastro:     boolean
   bonierListe:   Bonierdrucker[]
   onClose:       () => void
@@ -278,9 +297,9 @@ function DruckerFormular({ art: startArt, eintrag, istGastro, bonierListe, onClo
 
   const bon = eintrag?.art === 'bon' ? eintrag.roh : null
   const bonier = eintrag?.art === 'bonier' ? eintrag.roh : null
-  const [name, setName]   = useState(eintrag?.name ?? '')
-  const [ip, setIp]       = useState(eintrag?.ip ?? '')
-  const [port, setPort]   = useState(String(eintrag?.port ?? 9100))
+  const [name, setName]   = useState(eintrag?.name ?? vorlage?.name ?? '')
+  const [ip, setIp]       = useState(eintrag?.ip ?? vorlage?.ip ?? '')
+  const [port, setPort]   = useState(String(eintrag?.port ?? vorlage?.port ?? 9100))
   const [aktiv, setAktiv] = useState(eintrag?.aktiv ?? true)
   const [breite, setBreite]         = useState(bon?.breite ?? LEERER_BON.breite)
   const [timeoutSek, setTimeoutSek] = useState(bon?.timeoutSek ?? LEERER_BON.timeoutSek)

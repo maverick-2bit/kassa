@@ -188,6 +188,8 @@ import type {
   GastModus,
   ArtikelSynonyme,
   ArtikelSynonymeErgebnis,
+  NetzScanErgebnis,
+  NetzScanVorschlag,
 } from '@kassa/shared'
 import { getToken, handleUnauthorized } from './auth.js'
 
@@ -792,6 +794,12 @@ export const kdsDruckerApi = {
     request<{ bonierdruckerId: string | null }>('GET', '/api/kds/fallback-drucker'),
   fallbackSetzen: (bonierdruckerId: string | null) =>
     request<void>('PUT', '/api/kds/fallback-drucker', { bonierdruckerId }),
+}
+
+/** Netzscan: Drucker im LAN der Kassa finden (nur Administratoren; nur private Netze, höchstens /24 je Bereich). */
+export const netzscanApi = {
+  vorschlag: () => request<NetzScanVorschlag>('GET', '/api/netzscan/vorschlag'),
+  scan:      (bereiche: string[]) => request<NetzScanErgebnis>('POST', '/api/netzscan', { bereiche }),
 }
 
 export const bonierdruckerApi = {

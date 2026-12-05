@@ -13,6 +13,7 @@ import type { Config } from '../../src/config.js'
 import type { ShopStripe } from '../../src/services/ticketshop.service.js'
 import type { RoutenEintrag } from '../../src/server.js'
 
+import type { ScanOptionen } from '../../src/services/netzscan/netzscan.service.js'
 export const TEST_MASTER    = 'test-passphrase-long-enough'
 export const TEST_JWT_SECRET = 'test-jwt-secret-key-very-long-and-secret-12345'
 /**
@@ -55,6 +56,8 @@ export interface BuildTestServerOptions {
   routenRegister?: RoutenEintrag[]
   /** Weg zur Signaturkarte (in Tests: SimulierteSignaturkarte) */
   kartenTransport?: ApduTransport
+  /** Werkzeuge des Netzscans (in Tests: kein echtes Netz) */
+  netzscan?: ScanOptionen
 }
 
 export async function buildTestServer(db: Db, opts: BuildTestServerOptions = {}): Promise<TestServer> {
@@ -89,6 +92,7 @@ export async function buildTestServer(db: Db, opts: BuildTestServerOptions = {})
     ...(opts.setupRateLimitMax !== undefined && { setupRateLimitMax: opts.setupRateLimitMax }),
     ...(opts.logStream && { logStream: opts.logStream }),
     ...(opts.routenRegister && { routenRegister: opts.routenRegister }),
+    ...(opts.netzscan && { netzscan: opts.netzscan }),
     setupDeps: {
       db,
       masterPassphrase: TEST_MASTER,

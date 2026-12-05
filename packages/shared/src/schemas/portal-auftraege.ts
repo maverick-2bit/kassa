@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { LayoutImportSchema } from './layout-import.js'
+import { MAX_SCAN_GERAETE, ScanBereicheSchema, ScanGeraetSchema, type ScanGeraet } from './netzscan.js'
 
 /**
  * Aufträge des Serviceportals an eine Box (Schritt 5: Betrieb einrichten).
@@ -9,6 +10,10 @@ import { LayoutImportSchema } from './layout-import.js'
  *   2. die Signatur des Portals stimmt (Ed25519; den öffentlichen Schlüssel kennt die Box aus ihrer Konfiguration),
  *   3. der Auftrag für GENAU diese Box bestimmt, nicht abgelaufen und noch nicht ausgeführt ist, und
  *   4. seine Art in der Liste unten steht. Etwas anderes als diese Arten gibt es nicht.
+ *
+ * Sonderfall `netz-scannen`: liest nur (TCP-Verbindungsaufbau + SNMP im eigenen LAN, nur private Netze, höchstens /24 je
+ * Bereich) und braucht auf der Box ZUSÄTZLICH PORTAL_NETZSCAN_AKTIV=true. Er ist die einzige Art, deren Ergebnis mehr als
+ * Zahlen enthält: die gefundenen Geräte (Adresse, offene Ports, Modell) — nichts aus dem Bestand der Kassa.
  *
  * Bewusst NICHT dabei: Kassen anlegen (eigene Signatureinheit, Startbeleg, FinanzOnline — nicht aus der Ferne), Löschen,
  * Preise oder Benutzer einzeln ändern, Zugangsdaten. Das Layout wird nur hinzugefügt und zugeordnet, nie gelöscht.
@@ -52,20 +57,31 @@ export const KassenBenennenSchema = z.object({
   kassen: z.array(AuftragKasseSchema).min(1).max(20),
 })
 
+/**
+ * Das LAN der Box nach Geräten durchsuchen (vor allem Drucker). Leere Liste = automatisch: die /24-Netze der Drucker,
+ * die die Box schon kennt.
+ */
+export const NetzScannenSchema = z.object({
+  art:      z.literal('netz-scannen'),
+  bereiche: ScanBereicheSchema,
+})
+
 export const AuftragAktionSchema = z.discriminatedUnion('art', [
   LayoutAnwendenSchema,
   BonierdruckerAnlegenSchema,
   KassenBenennenSchema,
+  NetzScannenSchema,
 ])
 export type AuftragAktion = z.infer<typeof AuftragAktionSchema>
 export type AuftragArt = AuftragAktion['art']
 
-export const AUFTRAG_ARTEN = ['layout-anwenden', 'bonierdrucker-anlegen', 'kassen-benennen'] as const
+export const AUFTRAG_ARTEN = ['layout-anwenden', 'bonierdrucker-anlegen', 'kassen-benennen', 'netz-scannen'] as const
 
 export const AUFTRAG_ART_NAME: Record<AuftragArt, string> = {
   'layout-anwenden':       'Layout anwenden',
   'bonierdrucker-anlegen': 'Bonierdrucker anlegen',
   'kassen-benennen':       'Kassen benennen',
+  'netz-scannen':          'Netz nach Druckern durchsuchen',
 }
 
 // ---------------------------------------------------------------------------
@@ -102,11 +118,15 @@ export type AuftragAbholung = z.infer<typeof AuftragAbholungSchema>
 export const AuftragStatusSchema = z.enum(['offen', 'abgeholt', 'angewendet', 'fehlgeschlagen', 'abgelehnt', 'abgelaufen'])
 export type AuftragStatus = z.infer<typeof AuftragStatusSchema>
 
-/** Rückmeldung der Box: nur Zahlen und Hinweise, keine Artikel-, Kunden- oder Belegdaten. */
+/**
+ * Rückmeldung der Box: nur Zahlen und Hinweise, keine Artikel-, Kunden- oder Belegdaten. Einzige Ausnahme: beim Netzscan
+ * die gefundenen Geräte (technische Daten des LAN, nicht des Betriebs).
+ */
 export const AuftragErgebnisSchema = z.object({
   status:          z.enum(['angewendet', 'fehlgeschlagen', 'abgelehnt']),
   zusammenfassung: z.string().max(500),
   zeilen:          z.array(z.string().max(200)).max(30).default([]),
+  geraete:         z.array(ScanGeraetSchema).max(MAX_SCAN_GERAETE).optional(),
 })
 export type AuftragErgebnis = z.infer<typeof AuftragErgebnisSchema>
 
@@ -135,6 +155,7 @@ export const AuftragAnlegenSchema = z.discriminatedUnion('art', [
   z.object({ art: z.literal('layout-anwenden'),       boxId: z.string().guid(), mandantId: z.string().guid(), vorlageId: z.string().guid() }),
   z.object({ art: z.literal('bonierdrucker-anlegen'), boxId: z.string().guid(), mandantId: z.string().guid(), drucker: z.array(AuftragDruckerSchema).min(1).max(20) }),
   z.object({ art: z.literal('kassen-benennen'),       boxId: z.string().guid(), mandantId: z.string().guid(), kassen: z.array(AuftragKasseSchema).min(1).max(20) }),
+  z.object({ art: z.literal('netz-scannen'),          boxId: z.string().guid(), mandantId: z.string().guid(), bereiche: ScanBereicheSchema }),
 ])
 export type AuftragAnlegen = z.infer<typeof AuftragAnlegenSchema>
 
@@ -156,6 +177,8 @@ export interface AuftragEintrag {
   erledigtAm:  string | null
   zusammenfassung: string | null
   zeilen:      string[]
+  /** Nur beim Netzscan: die gefundenen Geräte */
+  geraete:     ScanGeraet[]
 }
 
 export interface AuftraegeAntwort {

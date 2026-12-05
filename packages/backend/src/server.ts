@@ -34,6 +34,8 @@ import { lagerstandRoute } from './routes/lagerstand.route.js'
 import { inventurRoute } from './routes/inventur.route.js'
 import { sseRoute } from './routes/sse.route.js'
 import { bonierdruckerRoute } from './routes/bonierdrucker.route.js'
+import { netzscanRoute } from './routes/netzscan.route.js'
+import type { ScanOptionen } from './services/netzscan/netzscan.service.js'
 import { druckerPoolRoute } from './routes/drucker-pool.route.js'
 import { posConfigRoute } from './routes/pos-config.route.js'
 import { einrichtungRoute } from './routes/einrichtung.route.js'
@@ -102,6 +104,8 @@ export interface ServerDeps {
   setupRateLimitMax?: number
   /** Nur für Tests: Log-Zeilen abfangen statt nach stdout zu schreiben. */
   logStream?:      { write: (zeile: string) => void }
+  /** Nur für Tests: Werkzeuge des Netzscans ersetzen (kein echtes Netz). */
+  netzscan?:       ScanOptionen
   /**
    * Nur für Tests: sammelt jede registrierte Route samt ihren onRequest-Hooks (Wächter siehe auth/waechter.ts).
    * Grundlage von tests/route-schutz.test.ts — dort muss jede Route öffentlich oder geschützt sein.
@@ -276,6 +280,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     await api.register(lagerstandRoute,     { db:   deps.db, config: deps.config })
     await api.register(inventurRoute,       { db:   deps.db, config: deps.config })
     await api.register(bonierdruckerRoute,  { db:   deps.db })
+    await api.register(netzscanRoute,       { db:   deps.db, ...(deps.netzscan ? { scan: deps.netzscan } : {}) })
     await api.register(druckerPoolRoute,    { db:   deps.db })
     await api.register(posConfigRoute,      { db:   deps.db })
     await api.register(einrichtungRoute,    { db:   deps.db })

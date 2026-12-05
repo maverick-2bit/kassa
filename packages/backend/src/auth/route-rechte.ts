@@ -116,6 +116,8 @@ export const ROUTEN_RECHTE: ReadonlyArray<readonly [Zugriff, readonly RoutenSchl
       'GET /api/mandanten/stripe',
       'PATCH /api/mandanten/stripe',
       'POST /api/mandanten/stripe/test',
+      'POST /api/netzscan',
+      'GET /api/netzscan/vorschlag',
       'GET /api/werbefolien',
       'POST /api/werbefolien',
       'DELETE /api/werbefolien/:id',
