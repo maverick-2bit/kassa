@@ -171,6 +171,39 @@ describe('Aufträge (Integration, echtes PostgreSQL)', () => {
     expect(k.titel).toBe('Kassen benennen: K-001 → Schank')
   })
 
+  it('Netzscan: Bereiche werden vereinheitlicht, nur private Netze bis /24, Geräte kommen in der Liste an', async () => {
+    const r = await post('/api/auftraege', { art: 'netz-scannen', boxId: box.id, mandantId: G(1), bereiche: ['192.168.1.17/24', '192.168.1.0/24', '10.0.0.9'] })
+    expect(r.statusCode).toBe(201)
+    const e = r.json() as AuftragEintrag
+    expect(e.titel).toBe('Netz nach Druckern durchsuchen: 192.168.1.0/24, 10.0.0.9')
+    expect(e.geraete).toEqual([])
+    const a = ((await get('/api/box/auftraege', boxKopf())).json() as { auftraege: { id: string; inhalt: string; signatur: string }[] }).auftraege.find(x => x.id === e.id)!
+    expect(pruefeAuftragSignatur(schluessel.oeffentlich, a.inhalt, a.signatur)).toBe(true)
+    expect((PortalAuftragSchema.parse(JSON.parse(a.inhalt)) as PortalAuftrag).aktion).toEqual({ art: 'netz-scannen', bereiche: ['192.168.1.0/24', '10.0.0.9'] })
+
+    const geraete = [
+      { ip: '192.168.1.50', ports: [9100], drucker: true, modell: 'EPSON TM-T88VI', name: null },
+      { ip: '192.168.1.1', ports: [80, 443], drucker: false, modell: null, name: null },
+    ]
+    expect((await post(`/api/box/auftraege/${e.id}/ergebnis`, { status: 'angewendet', zusammenfassung: 'Netzscan: 2 Geräte gefunden, davon 1 Drucker.', zeilen: [], geraete }, boxKopf())).statusCode).toBe(204)
+    expect(((await get('/api/auftraege')).json() as AuftraegeAntwort).auftraege.find(x => x.id === e.id)).toMatchObject({ status: 'angewendet', geraete })
+
+    const auto = (await post('/api/auftraege', { art: 'netz-scannen', boxId: box.id, mandantId: G(1), bereiche: [] })).json() as AuftragEintrag
+    expect(auto.titel).toContain('automatisch')
+
+    for (const bereiche of [['192.168.0.0/16'], ['8.8.8.0/24'], ['10.0.0.0/24', '10.0.1.0/24', '10.0.2.0/24', '10.0.3.0/24', '10.0.4.0/24'], ['kein-netz']]) {
+      expect((await post('/api/auftraege', { art: 'netz-scannen', boxId: box.id, mandantId: G(1), bereiche })).statusCode).toBe(400)
+    }
+  })
+
+  it('Geräte im Ergebnis eines anderen Auftrags nimmt das Portal nicht an', async () => {
+    const d = (await post('/api/auftraege', { art: 'bonierdrucker-anlegen', boxId: box.id, mandantId: G(1), drucker: [{ name: 'Bar', ip: '192.168.1.51', port: 9100 }] })).json() as AuftragEintrag
+    await get('/api/box/auftraege', boxKopf())
+    const geraete = [{ ip: '192.168.1.51', ports: [9100], drucker: true, modell: null, name: null }]
+    expect((await post(`/api/box/auftraege/${d.id}/ergebnis`, { status: 'angewendet', zusammenfassung: 'x', zeilen: [], geraete }, boxKopf())).statusCode).toBe(204)
+    expect(((await get('/api/auftraege')).json() as AuftraegeAntwort).auftraege.find(x => x.id === d.id)!.geraete).toEqual([])
+  })
+
   it('ohne Signaturschlüssel lässt sich kein Auftrag anlegen (409), die Liste sagt es', async () => {
     const ohne = await buildServer({ config: loadConfig(basis), db: idb.db, jetzt })
     await ohne.ready()

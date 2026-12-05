@@ -2,7 +2,10 @@
  * Darstellung und Eingabeprüfung für Vorlagen und Aufträge (rein).
  */
 
-import { AUFTRAG_ART_NAME, layoutGroesse, LayoutImportSchema, type AuftragArt, type AuftragEintrag, type AuftragStatus, type AuftragZiel, type LayoutImport } from '@kassa/shared'
+import {
+  AUFTRAG_ART_NAME, layoutGroesse, LayoutImportSchema, leseScanBereiche,
+  type AuftragArt, type AuftragEintrag, type AuftragStatus, type AuftragZiel, type LayoutImport, type ScanGeraet,
+} from '@kassa/shared'
 import { vorZeit } from './zeit'
 
 export const STATUS_NAME: Record<AuftragStatus, string> = {
@@ -95,3 +98,35 @@ export function geaenderteKassen(ziel: AuftragZiel, eingaben: Readonly<Record<st
 }
 
 export const zielName = (z: AuftragZiel): string => `${z.mandantName} — ${z.boxName} (${z.betriebName})`
+
+// ---------------------------------------------------------------------------
+// Netzscan
+// ---------------------------------------------------------------------------
+
+/**
+ * Bereiche aus dem Eingabefeld (getrennt durch Komma, Leerzeichen oder neue Zeile). Leer = automatisch (die Box nimmt
+ * die Netze der Drucker, die sie schon kennt). Es gelten dieselben Grenzen wie auf der Box: privat, höchstens /24, vier.
+ */
+export function pruefeBereiche(text: string): { ok: true; bereiche: string[] } | { ok: false; fehler: string } {
+  const teile = text.split(/[\s,;]+/).filter(t => t !== '')
+  if (teile.length === 0) return { ok: true, bereiche: [] }
+  const r = leseScanBereiche(teile)
+  return r.ok ? { ok: true, bereiche: r.bereiche.map(b => b.netz) } : r
+}
+
+const PORT_NAME: Record<number, string> = { 9100: '9100 (RAW)', 515: '515 (LPD)', 631: '631 (IPP)', 80: '80 (Web)', 443: '443 (Web)' }
+export const portName = (p: number): string => PORT_NAME[p] ?? String(p)
+
+/** Modell und Gerätename aus SNMP, sonst ein Strich. */
+export function geraetBeschreibung(g: ScanGeraet): string {
+  if (g.modell && g.name) return `${g.modell} · ${g.name}`
+  return g.modell ?? g.name ?? '—'
+}
+
+/**
+ * Gefundene Drucker als Zeilen für „Bonierdrucker anlegen": Adresse vorbelegt, Port 9100 (so spricht die Kassa ESC/POS),
+ * als Name der SNMP-Gerätename, falls es einen gibt. Höchstens 20 (Grenze des Auftrags).
+ */
+export function druckerZeilenAus(geraete: readonly ScanGeraet[]): DruckerZeile[] {
+  return geraete.filter(g => g.drucker).slice(0, 20).map(g => ({ name: (g.name ?? '').slice(0, 80), ip: g.ip, port: '9100' }))
+}
