@@ -1,7 +1,7 @@
 {
   "name": "kassa",
   "private": true,
-  "version": "0.8.101",
+  "version": "0.8.102",
   "scripts": {
     "build": "turbo build",
     "test": "turbo test",
