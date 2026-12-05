@@ -1319,6 +1319,7 @@ export {
   LayoutAnwendenSchema,
   BonierdruckerAnlegenSchema,
   KassenBenennenSchema,
+  NetzScannenSchema,
   AuftragAktionSchema,
   PortalAuftragSchema,
   AuftragAbholungSchema,
@@ -1343,3 +1344,32 @@ export type {
   AuftraegeAntwort,
   AuftragZiel,
 } from './schemas/portal-auftraege.js'
+
+// Netzscan: Drucker im LAN der Box finden (Portal-Auftrag und Kassa-Einstellungen)
+export {
+  MAX_SCAN_BEREICHE,
+  MIN_SCAN_PRAEFIX,
+  SCAN_PORTS,
+  DRUCKER_PORTS,
+  MAX_SCAN_GERAETE,
+  ipZuZahl,
+  zahlZuIp,
+  istPrivateIp,
+  leseScanBereich,
+  leseScanBereiche,
+  bereichVorschlag,
+  istDrucker,
+  vergleicheIp,
+  ScanBereichTextSchema,
+  ScanBereicheSchema,
+  ScanGeraetSchema,
+  NetzScanAnfrageSchema,
+} from './schemas/netzscan.js'
+export type {
+  ScanBereich,
+  BereichLesen,
+  ScanGeraet,
+  NetzScanAnfrage,
+  NetzScanErgebnis,
+  NetzScanVorschlag,
+} from './schemas/netzscan.js'

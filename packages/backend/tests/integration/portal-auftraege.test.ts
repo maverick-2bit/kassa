@@ -8,12 +8,13 @@
 
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { and, count, eq } from 'drizzle-orm'
+import { and, count, desc, eq } from 'drizzle-orm'
 import type { AuftragAktion, AuftragErgebnis, PortalAuftrag } from '@kassa/shared'
 import type { FinanzOnlineClient } from '@kassa/rksv'
 import { artikel, auditLogs, bonierdrucker, kassen, kategorien, portalAuftraegeErledigt } from '../../src/db/schema.js'
 import { holeUndFuehreAus, type AuftraegeConfig } from '../../src/services/portal-auftraege.service.js'
 import { tokenHash } from '../../src/services/portal-auftrag-pruefung.js'
+import type { ScanWerkzeuge } from '../../src/services/netzscan/netzscan.service.js'
 import { buildTestServer, type TestServer, TEST_SETUP_TOKEN } from '../helpers/testServer.js'
 import { erstelleIntegrationsDb, type IntegrationsDb } from './helpers/integrationsDb.js'
 
@@ -213,6 +214,83 @@ describe('Aufträge vom Serviceportal (Integration, echtes PostgreSQL)', () => {
     expect(ergebnisse[id]!.status).toBe('angewendet')
     expect(await zaehle(bonierdrucker, mandant.A)).toBe(druckerVorher)
     expect(await abruf()).toEqual({ bearbeitet: 0, angewendet: 0, nachgemeldet: 0 })
+  })
+
+  // -------------------------------------------------------------------------
+  // Netzscan: ein nachgebautes LAN — Bondrucker auf .50 (9100 + SNMP), Router auf .1 (nur Weboberfläche)
+  // -------------------------------------------------------------------------
+  let verbindungen = 0
+  const lan: ScanWerkzeuge = {
+    verbinde: async (ip, port) => { verbindungen++; return (ip === '192.168.1.50' && port === 9100) || (ip === '192.168.1.1' && port === 80) },
+    snmp:     async ip => (ip === '192.168.1.50' ? { beschreibung: 'EPSON TM-T88VI', name: null } : null),
+  }
+  const scanAbruf = (aktiv: boolean) => holeUndFuehreAus(idb.db, { ...config, PORTAL_NETZSCAN_AKTIV: aktiv }, undefined, {
+    fetchFn: fakePortal, jetzt: () => JETZT, scan: { werkzeuge: lan, eigeneAdressen: async () => [] },
+  })
+  const GEFUNDEN = [
+    { ip: '192.168.1.50', ports: [9100], drucker: true,  modell: 'EPSON TM-T88VI', name: null },
+    { ip: '192.168.1.1',  ports: [80],   drucker: false, modell: null, name: null },
+  ]
+
+  it('Netzscan ohne PORTAL_NETZSCAN_AKTIV: abgelehnt, keine einzige Verbindung ins LAN', async () => {
+    ausstehend = []; ergebnisse = {}; verbindungen = 0
+    const id = liefere(auftrag({ art: 'netz-scannen', bereiche: ['192.168.1.0/24'] }))
+    expect(await scanAbruf(false)).toEqual({ bearbeitet: 1, angewendet: 0, nachgemeldet: 0 })
+    expect(ergebnisse[id]).toMatchObject({ status: 'abgelehnt', zusammenfassung: expect.stringContaining('PORTAL_NETZSCAN_AKTIV') })
+    expect(ergebnisse[id]!.geraete).toBeUndefined()
+    expect(verbindungen).toBe(0)
+  })
+
+  it('Netzscan automatisch: Bereiche aus den bekannten Druckern, die Geräte gehen ans Portal — keine Namen aus der Kassa', async () => {
+    ausstehend = []; ergebnisse = {}
+    const id = liefere(auftrag({ art: 'netz-scannen', bereiche: [] }))
+    expect(await scanAbruf(true)).toEqual({ bearbeitet: 1, angewendet: 1, nachgemeldet: 0 })
+    const erg = ergebnisse[id]!
+    expect(erg.status).toBe('angewendet')
+    expect(erg.zusammenfassung).toMatch(/^Netzscan: 2 Geräte gefunden, davon 1 Drucker \(254 Adressen/)
+    expect(erg.zeilen).toEqual(['Bereiche (automatisch aus den bekannten Druckern): 192.168.1.0/24'])
+    expect(erg.geraete).toEqual(GEFUNDEN)
+    // Datenschutz: die Namen der Bonierdrucker (Küche, Bar …) bleiben auf der Box
+    expect(JSON.stringify(erg)).not.toMatch(/Küche|Bar|Terrasse|Nachmelder/)
+
+    const [zeile] = await idb.db.select().from(portalAuftraegeErledigt).where(eq(portalAuftraegeErledigt.auftragId, id))
+    expect(zeile).toMatchObject({ art: 'netz-scannen', status: 'angewendet', geraete: GEFUNDEN })
+    const [audit] = await idb.db.select().from(auditLogs)
+      .where(and(eq(auditLogs.aktion, 'portal.auftrag_ausgefuehrt'), eq(auditLogs.mandantId, mandant.A)))
+      .orderBy(desc(auditLogs.createdAt)).limit(1)
+    expect(audit!.details).toMatchObject({ art: 'netz-scannen' })
+    expect(JSON.stringify(audit!.details)).not.toContain('192.168.1.50')
+  })
+
+  it('Netzscan für einen Betrieb ohne Drucker und ohne Bereich: fehlgeschlagen mit Hinweis, nichts gescannt', async () => {
+    ausstehend = []; ergebnisse = {}; verbindungen = 0
+    const id = liefere(auftrag({ art: 'netz-scannen', bereiche: [] }, { mandantId: mandant.B }))
+    await scanAbruf(true)
+    expect(ergebnisse[id]).toMatchObject({ status: 'fehlgeschlagen', zusammenfassung: expect.stringContaining('kein Netz') })
+    expect(verbindungen).toBe(0)
+  })
+
+  it('Netzscan: ein signierter Auftrag mit öffentlichem Netz wird abgelehnt', async () => {
+    ausstehend = []; ergebnisse = {}; verbindungen = 0
+    const a = auftrag({ art: 'netz-scannen', bereiche: ['192.168.1.0/24'] })
+    const inhalt = JSON.stringify({ ...a, aktion: { art: 'netz-scannen', bereiche: ['8.8.8.0/24'] } })
+    ausstehend.push({ id: a.id, inhalt, signatur: signiere(inhalt) })
+    await scanAbruf(true)
+    expect(ergebnisse[a.id]).toMatchObject({ status: 'abgelehnt', zusammenfassung: 'Der Auftrag hat keine bekannte Form oder Art.' })
+    expect(verbindungen).toBe(0)
+  })
+
+  it('Netzscan: scheitert die Rückmeldung, kommen die Geräte beim Nachmelden mit — gescannt wird nur einmal', async () => {
+    ausstehend = []; ergebnisse = {}
+    postStatus = 503
+    const id = liefere(auftrag({ art: 'netz-scannen', bereiche: ['192.168.1.0/24'] }))
+    await scanAbruf(true)
+    expect(ergebnisse[id]).toBeUndefined()
+    postStatus = 204
+    verbindungen = 0
+    expect(await scanAbruf(true)).toEqual({ bearbeitet: 0, angewendet: 0, nachgemeldet: 1 })
+    expect(ergebnisse[id]!.geraete).toEqual(GEFUNDEN)
+    expect(verbindungen).toBe(0)
   })
 
   it('ausgeschaltet oder ohne Schlüssel: kein einziger Abruf beim Portal', async () => {

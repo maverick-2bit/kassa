@@ -42,6 +42,8 @@ export type AuditAktion =
   | 'portal.auftrag_ausgefuehrt'
   /** Auftrag vom Serviceportal abgelehnt (Signatur, falsche Box, abgelaufen, schon ausgeführt …) oder fehlgeschlagen */
   | 'portal.auftrag_abgelehnt'
+  /** Netzscan in den Einstellungen (Bereiche und Anzahl der Funde; die Geräteliste steht nicht im Log) */
+  | 'netzscan.lokal'
   | 'setup.mandant_angelegt'
   | 'setup.verweigert'
 

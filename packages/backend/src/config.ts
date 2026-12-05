@@ -94,6 +94,13 @@ const ConfigSchema = z.object({
   PORTAL_AUFTRAG_OEFFENTLICH: z.string().optional()
     .transform(v => (v === undefined || v.trim() === '' ? undefined : v.trim()))
     .refine(v => v === undefined || /^[A-Za-z0-9+/=]{40,200}$/.test(v), 'PORTAL_AUFTRAG_OEFFENTLICH ist kein gültiger öffentlicher Schlüssel (base64)'),
+  /**
+   * Netzscan per Portal-Auftrag (optional, STANDARD AUS, zusätzlich zu PORTAL_AUFTRAEGE_AKTIV): Die Box darf auf einen
+   * signierten Auftrag hin ihr LAN nach Druckern durchsuchen — nur private Netze, höchstens /24 je Bereich, nur
+   * TCP-Verbindungsaufbau (9100/515/631/80/443) und SNMP-Abfrage. Das Ergebnis (Adressen, offene Ports, Modell) geht ans
+   * Portal. Ohne diesen Schalter lehnt die Box jeden Scan-Auftrag ab. Der Scan in den Kassa-Einstellungen braucht ihn nicht.
+   */
+  PORTAL_NETZSCAN_AKTIV: z.string().optional().default('false').transform(v => v === 'true' || v === '1'),
   PORTAL_AUFTRAEGE_INTERVALL_SEKUNDEN: z.preprocess(
     v => (typeof v === 'string' && v.trim() === '' ? undefined : v),
     z.coerce.number().int().min(30).max(3600).default(120),

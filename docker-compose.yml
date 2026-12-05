@@ -54,6 +54,8 @@ services:
       PORTAL_AUFTRAEGE_AKTIV:      ${PORTAL_AUFTRAEGE_AKTIV:-false}
       PORTAL_AUFTRAG_OEFFENTLICH:  ${PORTAL_AUFTRAG_OEFFENTLICH:-}
       PORTAL_AUFTRAEGE_INTERVALL_SEKUNDEN: ${PORTAL_AUFTRAEGE_INTERVALL_SEKUNDEN:-120}
+      # Netzscan per Portal-Auftrag (Standard AUS): Drucker im LAN suchen, nur private Netze, siehe .env.example
+      PORTAL_NETZSCAN_AKTIV:       ${PORTAL_NETZSCAN_AKTIV:-false}
       # Einrichtungs-Schlüssel (leer = aus): weiterer Mandant ohne Betreiber-Anmeldung, siehe .env.example
       SETUP_TOKEN:       ${SETUP_TOKEN:-}
       # Hersteller-ID für den FinanzOnline-Login = UID-Nummer des SOFTWAREHERSTELLERS (leer = Platzhalter), siehe .env.example
