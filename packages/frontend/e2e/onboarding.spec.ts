@@ -85,6 +85,7 @@ test('Onboarding: Setup-Formular richtet Kasse ein und signiert den Startbeleg',
 
   // Signatur muss ausdrücklich gewählt werden — hier Test/Demo (Software, wie bisher)
   await page.getByTestId('signatur-wahl').getByRole('radio', { name: /Test \/ Demo/ }).click()
+  await page.getByTestId('signatur-bestaetigung').check()
   await page.getByRole('button', { name: 'Kasse einrichten' }).click()
 
   // Erfolg: Kasse registriert (FO-Stub) + Startbeleg geprueft. Grosszuegiges

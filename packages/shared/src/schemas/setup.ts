@@ -59,6 +59,35 @@ export const SignaturWahlSchema = z.discriminatedUnion('art', [
 ])
 export type SignaturWahl = z.infer<typeof SignaturWahlSchema>
 
+/** Anzeigename der Signaturwege für Abfragen und Bestätigungen */
+export const SIGNATUR_WEG_LABELS: Record<SignaturWahl['art'], string> = {
+  atrust_chip: 'Signaturkarte im Stick (lokal)',
+  atrust_hsm:  'A-Trust online',
+  software:    'Test / Demo (ohne Signatureinheit)',
+}
+
+/**
+ * Darf diese Kasse mit dieser Signatur eingerichtet werden? Test/Demo (Software, ZDA AT0) ist NUR für die Testumgebung
+ * erlaubt: Der Startbeleg ist Teil der Kette und lässt sich nicht nachträglich neu signieren — eine Echtkasse mit
+ * AT0-Startbeleg ließe sich nie bei FinanzOnline fiskalisieren.
+ *
+ * Ohne Angabe gilt in der Testumgebung Software (Skripte, Tests); in der Produktion ist die Angabe Pflicht.
+ */
+export function loeseSignaturAuf(
+  wahl:     SignaturWahl | undefined,
+  umgebung: 'test' | 'produktion',
+): { wahl: SignaturWahl } | { fehler: string } {
+  if (wahl === undefined) {
+    return umgebung === 'test'
+      ? { wahl: { art: 'software' } }
+      : { fehler: 'Bitte angeben, womit die Kasse signiert: Signaturkarte im Stick oder A-Trust online. Für die Produktion ist das Pflicht.' }
+  }
+  if (wahl.art === 'software' && umgebung === 'produktion') {
+    return { fehler: 'Test/Demo-Signatur ist für die Produktion nicht erlaubt. Bitte Signaturkarte im Stick oder A-Trust online wählen — der Startbeleg lässt sich später nicht mehr ändern.' }
+  }
+  return { wahl }
+}
+
 export const SetupInputSchema = z.object({
   firmenname: z.string().trim().min(1, 'Firmenname ist erforderlich'),
   uid:        z.string().trim().regex(/^ATU\d{8}$/, 'UID ungültig (Format: ATU + 8 Ziffern)'),
@@ -86,10 +115,10 @@ export const SetupInputSchema = z.object({
   /** Optional: Gültigkeitsdauer des Zertifikats in Tagen (Standard: 5 Jahre) */
   zertifikatGueltigkeitTage: z.number().int().min(30).max(3650).optional(),
   /**
-   * Womit signiert wird (Standard für Skripte/Tests ohne Angabe: Software = Test/Demo). Das Formular fragt
-   * es ausdrücklich ab.
+   * Womit signiert wird. Das Formular fragt es ausdrücklich ab. Ohne Angabe gilt nur in der Testumgebung Software
+   * (Test/Demo); in der Produktion ist sie Pflicht und Software nicht erlaubt (siehe loeseSignaturAuf).
    */
-  signatur: SignaturWahlSchema.default({ art: 'software' }),
+  signatur: SignaturWahlSchema.optional(),
   /** Welche Module beim Setup aktiviert werden sollen */
   module: SetupModuleSchema.default({ gastro: true, angebote: false, mergeport: false, reservierungen: false, zeiterfassung: false, sbTerminal: false }),
 })

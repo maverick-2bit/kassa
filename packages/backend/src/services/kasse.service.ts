@@ -15,6 +15,7 @@ import {
   type ApduTransport,
   type KasseEinrichtenOptionen,
 } from '@kassa/rksv'
+import { loeseSignaturAuf } from '@kassa/shared'
 import type {
   SignaturWahl,
   WeitereKasseInput,
@@ -108,8 +109,18 @@ export async function legeWeitereKasseAn(
   }
 
   // 3. Signatur: angegeben oder wie die bestehenden Kassen — schon der Startbeleg wird damit signiert
-  const wahl = input.signatur ?? await signaturWieBestehende(deps.db, mandantId, deps.masterPassphrase)
-  const signatur = bereiteSignaturVor(wahl, {
+  const gewaehlt = loeseSignaturAuf(
+    input.signatur ?? await signaturWieBestehende(deps.db, mandantId, deps.masterPassphrase),
+    input.umgebung,
+  )
+  if ('fehler' in gewaehlt) {
+    return {
+      erfolgreich: false,
+      schritte: [{ schritt: 'eingabe-validierung', status: 'fehler', meldung: gewaehlt.fehler, zeitstempel: new Date().toISOString() }],
+      fehler: gewaehlt.fehler,
+    }
+  }
+  const signatur = bereiteSignaturVor(gewaehlt.wahl, {
     uid: mandant.uid, kassenId: input.kassenId, masterPassphrase: deps.masterPassphrase,
     kartenTransport: deps.kartenTransport, lokaleAtrustUrlErlaubt: deps.lokaleAtrustUrlErlaubt,
   })

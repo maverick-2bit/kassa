@@ -48,13 +48,19 @@ export function SetupForm({ onSubmit, loading = false, error }: Props) {
   const umgebung = watch('umgebung')
   const module   = watch('module')
   const uid      = watch('uid')
+  const fon      = watch('finanzOnline')
+  const mitFinanzOnline = !!(fon?.teilnehmerId?.trim() || fon?.benutzerkennung?.trim() || fon?.pin?.trim())
+  const testErlaubt = umgebung !== 'produktion'
 
   // Signatur: bewusst außerhalb des Formular-Schemas — sie muss ausdrücklich gewählt werden (kein Vorschlag)
   const [signatur, setSignatur] = useState<SignaturEingabe>(LEERE_SIGNATUR)
   const [signaturFehler, setSignaturFehler] = useState<string | undefined>()
 
+  // Wurde Test/Demo gewählt und dann auf Produktion gestellt, gilt die Wahl nicht mehr
+  const signaturWirksam: SignaturEingabe = !testErlaubt && signatur.art === 'software' ? { ...signatur, art: null, bestaetigt: false } : signatur
+
   const absenden = handleSubmit((daten) => {
-    const s = baueSignaturWahl(signatur)
+    const s = baueSignaturWahl(signaturWirksam, umgebung)
     if ('fehler' in s) { setSignaturFehler(s.fehler); return }
     setSignaturFehler(undefined)
     onSubmit({ ...daten, signatur: s.wahl })
@@ -116,7 +122,9 @@ export function SetupForm({ onSubmit, loading = false, error }: Props) {
           subtitle="Womit signiert die Kasse ihre Belege? Die Kasse wird komplett darauf eingerichtet — schon der Startbeleg."
         />
         <SignaturWahlAuswahl
-          wert={signatur}
+          wert={signaturWirksam}
+          testErlaubt={testErlaubt}
+          mitFinanzOnline={mitFinanzOnline}
           onChange={(e) => { setSignatur(e); setSignaturFehler(undefined) }}
           uid={uid ?? ''}
           fehler={signaturFehler}

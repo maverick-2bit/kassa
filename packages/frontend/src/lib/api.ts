@@ -59,6 +59,7 @@ import type {
   SeeConfigUpdate,
   KartenbrueckeStatus,
   SeeTestErgebnis,
+  FiskalisierungVorpruefung,
   Seriennummer,
   TischplanBereich,
   TischplanBereichErstellen,
@@ -662,6 +663,9 @@ export const seeApi = {
   /** Läuft die Kartenbrücke am PC, und ist sie aktuell? */
   kartenbruecke: (kasseId: string) =>
     request<KartenbrueckeStatus>('GET', `/api/kassen/${kasseId}/see/kartenbruecke`),
+  /** Vor der Fiskalisierung: womit signiert die Kasse, und steht etwas im Weg? (ohne PIN, kein Fehlversuch der Karte) */
+  fiskalisierungVorpruefung: (kasseId: string) =>
+    request<FiskalisierungVorpruefung>('GET', `/api/kassen/${kasseId}/fiskalisierung/vorpruefung`),
   test:   (kasseId: string, input: SeeConfigUpdate) =>
     request<SeeTestErgebnis>('POST', `/api/kassen/${kasseId}/see/test`, input),
   update: (kasseId: string, input: SeeConfigUpdate) =>

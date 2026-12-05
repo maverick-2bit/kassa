@@ -177,4 +177,41 @@ describe('Einrichtung mit Signaturwahl (Integration, echtes PostgreSQL + Kartens
     expect(res.statusCode).toBe(400)
     expect(res.json().fehler).toMatch(/A-Trust-Server/)
   })
+
+  describe('Test/Demo nur in der Testumgebung', () => {
+    const vorher = () => idb.db.select().from(mandanten).then(r => r.length)
+
+    it('Produktion mit Test/Demo-Signatur: abgewiesen, nichts angelegt, FinanzOnline nicht angesprochen', async () => {
+      const n = await vorher()
+      kasseInBetriebNehmen.mockClear()
+      const res = await setup({
+        ...grund, uid: 'ATU99999921', kassenId: 'SS-P1', umgebung: 'produktion', signatur: { art: 'software' },
+        admin: { name: 'P', email: 'p1@setup-signatur.at', passwort: ADMIN_PASSWORT },
+      }, { authorization: `Bearer ${token}` })
+      expect(res.json().erfolgreich).toBe(false)
+      expect(res.json().fehler).toMatch(/nicht erlaubt/)
+      expect(await vorher()).toBe(n)
+      expect(kasseInBetriebNehmen).not.toHaveBeenCalled()
+    })
+
+    it('Produktion ohne Angabe der Signatur: kein stiller Vorschlag Software — abgewiesen', async () => {
+      const n = await vorher()
+      const res = await setup({
+        ...grund, uid: 'ATU99999922', kassenId: 'SS-P2', umgebung: 'produktion',
+        admin: { name: 'P', email: 'p2@setup-signatur.at', passwort: ADMIN_PASSWORT },
+      }, { authorization: `Bearer ${token}` })
+      expect(res.json().erfolgreich).toBe(false)
+      expect(res.json().fehler).toMatch(/Signaturkarte im Stick oder A-Trust online/)
+      expect(await vorher()).toBe(n)
+    })
+
+    it('weitere Kasse in der Produktion: übernimmt die Variante nicht, wenn sie Test/Demo wäre', async () => {
+      const res = await srv.fastify.inject({
+        method: 'POST', url: '/api/kassen', headers: { authorization: `Bearer ${token}` },
+        payload: { kassenId: 'SS-P3', umgebung: 'produktion', signatur: { art: 'software' } },
+      })
+      expect(res.json().erfolgreich).toBe(false)
+      expect(res.json().fehler).toMatch(/nicht erlaubt/)
+    })
+  })
 })

@@ -1140,6 +1140,24 @@ export interface FoRegistrierungStatus {
   registriertAm:  string | null
 }
 
+/**
+ * Steht der Fiskalisierung (Meldung an FinanzOnline) etwas Grundsätzliches im Weg? Rein, ohne Datenbank und ohne
+ * Karte. Der Server prüft das vor jeder Registrierung; die Vorprüfung in der Oberfläche zeigt dasselbe vorher an.
+ *  - Test/Demo-Signatur (Software, AT0) in der Produktion
+ *  - Startbeleg mit der Test/Demo-Signatur (AT0), obwohl die Kasse inzwischen mit A-Trust signiert
+ */
+export function fiskalisierungsProblem(k: { seeTyp: string; umgebung: string; startbelegCode: string | null }): string | null {
+  if (k.seeTyp === 'software' && k.umgebung === 'produktion') {
+    return 'Diese Kasse signiert mit Test/Demo (Software) — das lässt sich nicht bei FinanzOnline fiskalisieren. ' +
+      'Für den Echtbetrieb bitte eine NEUE Kasse mit Signaturkarte im Stick oder A-Trust online einrichten.'
+  }
+  if (k.seeTyp !== 'software' && k.startbelegCode !== null && /^_R\d+-AT0_/.test(k.startbelegCode)) {
+    return 'Der Startbeleg dieser Kasse wurde mit der Test/Demo-Signatur (AT0) erstellt, obwohl sie jetzt mit A-Trust signiert. ' +
+      'Er ließe sich nicht mehr ändern und FinanzOnline würde die Kette ablehnen. Bitte eine NEUE Kasse mit A-Trust einrichten.'
+  }
+  return null
+}
+
 /** FON-Registrierungsstatus einer Kasse (für den „ausstehend"-Warnbanner). */
 export async function holeFoRegistrierungStatus(kasseId: string, deps: BelegServiceDeps): Promise<FoRegistrierungStatus> {
   const rows = await deps.db
@@ -1178,6 +1196,16 @@ export async function registriereKasseBeiFinanzOnline(
   if (k.registriert) throw new BelegError(409, 'Kasse ist bereits bei FinanzOnline registriert')
   if (!k.aesSchluesselEnc) throw new BelegError(409, 'Kasse hat noch keinen Umsatzzähler-Schlüssel — bitte zuerst einen Beleg erstellen')
 
+  // Vor jeder Meldung an FinanzOnline: Womit wurde diese Kasse eingerichtet? Eine Echtkasse mit Test/Demo-Signatur
+  // (ZDA AT0) lässt sich nicht fiskalisieren, und ein AT0-Startbeleg bleibt in der Kette, auch wenn später eine
+  // Signaturkarte eingestellt wurde — beides ist nur mit einer NEUEN Kasse behebbar.
+  const [startbeleg] = await deps.db
+    .select({ code: belege.maschinenlesbareCode })
+    .from(belege)
+    .where(and(eq(belege.kasseId, kasseId), eq(belege.belegTyp, 'Startbeleg'))).limit(1)
+  const problem = fiskalisierungsProblem({ seeTyp: k.seeTyp, umgebung: k.umgebung, startbelegCode: startbeleg?.code ?? null })
+  if (problem) throw new BelegError(409, problem)
+
   const client = erzeugeFinanzOnlineClient(deps, k.umgebung)
   const zertifikatDER = Buffer.from(k.seeZertifikatDer, 'base64')
   const aesSchluessel = decryptPrivateKey(k.aesSchluesselEnc, deps.masterPassphrase)
@@ -1195,10 +1223,7 @@ export async function registriereKasseBeiFinanzOnline(
   if (!reg.erfolgreich) throw new BelegError(502, reg.fehler ?? 'FinanzOnline-Registrierung fehlgeschlagen')
 
   // 2. Kassen-Status abfragen (Startbeleg selbst wird mit der BMF-BelegCheck-App geprüft)
-  const [sb] = await deps.db
-    .select({ code: belege.maschinenlesbareCode })
-    .from(belege)
-    .where(and(eq(belege.kasseId, kasseId), eq(belege.belegTyp, 'Startbeleg'))).limit(1)
+  const sb = startbeleg ? { code: startbeleg.code } : undefined
   let pruefwert: string | undefined
   if (sb) {
     const pruef = await client.startbelegPruefen({ maschinenlesbareCode: sb.code } as unknown as SignedBeleg, credentials, k.kassenId)

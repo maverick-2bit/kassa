@@ -4,7 +4,7 @@
  */
 
 import { useState } from 'react'
-import { KartePinSchema, type SeeTestErgebnis, type SignaturWahl } from '@kassa/shared'
+import { KartePinSchema, SIGNATUR_WEG_LABELS, loeseSignaturAuf, type SeeTestErgebnis, type SignaturWahl } from '@kassa/shared'
 import { Field } from './ui/Field'
 import { Input } from './ui/Input'
 import { Button } from './ui/Button'
@@ -17,16 +17,24 @@ export interface SignaturEingabe {
   atrustBasisUrl: string
   atrustBenutzer: string
   atrustPasswort: string
+  /** Ausdrücklich bestätigt: der Signaturweg ist mit dem Kunden geklärt (der Startbeleg lässt sich nicht mehr ändern) */
+  bestaetigt:     boolean
 }
 
 export const LEERE_SIGNATUR: SignaturEingabe = {
-  art: null, kartePin: '', atrustBasisUrl: 'https://hs.a-trust.at/RegistrierkasseMobile/v2', atrustBenutzer: '', atrustPasswort: '',
+  art: null, kartePin: '', atrustBasisUrl: 'https://hs.a-trust.at/RegistrierkasseMobile/v2', atrustBenutzer: '', atrustPasswort: '', bestaetigt: false,
 }
 
 /** Eingabe → Wahl für den Server, oder Fehlermeldung */
-export function baueSignaturWahl(e: SignaturEingabe): { wahl: SignaturWahl } | { fehler: string } {
+export function baueSignaturWahl(e: SignaturEingabe, umgebung: 'test' | 'produktion' = 'test'): { wahl: SignaturWahl } | { fehler: string } {
   if (e.art === null) return { fehler: 'Bitte wählen, womit die Kasse signiert.' }
-  if (e.art === 'software') return { wahl: { art: 'software' } }
+  if (e.art === 'software') {
+    const r = loeseSignaturAuf({ art: 'software' }, umgebung)
+    if ('fehler' in r) return r
+    if (!e.bestaetigt) return { fehler: BESTAETIGUNG_FEHLT }
+    return r
+  }
+  if (!e.bestaetigt) return { fehler: BESTAETIGUNG_FEHLT }
   if (e.art === 'atrust_chip') {
     const pin = KartePinSchema.safeParse(e.kartePin)
     return pin.success ? { wahl: { art: 'atrust_chip', kartePin: pin.data } } : { fehler: pin.error.issues[0]?.message ?? 'PIN ungültig' }
@@ -36,6 +44,8 @@ export function baueSignaturWahl(e: SignaturEingabe): { wahl: SignaturWahl } | {
   }
   return { wahl: { art: 'atrust_hsm', atrustBasisUrl: e.atrustBasisUrl.trim(), atrustBenutzer: e.atrustBenutzer.trim(), atrustPasswort: e.atrustPasswort } }
 }
+
+const BESTAETIGUNG_FEHLT = 'Bitte bestätigen, dass der Signaturweg mit dem Kunden geklärt ist.'
 
 const OPTIONEN: { art: SignaturArt; titel: string; text: string }[] = [
   { art: 'atrust_chip', titel: 'Signaturkarte im Stick (lokal)',
@@ -49,6 +59,10 @@ const OPTIONEN: { art: SignaturArt; titel: string; text: string }[] = [
 interface Props {
   wert:      SignaturEingabe
   onChange:  (e: SignaturEingabe) => void
+  /** false = Test/Demo ist nicht wählbar (Produktion) */
+  testErlaubt?: boolean
+  /** Es wurden FinanzOnline-Zugangsdaten eingegeben — Test/Demo-Kassen nimmt FinanzOnline nicht an */
+  mitFinanzOnline?: boolean
   /** UID aus dem Formular — die Karte muss auf sie lauten */
   uid:       string
   fehler?:   string | undefined
@@ -56,7 +70,7 @@ interface Props {
   karteLesen: (uid: string) => Promise<SeeTestErgebnis>
 }
 
-export function SignaturWahlAuswahl({ wert, onChange, uid, fehler, karteLesen }: Props) {
+export function SignaturWahlAuswahl({ wert, onChange, uid, fehler, karteLesen, testErlaubt = true, mitFinanzOnline = false }: Props) {
   const [pruefung, setPruefung] = useState<{ ok: boolean; text: string } | null>(null)
   const [prueft, setPrueft] = useState(false)
   const setze = (teil: Partial<SignaturEingabe>) => onChange({ ...wert, ...teil })
@@ -79,13 +93,16 @@ export function SignaturWahlAuswahl({ wert, onChange, uid, fehler, karteLesen }:
         {OPTIONEN.map(o => (
           <button
             key={o.art} type="button" role="radio" aria-checked={wert.art === o.art}
-            onClick={() => { setze({ art: o.art }); setPruefung(null) }}
-            className={`text-left rounded-lg border p-3 transition ${
+            disabled={o.art === 'software' && !testErlaubt}
+            onClick={() => { setze({ art: o.art, bestaetigt: false }); setPruefung(null) }}
+            className={`text-left rounded-lg border p-3 transition disabled:cursor-not-allowed disabled:opacity-50 ${
               wert.art === o.art ? 'border-brand-500 ring-1 ring-brand-500 bg-brand-50/50' : 'border-line-strong hover:border-line-strong'
             }`}
           >
             <span className="block text-sm font-medium text-ink">{o.titel}</span>
-            <span className="mt-1 block text-xs text-ink-muted">{o.text}</span>
+            <span className="mt-1 block text-xs text-ink-muted">
+              {o.art === 'software' && !testErlaubt ? 'Für die Produktion nicht erlaubt — der Startbeleg lässt sich später nicht mehr ändern.' : o.text}
+            </span>
           </button>
         ))}
       </div>
@@ -130,6 +147,27 @@ export function SignaturWahlAuswahl({ wert, onChange, uid, fehler, karteLesen }:
             <Input id="atrust-passwort" type="password" autoComplete="off" value={wert.atrustPasswort} onChange={e => setze({ atrustPasswort: e.target.value })} />
           </Field>
         </div>
+      )}
+
+      {wert.art === 'software' && mitFinanzOnline && (
+        <p className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert" data-testid="signatur-software-fon">
+          FinanzOnline-Zugangsdaten sind eingetragen, aber Test/Demo wird von FinanzOnline nicht angenommen. Für eine Kasse
+          mit FinanzOnline bitte Signaturkarte im Stick oder A-Trust online wählen.
+        </p>
+      )}
+
+      {wert.art !== null && (
+        <label className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <input
+            type="checkbox" className="mt-0.5" checked={wert.bestaetigt}
+            onChange={e => setze({ bestaetigt: e.target.checked })}
+            data-testid="signatur-bestaetigung"
+          />
+          <span>
+            Mit dem Kunden geklärt: Diese Kasse signiert mit <strong>{SIGNATUR_WEG_LABELS[wert.art]}</strong>. Schon der
+            Startbeleg wird damit signiert und lässt sich später nicht mehr ändern.
+          </span>
+        </label>
       )}
 
       {fehler && <p className="text-sm text-red-600" role="alert">{fehler}</p>}

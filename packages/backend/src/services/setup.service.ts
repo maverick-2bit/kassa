@@ -15,7 +15,7 @@ import {
   type SignedBeleg,
 } from '@kassa/rksv'
 import { bereiteSignaturVor } from './signatur-einrichtung.service.js'
-import type { SetupInput, SetupResponse, EinrichtungsSchrittDto } from '@kassa/shared'
+import { loeseSignaturAuf, type SetupInput, type SetupResponse, type EinrichtungsSchrittDto } from '@kassa/shared'
 import type { Db } from '../db/client.js'
 import { mandanten, kassen, belege, users } from '../db/schema.js'
 import { encryptPrivateKey } from '../crypto/master-key.js'
@@ -84,7 +84,16 @@ export async function fuehreSetupDurch(
   // ist leer, also gibt es hier keinen Konflikt. Die Anmeldung unterscheidet die Betriebe am Passwort bzw. per Auswahl.
 
   // Signatur: die Kasse wird komplett auf die gewählte Variante gestellt (schon der Startbeleg)
-  const signatur = bereiteSignaturVor(input.signatur, {
+  // Test/Demo (Software) ist nur in der Testumgebung erlaubt; für die Produktion ist die Wahl Pflicht
+  const wahl = loeseSignaturAuf(input.signatur, input.umgebung)
+  if ('fehler' in wahl) {
+    return {
+      erfolgreich: false,
+      schritte: [{ schritt: 'eingabe-validierung', status: 'fehler', meldung: wahl.fehler, zeitstempel: new Date().toISOString() }],
+      fehler: wahl.fehler,
+    }
+  }
+  const signatur = bereiteSignaturVor(wahl.wahl, {
     uid: input.uid, kassenId: input.kassenId, masterPassphrase: deps.masterPassphrase,
     kartenTransport: deps.kartenTransport, lokaleAtrustUrlErlaubt: deps.lokaleAtrustUrlErlaubt,
   })
