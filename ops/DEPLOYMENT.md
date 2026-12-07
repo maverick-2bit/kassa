@@ -628,6 +628,47 @@ nichts geändert. Beide Kassen müssen auf demselben Stand sein (Ziel zuerst upd
 - **RKSV:** immer nur EINE Kassa darf produktiv laufen (`-Stilllegen`); am besten Übergabe vor dem ersten Echt-Beleg.
 - Danach beim Kunden Drucker-IPs und Kartenterminal anpassen. Ziel mit vorhandenen Belegen nur mit `-Ueberschreiben`.
 
+## 9c. BIOS und Treiber: keine ungeplanten Updates
+
+Windows Update spielt auf HP-PCs auch das BIOS ein („HP Inc. Firmware Driver Update"). Im Dezember 2026
+hatten zwei HP EliteDesk 800 G5 (BIOS R21 02.27.00) danach schon ab dem HP-Logo kein bzw. ein dreifaches,
+unscharfes Bild, weil BIOS-Einstellungen anders standen (einmal war Legacy/CSM wieder aktiv). Eine Kassa
+bekommt BIOS und Treiber deshalb nur noch, wenn jemand das bewusst tut — vorher am Test-PC ausprobiert.
+
+**Kassa-Setup** (`install.ps1`, `install-offline.ps1`) macht dafür bei jedem Lauf ([`ops/pc-firmware.ps1`](pc-firmware.ps1)):
+
+| Was | Wo | Wirkung |
+|---|---|---|
+| Treiber/Firmware aus Windows Update ausschließen | Richtlinie `ExcludeWUDriversInQualityUpdate = 1` | Sicherheits- und Funktionsupdates kommen weiter, Treiber und BIOS nicht |
+| „Native OS Firmware Update Service" → Disable | HP-BIOS | Windows kann das BIOS nicht mehr aktualisieren |
+| „Automatic BIOS Update Setting" → Disable | HP-BIOS | Das BIOS holt sich keine Updates aus dem Netz |
+| Legacy/CSM aus, wenn Windows per UEFI startet | HP-BIOS | „Legacy Support Disable and Secure Boot Disable" + „Legacy Boot Options" Disable; Secure Boot bleibt aus, BitLocker fragt nicht |
+| Alle BIOS-Einstellungen sichern und vergleichen | `%ProgramData%\KassaPOS\bios\` | `erster-stand.txt` bleibt für immer, `letzter-stand.txt` wird fortgeschrieben, jede Änderung zusätzlich als `stand-<Zeitpunkt>.txt`; Abweichungen zum letzten Lauf zeigt der Installer an |
+
+BIOS-Änderungen wirken nach dem nächsten Neustart (Legacy/CSM unter Umständen erst nach dem zweiten).
+Ist ein BIOS-Passwort gesetzt, meldet der Schritt das nur — dann im F10-Menü ändern. Andere Hersteller
+bekommen nur die Windows-Update-Sperre. Überspringen: `-OhneFirmwareSchutz`.
+
+„Jetzt aktualisieren" in der Kassa macht das NICHT (der Updater läuft im Container). Bestandskassen ohne
+neues Kassa-Setup — PowerShell **als Administrator**, im Installationsordner:
+
+```powershell
+cd C:\kassa-pos
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\pc-firmware.ps1 -NurPruefen   # nur anzeigen
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\pc-firmware.ps1               # schützen
+```
+
+**Wenn das Bild schon am HP-Logo kaputt ist** (schwarz, mehrfach, verschwommen): Das ist vor Windows, also
+kein Grafiktreiber. Reihenfolge: Monitor an einem anderen PC gegenprüfen → Kaltstart (Netzstecker, 15 s Einschalt-
+knopf) → F2 (HP PC Hardware Diagnostics, Speichertest) → F10: Legacy prüfen, sonst „Main → Apply Factory
+Defaults and Exit" (schaltet Secure Boot ein — BitLocker-Schlüssel bereithalten) → Win+B beim Einschalten
+(BIOS aus der Sure-Start-Kopie). Danach `ops\pc-firmware.ps1` laufen lassen; `letzter-stand.txt` zeigt im
+Vergleich, was verstellt war.
+
+BIOS bewusst aktualisieren: Softpaq von HP am Test-PC einspielen, Bild prüfen (mehrere Neustarts, einmal
+kalt), dann Kassa-PC für Kassa-PC. Die Sperre gilt nur für Windows Update, HP-Pakete von Hand laufen normal.
+Tests: `powershell -NoProfile -ExecutionPolicy Bypass -File ops\test-pc-firmware.ps1` (ändert nichts am PC).
+
 ## 10. Fernwartung (TeamViewer Host)
 
 Mietkassen aus der Ferne warten und bei Problemen eingreifen: Der Installer richtet auf der Box

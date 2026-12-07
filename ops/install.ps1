@@ -11,6 +11,8 @@
 #   (optional) richtet die Fernwartung ein: TeamViewer Host still installieren und
 #   dem eigenen TeamViewer-Konto zuordnen — nur mit fernwartung.json, siehe
 #   ops/DEPLOYMENT.md, Abschnitt „Fernwartung (TeamViewer Host)"
+#   Schützt vor ungeplanten BIOS- und Treiber-Updates über Windows Update und prüft
+#   auf HP-PCs die BIOS-Einstellungen (ops/pc-firmware.ps1, ops/DEPLOYMENT.md Abschnitt 9c)
 #
 # Aufruf (PowerShell ALS ADMINISTRATOR, EINE Zeile — umgeht Execution-Policy-
 # und TLS-Stolpersteine frischer Windows-Installationen; holt den Installer des NEUESTEN RELEASES, nicht der master-Spitze):
@@ -55,6 +57,8 @@ param(
   [switch]$Kartenbruecke,
   # Kartenbrücken-Schritt überspringen
   [switch]$OhneKartenbruecke,
+  # BIOS-/Treiber-Update-Schutz überspringen (ops/pc-firmware.ps1)
+  [switch]$OhneFirmwareSchutz,
   # NUR die geplanten Fernwartungs-Schritte anzeigen (Token maskiert) — tut sonst nichts
   [switch]$Trockenlauf
 )
@@ -443,6 +447,14 @@ $kbBibliothek = Join-Path $Ziel 'ops\kartenbruecke\bibliothek.ps1'
 if (Test-Path -LiteralPath $kbBibliothek -PathType Leaf) {
   . $kbBibliothek
   [void](Invoke-KartenbrueckeImInstaller -Ziel $Ziel -Neu:$Kartenbruecke -Ohne:$OhneKartenbruecke)
+}
+
+# ── 4d. Kein BIOS/keine Treiber über Windows Update, HP-BIOS-Einstellungen prüfen ─
+# Fehler brechen die Installation NIE ab. Ältere Stände (-Version) haben das Skript nicht.
+$fwSchutz = Join-Path $Ziel 'ops\pc-firmware.ps1'
+if (Test-Path -LiteralPath $fwSchutz -PathType Leaf) {
+  try { . $fwSchutz; [void](Invoke-FirmwareSchutzImInstaller -Ohne:$OhneFirmwareSchutz) }
+  catch { Hinweis ('Firmware-Schutz übersprungen: ' + $_.Exception.Message) }
 }
 
 # ── 5. Container bauen + starten ─────────────────────────────────────────────
