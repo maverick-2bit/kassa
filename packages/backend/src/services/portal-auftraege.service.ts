@@ -5,7 +5,8 @@
  * - die Box ruft von sich aus nach außen (HTTPS GET), es wird kein Port geöffnet
  * - jeder Auftrag wird vor der Ausführung geprüft (Signatur, diese Box, gültig, bekannte Art — siehe portal-auftrag-pruefung.ts)
  * - jeder Auftrag läuft höchstens einmal; was schon erledigt ist, wird nur noch zurückgemeldet
- * - zurück ans Portal gehen nur Zahlen und feste Sätze (AuftragErgebnisSchema), nie Namen oder Preise der Box
+ * - zurück ans Portal gehen nur Zahlen und feste Sätze (AuftragErgebnisSchema), nie Namen oder Preise der Box; beim
+ *   Netzscan (nur mit PORTAL_NETZSCAN_AKTIV=true) zusätzlich die gefundenen Geräte im LAN
  * - jede Entscheidung steht im Audit-Log
  */
 
@@ -16,6 +17,7 @@ import type { Config } from '../config.js'
 import { portalAuftraegeErledigt } from '../db/schema.js'
 import { logAudit } from './audit.service.js'
 import { fuehreAuftragAus } from './portal-auftrag-ausfuehrung.js'
+import type { ScanOptionen } from './netzscan/netzscan.service.js'
 import { pruefeAuftrag, type RohAuftrag } from './portal-auftrag-pruefung.js'
 import { portalAktiv } from './portal-melder.service.js'
 
@@ -26,6 +28,7 @@ type Logger = {
 }
 
 export type AuftraegeConfig = Pick<Config, 'PORTAL_URL' | 'PORTAL_TOKEN' | 'PORTAL_AUFTRAEGE_AKTIV' | 'PORTAL_AUFTRAG_OEFFENTLICH'>
+  & Partial<Pick<Config, 'PORTAL_NETZSCAN_AKTIV'>>
 
 const TIMEOUT_MS = 30_000
 
@@ -45,6 +48,8 @@ export interface AbrufErgebnis {
 export interface AbrufOptionen {
   fetchFn?: typeof fetch
   jetzt?:   () => Date
+  /** Für Tests: Werkzeuge und Zeitgrenzen des Netzscans */
+  scan?:    ScanOptionen
 }
 
 export async function holeUndFuehreAus(db: Db, config: AuftraegeConfig, log?: Logger, opt: AbrufOptionen = {}): Promise<AbrufErgebnis> {
@@ -81,6 +86,7 @@ export async function holeUndFuehreAus(db: Db, config: AuftraegeConfig, log?: Lo
       if (!erledigt.gemeldetAm) {
         await meldeZurueck(roh.id, {
           status: erledigt.status as AuftragErgebnis['status'], zusammenfassung: erledigt.zusammenfassung, zeilen: erledigt.zeilen,
+          ...(erledigt.geraete ? { geraete: erledigt.geraete } : {}),
         })
         erg.nachgemeldet++
       }
@@ -97,7 +103,7 @@ export async function holeUndFuehreAus(db: Db, config: AuftraegeConfig, log?: Lo
       art = geprueft.auftrag.aktion.art
       mandantId = geprueft.auftrag.mandantId
       try {
-        ergebnis = await fuehreAuftragAus(db, geprueft.auftrag)
+        ergebnis = await fuehreAuftragAus(db, geprueft.auftrag, { netzscanAktiv: config.PORTAL_NETZSCAN_AKTIV === true, ...(opt.scan ? { scan: opt.scan } : {}) })
       } catch (err) {
         log?.error({ err }, `Portal-Auftrag ${roh.id} fehlgeschlagen`)
         ergebnis = { status: 'fehlgeschlagen', zusammenfassung: 'Der Auftrag konnte nicht ausgeführt werden (Einzelheiten im Protokoll der Box).', zeilen: [] }
@@ -106,10 +112,11 @@ export async function holeUndFuehreAus(db: Db, config: AuftraegeConfig, log?: Lo
 
     await db.insert(portalAuftraegeErledigt).values({
       auftragId: roh.id, art, mandantId, status: ergebnis.status,
-      zusammenfassung: ergebnis.zusammenfassung.slice(0, 500), zeilen: ergebnis.zeilen,
+      zusammenfassung: ergebnis.zusammenfassung.slice(0, 500), zeilen: ergebnis.zeilen, geraete: ergebnis.geraete ?? null,
     }).onConflictDoNothing()
     await logAudit(db, {
       mandantId, aktion: ergebnis.status === 'angewendet' ? 'portal.auftrag_ausgefuehrt' : 'portal.auftrag_abgelehnt',
+      // Beim Netzscan steht nur die Zusammenfassung (Anzahl) im Audit-Log, nicht die Geräteliste
       details: { auftragId: roh.id, art, status: ergebnis.status, zusammenfassung: ergebnis.zusammenfassung },
     })
     erg.bearbeitet++

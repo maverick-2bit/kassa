@@ -8,10 +8,11 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AUFTRAG_ARTEN, type AuftragAnlegen, type AuftragArt, type AuftragEintrag, type AuftragZiel, type Vorlage } from '@kassa/shared'
+import { AUFTRAG_ARTEN, type AuftragAnlegen, type AuftragArt, type AuftragEintrag, type AuftragZiel, type ScanGeraet, type Vorlage } from '@kassa/shared'
 import { api } from '../lib/sitzung'
 import {
-  artName, auftragStand, geaenderteKassen, laesstSichZuruecknehmen, leseLayoutDatei, pruefeDrucker, STATUS_NAME, STATUS_PLAKETTE, zielName,
+  artName, auftragStand, druckerZeilenAus, geaenderteKassen, geraetBeschreibung, laesstSichZuruecknehmen, leseLayoutDatei, portName,
+  pruefeBereiche, pruefeDrucker, STATUS_NAME, STATUS_PLAKETTE, zielName,
   type DruckerZeile,
 } from '../lib/auftraege'
 import { datum } from '../lib/zeit'
@@ -79,12 +80,21 @@ function VorlageDialog({ onClose }: { onClose: () => void }) {
 
 const leereZeile = (): DruckerZeile => ({ name: '', ip: '', port: '9100' })
 
-function AuftragDialog({ ziele, vorlagen, onClose }: { ziele: AuftragZiel[]; vorlagen: Vorlage[]; onClose: () => void }) {
+/** Womit der Dialog startet — z. B. „Netz scannen" oder die gefundenen Drucker eines Scans zum Übernehmen. */
+interface AuftragStart {
+  art:        AuftragArt
+  boxId?:     string
+  mandantId?: string
+  drucker?:   DruckerZeile[]
+}
+
+function AuftragDialog({ ziele, vorlagen, start, onClose }: { ziele: AuftragZiel[]; vorlagen: Vorlage[]; start?: AuftragStart; onClose: () => void }) {
   const qc = useQueryClient()
-  const [zielIdx, setZielIdx] = useState(0)
-  const [art, setArt] = useState<AuftragArt>(vorlagen.length > 0 ? 'layout-anwenden' : 'bonierdrucker-anlegen')
+  const [zielIdx, setZielIdx] = useState(() => Math.max(0, ziele.findIndex(z => z.boxId === start?.boxId && z.mandantId === start?.mandantId)))
+  const [art, setArt] = useState<AuftragArt>(start?.art ?? (vorlagen.length > 0 ? 'layout-anwenden' : 'bonierdrucker-anlegen'))
   const [vorlageId, setVorlageId] = useState(vorlagen[0]?.id ?? '')
-  const [drucker, setDrucker] = useState<DruckerZeile[]>([leereZeile()])
+  const [drucker, setDrucker] = useState<DruckerZeile[]>(start?.drucker?.length ? start.drucker : [leereZeile()])
+  const [bereiche, setBereiche] = useState('')
   const [kassen, setKassen] = useState<Record<string, string>>({})
   const [eingabeFehler, setEingabeFehler] = useState<string | null>(null)
   const ziel = ziele[zielIdx]
@@ -106,6 +116,10 @@ function AuftragDialog({ ziele, vorlagen, onClose }: { ziele: AuftragZiel[]; vor
       const g = pruefeDrucker(drucker)
       if (!g.ok) return setEingabeFehler(g.fehler)
       anlegen.mutate({ art, ...basis, drucker: g.drucker })
+    } else if (art === 'netz-scannen') {
+      const b = pruefeBereiche(bereiche)
+      if (!b.ok) return setEingabeFehler(b.fehler)
+      anlegen.mutate({ art, ...basis, bereiche: b.bereiche })
     } else {
       const liste = geaenderteKassen(ziel, kassen)
       if (liste.length === 0) return setEingabeFehler('Keine geänderte Bezeichnung eingetragen.')
@@ -162,6 +176,20 @@ function AuftragDialog({ ziele, vorlagen, onClose }: { ziele: AuftragZiel[]; vor
           </div>
         )}
 
+        {art === 'netz-scannen' && (
+          <div className="space-y-2">
+            <label htmlFor="auftrag-bereiche" className="block text-sm font-medium text-ink">Bereiche (optional)</label>
+            <textarea id="auftrag-bereiche" className={feld} rows={2} placeholder="leer = automatisch, z. B. 192.168.1.0/24" value={bereiche}
+              data-testid="auftrag-bereiche" onChange={(e) => setBereiche(e.target.value)} />
+            <p className="text-xs text-ink-subtle">
+              Bis zu vier Bereiche, nur private Netze (10.x, 172.16–31.x, 192.168.x), je Bereich höchstens /24 oder eine einzelne Adresse.
+              Leer lassen: Die Box durchsucht die Netze der Drucker, die sie schon kennt. Geprüft werden die Ports 9100, 515, 631, 80 und 443
+              und per SNMP Modell und Name — gedruckt wird dabei nichts.
+            </p>
+            <p className="text-xs text-ink-subtle">Die Box führt den Scan nur aus, wenn dort <code>PORTAL_NETZSCAN_AKTIV=true</code> gesetzt ist.</p>
+          </div>
+        )}
+
         {art === 'kassen-benennen' && ziel && (
           <div className="space-y-2">
             <p className="text-sm font-medium text-ink">Bezeichnung der Kassen</p>
@@ -192,10 +220,46 @@ function AuftragDialog({ ziele, vorlagen, onClose }: { ziele: AuftragZiel[]; vor
 // Seite
 // ---------------------------------------------------------------------------
 
-function AuftragZeile({ a, jetzt, onZurueck, laeuft }: { a: AuftragEintrag; jetzt: Date; onZurueck: () => void; laeuft: boolean }) {
+/** Ergebnis eines Netzscans: die gefundenen Geräte, Drucker zuerst und hervorgehoben. */
+function ScanErgebnis({ geraete, onUebernehmen }: { geraete: ScanGeraet[]; onUebernehmen: (g: ScanGeraet[]) => void }) {
+  const drucker = geraete.filter(g => g.drucker)
+  return (
+    <div className="mt-2 space-y-2" data-testid="scan-ergebnis">
+      <div className="overflow-x-auto rounded-lg border border-line">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-panel-2 text-ink-muted">
+            <tr><th className="px-2 py-1.5 font-semibold">Adresse</th><th className="px-2 py-1.5 font-semibold">Offene Ports</th><th className="px-2 py-1.5 font-semibold">Modell / Name</th><th className="px-2 py-1.5" /></tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {geraete.map(g => (
+              <tr key={g.ip} data-testid="scan-geraet" data-drucker={g.drucker} className={g.drucker ? 'bg-green-50/60 dark:bg-green-950/30' : ''}>
+                <td className="px-2 py-1.5 font-mono text-ink">
+                  {g.ip}
+                  {g.drucker && <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 font-sans text-[11px] font-semibold text-green-900 dark:bg-green-950 dark:text-green-300">Drucker</span>}
+                </td>
+                <td className="px-2 py-1.5 text-ink-muted">{g.ports.map(portName).join(', ')}</td>
+                <td className="px-2 py-1.5 text-ink-muted">{geraetBeschreibung(g)}</td>
+                <td className="px-2 py-1.5 text-right">
+                  {g.drucker && <button type="button" className="font-semibold text-brand-600 hover:underline" data-testid="drucker-uebernehmen" onClick={() => onUebernehmen([g])}>Als Bonierdrucker übernehmen</button>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {drucker.length > 1 && (
+        <Knopf variante="sekundaer" onClick={() => onUebernehmen(drucker)} data-testid="alle-drucker-uebernehmen">Alle {Math.min(drucker.length, 20)} Drucker übernehmen</Knopf>
+      )}
+    </div>
+  )
+}
+
+function AuftragZeile({ a, jetzt, onZurueck, laeuft, onUebernehmen }: {
+  a: AuftragEintrag; jetzt: Date; onZurueck: () => void; laeuft: boolean; onUebernehmen: (g: ScanGeraet[]) => void
+}) {
   return (
     <li data-testid="auftrag" data-status={a.status} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
           <span>{a.titel}</span>
           <span data-testid="auftrag-status" className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_PLAKETTE[a.status]}`}>{STATUS_NAME[a.status]}</span>
@@ -207,6 +271,7 @@ function AuftragZeile({ a, jetzt, onZurueck, laeuft }: { a: AuftragEintrag; jetz
         <p className="mt-0.5 text-xs text-ink-subtle" data-testid="auftrag-stand">{auftragStand(a, jetzt)}</p>
         {a.zusammenfassung && <p className="mt-1 text-xs text-ink" data-testid="auftrag-ergebnis">{a.zusammenfassung}</p>}
         {a.zeilen.length > 0 && <ul className="mt-0.5 list-disc pl-5 text-xs text-ink-muted">{a.zeilen.map((z, i) => <li key={i}>{z}</li>)}</ul>}
+        {a.geraete.length > 0 && <ScanErgebnis geraete={a.geraete} onUebernehmen={onUebernehmen} />}
       </div>
       {laesstSichZuruecknehmen(a) && <Knopf variante="sekundaer" onClick={onZurueck} disabled={laeuft} data-testid="zuruecknehmen">Zurücknehmen</Knopf>}
     </li>
@@ -217,7 +282,7 @@ export function EinrichtungPage() {
   const qc = useQueryClient()
   const jetzt = useJetzt()
   const [vorlageOffen, setVorlageOffen] = useState(false)
-  const [auftragOffen, setAuftragOffen] = useState(false)
+  const [auftragOffen, setAuftragOffen] = useState<AuftragStart | null>(null)
 
   const auftraege = useQuery({ queryKey: ['auftraege'], queryFn: () => api.auftraege(), refetchInterval: 15_000 })
   const vorlagen = useQuery({ queryKey: ['vorlagen'], queryFn: () => api.vorlagen() })
@@ -240,7 +305,7 @@ export function EinrichtungPage() {
       <div>
         <h1 className="text-xl font-bold text-ink">Einrichtung</h1>
         <p className="text-sm text-ink-muted">
-          Grundstruktur eines Betriebs aus der Ferne: Layout, Bonierdrucker, Kassen-Bezeichnungen. Die Box holt Aufträge selbst ab und führt nur signierte aus, die für sie bestimmt sind. Kassen anlegen geht nie aus der Ferne.
+          Grundstruktur eines Betriebs aus der Ferne: Layout, Bonierdrucker, Kassen-Bezeichnungen — und die Drucker im Netz der Box finden. Die Box holt Aufträge selbst ab und führt nur signierte aus, die für sie bestimmt sind. Kassen anlegen geht nie aus der Ferne.
         </p>
       </div>
 
@@ -253,7 +318,10 @@ export function EinrichtungPage() {
       <Karte>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
           <h2 className="text-base font-bold text-ink">Aufträge</h2>
-          <Knopf onClick={() => setAuftragOffen(true)} disabled={ohneSchluessel || keineZiele || !ziele.data} data-testid="auftrag-neu">Auftrag erteilen</Knopf>
+          <div className="flex flex-wrap gap-2">
+            <Knopf variante="sekundaer" onClick={() => setAuftragOffen({ art: 'netz-scannen' })} disabled={ohneSchluessel || keineZiele || !ziele.data} data-testid="netz-scannen">Drucker im Netz suchen</Knopf>
+            <Knopf onClick={() => setAuftragOffen({ art: vorlagen.data?.length ? 'layout-anwenden' : 'bonierdrucker-anlegen' })} disabled={ohneSchluessel || keineZiele || !ziele.data} data-testid="auftrag-neu">Auftrag erteilen</Knopf>
+          </div>
         </div>
         {keineZiele && <p className="px-4 py-3 text-sm text-ink-muted" data-testid="keine-ziele">Noch keine Box hat sich mit einem Betrieb gemeldet. Aufträge gehen nur an Betriebe, die eine Box gemeldet hat.</p>}
         {auftraege.isLoading && <p className="px-4 py-3 text-sm text-ink-muted">Wird geladen …</p>}
@@ -261,7 +329,8 @@ export function EinrichtungPage() {
         {auftraege.data && (auftraege.data.auftraege.length === 0
           ? <p className="px-4 py-4 text-sm text-ink-muted" data-testid="keine-auftraege">Noch keine Aufträge.</p>
           : <ul className="divide-y divide-line">{auftraege.data.auftraege.map(a => (
-              <AuftragZeile key={a.id} a={a} jetzt={jetzt} laeuft={zuruecknehmen.isPending} onZurueck={() => zuruecknehmen.mutate(a.id)} />
+              <AuftragZeile key={a.id} a={a} jetzt={jetzt} laeuft={zuruecknehmen.isPending} onZurueck={() => zuruecknehmen.mutate(a.id)}
+                onUebernehmen={(g) => setAuftragOffen({ art: 'bonierdrucker-anlegen', boxId: a.boxId, mandantId: a.mandantId, drucker: druckerZeilenAus(g) })} />
             ))}</ul>)}
         {zuruecknehmen.isError && <div className="px-4 pb-3"><Fehlermeldung>{fehlerText(zuruecknehmen.error)}</Fehlermeldung></div>}
       </Karte>
@@ -292,7 +361,7 @@ export function EinrichtungPage() {
       </Karte>
 
       {vorlageOffen && <VorlageDialog onClose={() => setVorlageOffen(false)} />}
-      {auftragOffen && ziele.data && <AuftragDialog ziele={ziele.data} vorlagen={vorlagen.data ?? []} onClose={() => setAuftragOffen(false)} />}
+      {auftragOffen && ziele.data && <AuftragDialog ziele={ziele.data} vorlagen={vorlagen.data ?? []} start={auftragOffen} onClose={() => setAuftragOffen(null)} />}
     </div>
   )
 }

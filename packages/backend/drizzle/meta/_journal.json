@@ -617,6 +617,13 @@
       "when": 1793750400000,
       "tag": "0089_bonier_lagerabzug",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1793836800000,
+      "tag": "0090_netzscan_geraete",
+      "breakpoints": true
     }
   ]
 }

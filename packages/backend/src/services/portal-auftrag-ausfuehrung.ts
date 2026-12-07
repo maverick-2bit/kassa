@@ -1,12 +1,14 @@
 /**
  * Ausführung eines (bereits geprüften) Auftrags vom Serviceportal.
  *
- * Nur drei Aktionen, alle über die vorhandenen Dienste der Kassa und alle nur ADDITIV:
+ * Nur diese Aktionen, alle über die vorhandenen Dienste der Kassa und alle nur ADDITIV bzw. nur lesend:
  *   layout-anwenden        Layout-Import (ohne Löschen: katalogLoeschen bleibt aus), wiederholbar
  *   bonierdrucker-anlegen  fehlende Bonierdrucker anlegen; gleichnamige bleiben unverändert
  *   kassen-benennen        Bezeichnung vorhandener Kassen setzen — nie eine Kasse anlegen (RKSV!)
+ *   netz-scannen           LAN nach Druckern durchsuchen (nur lesend, nur mit PORTAL_NETZSCAN_AKTIV=true)
  *
- * Die Rückmeldung enthält nur Zahlen und feste Sätze — keine Namen aus dem Bestand der Box.
+ * Die Rückmeldung enthält nur Zahlen und feste Sätze — keine Namen aus dem Bestand der Box. Der Netzscan meldet dazu die
+ * gefundenen Geräte (Adresse, offene Ports, SNMP-Modell).
  */
 
 import { and, eq } from 'drizzle-orm'
@@ -15,6 +17,7 @@ import type { Db } from '../db/client.js'
 import { bonierdrucker, kassen, mandanten } from '../db/schema.js'
 import { erstelleBonierdrucker } from './bonierdrucker.service.js'
 import { wendeLayoutAn } from './layout-import.service.js'
+import { NetzscanFehler, scanneNetz, vorschlagBereiche, type ScanOptionen } from './netzscan/netzscan.service.js'
 
 type Ergebnis = AuftragErgebnis
 
@@ -70,8 +73,45 @@ async function kassenBenennen(db: Db, mandantId: string, liste: Extract<AuftragA
   }
 }
 
+export interface AusfuehrungsOptionen {
+  /** PORTAL_NETZSCAN_AKTIV: ohne diese Freigabe lehnt die Box jeden Netzscan ab */
+  netzscanAktiv?: boolean
+  /** Für Tests: Zeitgrenzen und Werkzeuge des Scanners */
+  scan?:          ScanOptionen
+}
+
+async function netzScannen(db: Db, mandantId: string, bereiche: string[], opt: AusfuehrungsOptionen): Promise<Ergebnis> {
+  if (!opt.netzscanAktiv) {
+    return { status: 'abgelehnt', zusammenfassung: 'Der Netzscan ist auf dieser Box nicht freigeschaltet (PORTAL_NETZSCAN_AKTIV).', zeilen: [] }
+  }
+  const automatisch = bereiche.length === 0
+  const ziele = automatisch ? await vorschlagBereiche(db, mandantId, opt.scan?.eigeneAdressen) : bereiche
+  if (ziele.length === 0) {
+    return {
+      status: 'fehlgeschlagen',
+      zusammenfassung: 'Die Box kennt noch kein Netz (kein Drucker mit privater Adresse eingetragen). Bitte einen Bereich angeben, z. B. 192.168.1.0/24.',
+      zeilen: [],
+    }
+  }
+  try {
+    const e = await scanneNetz(ziele, opt.scan)
+    const drucker = e.geraete.filter(g => g.drucker).length
+    return {
+      status: 'angewendet',
+      zusammenfassung: `Netzscan: ${nenne(e.geraete.length, 'Gerät', 'Geräte')} gefunden, davon ${nenne(drucker, 'Drucker', 'Drucker')} (${e.adressen} Adressen in ${Math.max(1, Math.round(e.dauerMs / 1000))} s).`,
+      zeilen: [`${automatisch ? 'Bereiche (automatisch aus den bekannten Druckern)' : 'Bereiche'}: ${e.bereiche.join(', ')}`],
+      geraete: e.geraete,
+    }
+  } catch (err) {
+    if (err instanceof NetzscanFehler) {
+      return { status: err.httpStatus === 400 ? 'abgelehnt' : 'fehlgeschlagen', zusammenfassung: err.message.slice(0, 500), zeilen: [] }
+    }
+    throw err
+  }
+}
+
 /** Führt die Aktion aus. Wirft bei unerwarteten Fehlern (der Aufrufer macht daraus „fehlgeschlagen" ohne Einzelheiten). */
-export async function fuehreAuftragAus(db: Db, auftrag: PortalAuftrag): Promise<Ergebnis> {
+export async function fuehreAuftragAus(db: Db, auftrag: PortalAuftrag, opt: AusfuehrungsOptionen = {}): Promise<Ergebnis> {
   const [mandant] = await db.select({ id: mandanten.id }).from(mandanten).where(eq(mandanten.id, auftrag.mandantId)).limit(1)
   if (!mandant) {
     return { status: 'abgelehnt', zusammenfassung: 'Diesen Betrieb gibt es auf dieser Box nicht.', zeilen: [] }
@@ -86,6 +126,7 @@ export async function fuehreAuftragAus(db: Db, auftrag: PortalAuftrag): Promise<
     }
     case 'bonierdrucker-anlegen': return bonierdruckerAnlegen(db, mandantId, aktion.drucker)
     case 'kassen-benennen':       return kassenBenennen(db, mandantId, aktion.kassen)
+    case 'netz-scannen':          return netzScannen(db, mandantId, aktion.bereiche, opt)
   }
 }
 

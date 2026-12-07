@@ -1,7 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { AuftragEintrag, AuftragZiel, BetriebUebersicht, BoxKurz, BoxStatus, Uebersicht } from '@kassa/shared'
 import { ApiError, erstelleClient } from './api'
-import { auftragStand, geaenderteKassen, istUnterwegs, laesstSichZuruecknehmen, leseLayoutDatei, pruefeDrucker, zielName } from './auftraege'
+import {
+  auftragStand, druckerZeilenAus, geaenderteKassen, geraetBeschreibung, istUnterwegs, laesstSichZuruecknehmen, leseLayoutDatei, portName,
+  pruefeBereiche, pruefeDrucker, zielName,
+} from './auftraege'
 import { filtereBetriebe, passtZumFilter, sortiereNachDringlichkeit } from './filter'
 import { tokenGekuerzt, umgebungsZeilen } from './token'
 import { datum, datumZeit, gb, laufzeit, vorZeit } from './zeit'
@@ -224,7 +227,7 @@ describe('Alarme — Darstellung', () => {
 const eintrag = (o: Partial<AuftragEintrag> = {}): AuftragEintrag => ({
   id: G(1), boxId: G(2), boxName: 'Hauptkassa', betriebName: 'Gasthaus Zur Post GmbH', mandantName: 'Gasthaus Zur Post', mandantId: G(3),
   art: 'layout-anwenden', titel: 'Layout „Standard"', status: 'offen', erstelltAm: vor(300), gueltigBis: vor(-3600),
-  abgeholtAm: null, erledigtAm: null, zusammenfassung: null, zeilen: [], ...o,
+  abgeholtAm: null, erledigtAm: null, zusammenfassung: null, zeilen: [], geraete: [], ...o,
 })
 const ziel: AuftragZiel = {
   boxId: G(2), boxName: 'Hauptkassa', betriebName: 'Gasthaus Zur Post GmbH', mandantId: G(3), mandantName: 'Gasthaus Zur Post',
@@ -289,5 +292,38 @@ describe('Eingaben für Drucker und Kassen', () => {
     expect(geaenderteKassen(ziel, {})).toEqual([])
     expect(geaenderteKassen(ziel, { 'K-001': 'Schank', 'K-002': '  Terrasse ' })).toEqual([{ kassenId: 'K-002', bezeichnung: 'Terrasse' }])
     expect(geaenderteKassen(ziel, { 'K-001': '   ' })).toEqual([])
+  })
+})
+
+describe('Netzscan — Eingabe und Ergebnis', () => {
+  it('Bereiche: leer = automatisch; getrennt durch Komma, Leerzeichen oder Zeile; vereinheitlicht', () => {
+    expect(pruefeBereiche('  ')).toEqual({ ok: true, bereiche: [] })
+    expect(pruefeBereiche('192.168.1.17/24, 10.0.0.9\n192.168.1.0/24')).toEqual({ ok: true, bereiche: ['192.168.1.0/24', '10.0.0.9'] })
+  })
+
+  it('Bereiche: dieselben Grenzen wie auf der Box', () => {
+    expect(pruefeBereiche('192.168.0.0/16')).toMatchObject({ ok: false, fehler: expect.stringContaining('zu groß') })
+    expect(pruefeBereiche('8.8.8.0/24')).toMatchObject({ ok: false, fehler: expect.stringContaining('privaten') })
+    expect(pruefeBereiche('10.0.0.0/24 10.0.1.0/24 10.0.2.0/24 10.0.3.0/24 10.0.4.0/24')).toMatchObject({ ok: false })
+    expect(pruefeBereiche('drucker.local')).toMatchObject({ ok: false })
+  })
+
+  const drucker = { ip: '192.168.1.50', ports: [80, 9100], drucker: true, modell: 'EPSON TM-T88VI', name: 'Kueche' }
+  const router = { ip: '192.168.1.1', ports: [80, 443], drucker: false, modell: null, name: null }
+
+  it('Darstellung: Ports mit Bedeutung, Modell und Name', () => {
+    expect([9100, 515, 631, 80, 443, 8080].map(portName)).toEqual(['9100 (RAW)', '515 (LPD)', '631 (IPP)', '80 (Web)', '443 (Web)', '8080'])
+    expect(geraetBeschreibung(drucker)).toBe('EPSON TM-T88VI · Kueche')
+    expect(geraetBeschreibung({ ...drucker, name: null })).toBe('EPSON TM-T88VI')
+    expect(geraetBeschreibung(router)).toBe('—')
+  })
+
+  it('Übernehmen: nur Drucker, Port 9100, SNMP-Name als Vorschlag, höchstens 20', () => {
+    expect(druckerZeilenAus([router, drucker, { ...drucker, ip: '192.168.1.51', name: null, ports: [631] }])).toEqual([
+      { name: 'Kueche', ip: '192.168.1.50', port: '9100' },
+      { name: '', ip: '192.168.1.51', port: '9100' },
+    ])
+    const viele = Array.from({ length: 25 }, (_, i) => ({ ...drucker, ip: `10.0.0.${i + 1}` }))
+    expect(druckerZeilenAus(viele)).toHaveLength(20)
   })
 })

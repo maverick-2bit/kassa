@@ -120,7 +120,7 @@ describe('Alarme (Integration, echtes PostgreSQL)', () => {
     expect(mail.nachrichten[0]!.text).toContain('Die Datenbank der Box ist nicht erreichbar.')
     expect(mail.nachrichten[0]!.text).toContain(`https://portal.example.at/boxen/${boxen['Kritisch']!.id}`)
     // Push: weder Box- noch Betriebsname
-    expect(push.nachrichten[0]!.push.text).toMatch(/^Box …\w{4} — Datenbank nicht erreichbar$/)
+    expect(push.nachrichten[0]!.push.text).toMatch(/^Box …[\w-]{4} — Datenbank nicht erreichbar$/)
     expect(JSON.stringify(push.nachrichten[0]!.push)).not.toMatch(/Kritisch|Betrieb 2|Gasthaus/)
 
     vorruecken(1); await melde('Kritisch', dbWeg())

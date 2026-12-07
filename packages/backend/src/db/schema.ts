@@ -9,6 +9,7 @@
 import { sql } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
+import type { ScanGeraet } from '@kassa/shared'
 import {
   pgTable,
   uuid,
@@ -2154,13 +2155,15 @@ export type TicketEinlassLogRow = typeof ticketEinlassLog.$inferSelect
 
 export const portalAuftraegeErledigt = pgTable('portal_auftraege_erledigt', {
   auftragId:       uuid('auftrag_id').primaryKey(),
-  /** 'layout-anwenden' | 'bonierdrucker-anlegen' | 'kassen-benennen' | 'unbekannt' */
+  /** 'layout-anwenden' | 'bonierdrucker-anlegen' | 'kassen-benennen' | 'netz-scannen' | 'unbekannt' */
   art:             varchar('art', { length: 40 }).notNull(),
   mandantId:       uuid('mandant_id'),
   /** 'angewendet' | 'fehlgeschlagen' | 'abgelehnt' */
   status:          varchar('status', { length: 20 }).notNull(),
   zusammenfassung: varchar('zusammenfassung', { length: 500 }).notNull(),
   zeilen:          jsonb('zeilen').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  /** Nur beim Netzscan: die gefundenen Geräte (für eine erneute Rückmeldung) */
+  geraete:         jsonb('geraete').$type<ScanGeraet[]>(),
   erledigtAm:      timestamp('erledigt_am', { withTimezone: true }).notNull().defaultNow(),
   /** Das Portal hat das Ergebnis angenommen */
   gemeldetAm:      timestamp('gemeldet_am', { withTimezone: true }),

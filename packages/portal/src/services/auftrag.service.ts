@@ -11,7 +11,7 @@
 import { randomUUID } from 'node:crypto'
 import { and, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import {
-  layoutGroesse,
+  layoutGroesse, leseScanBereiche,
   type AuftragAnlegen, type AuftragAktion, type AuftragArt, type AuftragEintrag, type AuftragErgebnis,
   type AuftragStatus, type AuftragZiel, type PortalAuftrag, type PortalMeldung, type Vorlage, type VorlageAnlegen,
   AUFTRAG_SCHEMA,
@@ -114,6 +114,10 @@ function titelFuer(aktion: AuftragAktion, vorlage?: Vorlage): string {
       return `Bonierdrucker anlegen: ${aktion.drucker.map(d => d.name).join(', ')}`.slice(0, 300)
     case 'kassen-benennen':
       return `Kassen benennen: ${aktion.kassen.map(k => `${k.kassenId} → ${k.bezeichnung}`).join(', ')}`.slice(0, 300)
+    case 'netz-scannen':
+      return aktion.bereiche.length === 0
+        ? 'Netz nach Druckern durchsuchen: automatisch (Netze der bekannten Drucker)'
+        : `Netz nach Druckern durchsuchen: ${aktion.bereiche.join(', ')}`.slice(0, 300)
   }
 }
 
@@ -166,6 +170,13 @@ export async function legeAuftragAn(
       aktion = { art: 'kassen-benennen', kassen: eingabe.kassen }
       break
     }
+    case 'netz-scannen': {
+      // Das Schema hat die Bereiche schon geprüft (privat, höchstens /24); hier nur vereinheitlichen und Doppelte streichen
+      const gelesen = leseScanBereiche(eingabe.bereiche)
+      if (!gelesen.ok) throw new PortalFehler(400, gelesen.fehler, 'bereich_ungueltig')
+      aktion = { art: 'netz-scannen', bereiche: gelesen.bereiche.map(b => b.netz) }
+      break
+    }
   }
 
   const id = randomUUID()
@@ -199,6 +210,7 @@ function zuEintrag(z: AuftragZeile, namen: { boxName: string; betriebName: strin
     erstelltAm: z.erstelltAm.toISOString(), gueltigBis: z.gueltigBis.toISOString(),
     abgeholtAm: z.abgeholtAm?.toISOString() ?? null, erledigtAm: z.erledigtAm?.toISOString() ?? null,
     zusammenfassung: z.ergebnis?.zusammenfassung ?? null, zeilen: z.ergebnis?.zeilen ?? [],
+    geraete: z.ergebnis?.geraete ?? [],
   }
 }
 
@@ -266,8 +278,13 @@ export async function holeAuftraegeFuerBox(db: Db, box: BoxKontext, jetzt: Date)
 }
 
 export async function nimmErgebnisAn(db: Db, box: BoxKontext, id: string, ergebnis: AuftragErgebnis, jetzt: Date): Promise<void> {
+  // Geräte (Adressen im LAN) gehören nur zum Netzscan — bei jeder anderen Art nimmt das Portal sie nicht an
+  const [auftrag] = await db.select({ art: portalAuftraege.art }).from(portalAuftraege)
+    .where(and(eq(portalAuftraege.id, id), eq(portalAuftraege.boxId, box.boxId))).limit(1)
+  const { geraete, ...rest } = ergebnis
+  const gespeichert: AuftragErgebnis = auftrag?.art === 'netz-scannen' && geraete ? { ...rest, geraete } : rest
   const geaendert = await db.update(portalAuftraege)
-    .set({ status: ergebnis.status, erledigtAm: jetzt, ergebnis })
+    .set({ status: ergebnis.status, erledigtAm: jetzt, ergebnis: gespeichert })
     .where(and(
       eq(portalAuftraege.id, id), eq(portalAuftraege.boxId, box.boxId),
       inArray(portalAuftraege.status, ['offen', 'abgeholt']), isNull(portalAuftraege.erledigtAm),

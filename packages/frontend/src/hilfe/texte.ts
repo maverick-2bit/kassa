@@ -645,6 +645,7 @@ export const HILFE_THEMEN: HilfeThema[] = [
         titel: 'Kassen & Drucker',
         schritte: [
           'Einen Drucker einrichten: „+ weiteren Drucker einrichten", Name, IP-Adresse und Port (meist 9100) eintragen. Als Anhaltspunkt zeigt die Kassa die Adresse des Kassen-PCs — der Drucker beginnt meist mit denselben drei Zahlen.',
+          'IP-Adresse unbekannt? „Drucker im Netz suchen" (nur Admins) durchsucht das Netz der Kassa (z. B. 192.168.1.0/24) und zeigt die gefundenen Drucker samt Modell; „Einrichten" übernimmt Adresse und Port. Gedruckt wird dabei nichts.',
           '„Testdruck" prüft, ob der Drucker antwortet.',
           'In der Tabelle „Kassen" legst du je Kasse Startseite, Belegausgabe, Rechnungsdrucker und Bonierdrucker fest.',
           '„Optionen im Direktverkauf": ob an dieser Kasse nach Optionen gefragt wird.',
