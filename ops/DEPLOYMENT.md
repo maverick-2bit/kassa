@@ -442,9 +442,9 @@ Client-IP. Die Client-IP bestimmt der nginx jeder App je **Eingang**; mitgeschic
   auf Linux-Hosts (Docker Engine) auch im LAN.
 - Wer ins Limit läuft, steht im Backend-Log: `Rate-Limit überschritten` mit
   Schlüssel und Pfad (höchstens einmal je Minute und Schlüssel).
-- Nach einem Update, das die `Caddyfile` ändert, Caddy einmal neu starten
-  (`docker compose --profile proxy up -d --force-recreate caddy`) — Caddy liest
-  die Datei nur beim Start.
+- Die `Caddyfile` steckt im Image (`ops/caddy/Dockerfile`). Nach einer Änderung von
+  Hand Caddy neu bauen (`docker compose --profile proxy up -d --build caddy`);
+  Updates bauen ihn ohnehin neu.
 - Prüfen lässt sich die ganze Kette auf jedem Rechner mit Docker:
   `sh ops/nginx/client-ip-test/test.sh` (läuft auch in CI).
 
@@ -956,6 +956,14 @@ was jede Kassa als Root ausführte.)
     `docker compose logs backend`.
   - *„… der Rückweg konnte … nicht starten"* — selten; die Sicherung liegt dann noch im Updater (`docker compose exec updater ls /var/lib/kassa-rueckweg`).
     `Kassa-Setup` erneut ausführen holt das neueste Release und startet alles neu.
+    Bis v0.8.102 war das auf **jeder Box mit „HTTPS im LAN"** so (`docker compose logs updater` endet mit
+    „error mounting "/workspace/ops/caddy/Caddyfile.lan" … not a directory"): Ein Update auf eine neuere Version
+    klappt dort nur über `Kassa-Setup`. Ab v0.8.103 klappt es wieder in der Kassa.
+- **Keine Bind-Mounts aus dem Installationsordner** (außer beim Updater selbst). Der Updater ruft `docker compose`
+  aus seinem Container auf, dort heißt der Ordner `/workspace`; aus `./ops/…` würde `/workspace/ops/…` auf dem
+  Docker-Host, den es dort nicht gibt — Docker hängt einen leeren Ordner ein. Dateien, die ein Dienst braucht
+  (Caddy-Konfiguration, Backup-Skripte), kommen deshalb per `Dockerfile` ins Image. Wächter:
+  `packages/backend/tests/compose-ordner-mounts.test.ts`.
 
 ### 11.2 Ein Release veröffentlichen (Betreiber/Entwickler)
 

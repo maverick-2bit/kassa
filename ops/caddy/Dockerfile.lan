@@ -1,0 +1,12 @@
+# HTTPS im LAN (Dienst „lan-https", Profil lan-https) — Caddy mit eingebauter Konfiguration.
+#
+# Die Dateien stecken bewusst IM Image statt als Bind-Mount aus dem Installationsordner:
+# Der In-App-Updater ruft „docker compose" aus seinem eigenen Container auf, dort heißt der
+# Ordner /workspace. Ein relativer Bind-Mount (./ops/caddy/…) würde zu /workspace/ops/caddy/…
+# auf dem Docker-Host — den Pfad gibt es dort nicht (Docker Desktop: Linux-VM), Docker legt
+# einen leeren Ordner an und der Start scheitert („not a directory"). Den Build-Kontext
+# dagegen schickt docker compose selbst mit; das klappt von überall.
+# Wächter: packages/backend/tests/compose-ordner-mounts.test.ts
+FROM caddy:2.8-alpine
+COPY Caddyfile.lan /etc/caddy/Caddyfile
+COPY lan/ /srv/kassa-lan/

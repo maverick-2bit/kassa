@@ -61,8 +61,10 @@ describe('docker-compose.yml: Dienst lan-https', () => {
 
   it('nur mit Profil, mit eigener Konfiguration und CA-Volume', () => {
     expect(dienst).toMatch(/profiles: \["lan-https"\]/)
-    expect(dienst).toContain('./ops/caddy/Caddyfile.lan:/etc/caddy/Caddyfile:ro')
-    expect(dienst).toContain('./ops/caddy/lan:/srv/kassa-lan:ro')
+    // Konfiguration + Einrichtungsseite stecken im Image (kein Bind-Mount: compose-ordner-mounts.test.ts)
+    expect(dienst).toMatch(/build:\n      context: +\.\/ops\/caddy\n      dockerfile: +Dockerfile\.lan\n/)
+    expect(lies('ops/caddy/Dockerfile.lan')).toMatch(/^COPY Caddyfile\.lan \/etc\/caddy\/Caddyfile$/m)
+    expect(lies('ops/caddy/Dockerfile.lan')).toMatch(/^COPY lan\/ \/srv\/kassa-lan\/$/m)
     expect(dienst).toContain('lan_https_data:/data')
     expect(compose).toMatch(/\nvolumes:[\s\S]*\n  lan_https_data:\n/)
   })

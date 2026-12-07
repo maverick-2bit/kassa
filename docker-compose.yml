@@ -235,7 +235,11 @@ services:
   # dedupliziert an externen Object-Storage. Ohne RESTIC_REPOSITORY/RESTIC_PASSWORD
   # tut der Service nichts (loggt eine Warnung) — Backup ist also opt-in.
   backup:
-    image: restic/restic:0.17.3
+    # Skripte im Image, nicht per Bind-Mount — der In-App-Updater startet diesen Dienst aus
+    # seinem Container heraus (Begründung: ops/backup/Dockerfile)
+    build:
+      context:    ./ops/backup
+      dockerfile: Dockerfile
     restart: unless-stopped
     entrypoint: ["/bin/sh", "/restic-backup.sh"]
     depends_on:
@@ -256,8 +260,6 @@ services:
       - dep_backups:/data/dep-backups:ro
       - restic_cache:/root/.cache/restic
       - backup_status:/status
-      - ./ops/backup/restic-backup.sh:/restic-backup.sh:ro
-      - ./ops/backup/restic-healthcheck.sh:/restic-healthcheck.sh:ro
     healthcheck:
       # Ungesund, wenn das letzte erfolgreiche Backup zu alt ist (oder nie lief).
       # Deaktiviertes Backup (kein Repo) gilt als gesund.
@@ -297,7 +299,10 @@ services:
   # Caddy erreicht die App-Container intern per Servicename — die Host-Ports der
   # Apps oben bleiben für den LAN-Modus erhalten, werden vom Proxy aber nicht genutzt.
   caddy:
-    image: caddy:2.8-alpine
+    # Caddyfile im Image (ops/caddy/Dockerfile) — nach einer Änderung: up -d --build caddy
+    build:
+      context:    ./ops/caddy
+      dockerfile: Dockerfile
     restart: unless-stopped
     profiles: ["proxy"]
     depends_on:
@@ -310,7 +315,6 @@ services:
       - "443:443"
       - "443:443/udp"   # HTTP/3
     volumes:
-      - ./ops/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
 
@@ -326,7 +330,11 @@ services:
   # privaten Schlüssel der CA — geht es verloren (z. B. „down -v"), müssen alle
   # Geräte das neue Zertifikat noch einmal installieren.
   lan-https:
-    image: caddy:2.8-alpine
+    # Konfiguration + Einrichtungsseite im Image, nicht per Bind-Mount — der In-App-Updater
+    # startet diesen Dienst aus seinem Container heraus (Begründung: ops/caddy/Dockerfile.lan)
+    build:
+      context:    ./ops/caddy
+      dockerfile: Dockerfile.lan
     restart: unless-stopped
     profiles: ["lan-https"]
     depends_on:
@@ -351,8 +359,6 @@ services:
       - "9084:9084"   # SB-Terminal
       - "9087:9087"   # Einlass
     volumes:
-      - ./ops/caddy/Caddyfile.lan:/etc/caddy/Caddyfile:ro
-      - ./ops/caddy/lan:/srv/kassa-lan:ro
       - lan_https_data:/data
       - lan_https_config:/config
 
