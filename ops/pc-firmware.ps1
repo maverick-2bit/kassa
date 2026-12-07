@@ -51,8 +51,9 @@ if (-not (Get-Command Fehler  -ErrorAction SilentlyContinue)) { function Fehler(
 $FW_WU_SCHLUESSEL = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
 $FW_WU_WERT       = 'ExcludeWUDriversInQualityUpdate'
 
-# Einstellungen, die sich von selbst ändern (Zähler, Zeitstempel) — kein Grund für einen Hinweis
-$FW_FLUECHTIG = 'Counter$|Time Stamp$|Last Execution Status$'
+# Einstellungen, die sich von selbst ändern — kein Grund für einen Hinweis: Zähler, Zeitstempel und die
+# Boot-Geräte-Liste (HP_Disk0Map…: hängt davon ab, welche Laufwerke, USB-Sticks und Netzwerke gerade da sind)
+$FW_FLUECHTIG = 'Counter$|Time Stamp$|Last Execution Status$|^HP_Disk0Map'
 
 # ── Systemzugriffe (in den Tests ersetzt) ─────────────────────────────────────
 
@@ -157,9 +158,16 @@ function Test-HpLegacyNurMelden($Einstellungen, [string]$Startart) {
   return ($Startart -ne 'UEFI' -and $Einstellungen.Contains($name) -and (Get-HpAktuellerWert $Einstellungen[$name]) -like 'Legacy Support Enable*')
 }
 
+# Manche Werte gehen über mehrere Zeilen (z. B. HP_Disk0MapForUefiBootOrder): in der Datei als \n, damit jede
+# Einstellung genau eine Zeile bleibt und der Vergleich Datei gegen BIOS dieselbe Schreibweise sieht
+function Normalize-BiosWert([string]$Wert) {
+  if ($null -eq $Wert) { return '' }
+  return (($Wert -replace "`r?`n", '\n').TrimEnd())
+}
+
 # Stand als Text: eine Zeile je Einstellung „Name = Wert"
 function Format-BiosStand($Einstellungen) {
-  $zeilen = foreach ($k in $Einstellungen.Keys) { "$k = $($Einstellungen[$k])" }
+  $zeilen = foreach ($k in $Einstellungen.Keys) { "$k = $(Normalize-BiosWert $Einstellungen[$k])" }
   return (@($zeilen) -join "`r`n")
 }
 
@@ -178,7 +186,7 @@ function Compare-BiosStand($Alt, $Neu) {
   foreach ($k in $Neu.Keys) {
     if ($k -match $FW_FLUECHTIG) { continue }
     if (-not $Alt.Contains($k)) { $diff.Add("$k`: neu = $(Get-HpAktuellerWert $Neu[$k])"); continue }
-    if ($Alt[$k] -ne $Neu[$k]) { $diff.Add("$k`: $(Get-HpAktuellerWert $Alt[$k]) -> $(Get-HpAktuellerWert $Neu[$k])") }
+    if ((Normalize-BiosWert $Alt[$k]) -ne (Normalize-BiosWert $Neu[$k])) { $diff.Add("$k`: $(Get-HpAktuellerWert $Alt[$k]) -> $(Get-HpAktuellerWert $Neu[$k])") }
   }
   foreach ($k in $Alt.Keys) {
     if ($k -match $FW_FLUECHTIG) { continue }

@@ -61,8 +61,11 @@ describe('docker-compose.yml: Dienst lan-https', () => {
 
   it('nur mit Profil, mit eigener Konfiguration und CA-Volume', () => {
     expect(dienst).toMatch(/profiles: \["lan-https"\]/)
-    expect(dienst).toContain('./ops/caddy/Caddyfile.lan:/etc/caddy/Caddyfile:ro')
-    expect(dienst).toContain('./ops/caddy/lan:/srv/kassa-lan:ro')
+    // Konfiguration und Einrichtungsseite im Image, nicht eingebunden (In-App-Updater, siehe Dockerfile.lan)
+    expect(dienst).toMatch(/build:\n\s+context:\s+ops\/caddy\n\s+dockerfile: Dockerfile\.lan\n/)
+    const df = lies('ops/caddy/Dockerfile.lan')
+    expect(df).toMatch(/^COPY Caddyfile\.lan \/etc\/caddy\/Caddyfile$/m)
+    expect(df).toMatch(/^COPY lan \/srv\/kassa-lan$/m)
     expect(dienst).toContain('lan_https_data:/data')
     expect(compose).toMatch(/\nvolumes:[\s\S]*\n  lan_https_data:\n/)
   })
@@ -98,8 +101,10 @@ describe('Installer und Offline-Paket', () => {
     expect(sh).toMatch(/elif \[ -n "\$LAN_IP_ERKANNT" \] && \[ "\$LAN_IP_ERKANNT" != "\$eingetragen" \]; then\n(\s+hinweis[^\n]*\n){2}\s+fi/)
   })
 
-  it('das Offline-Paket enthält das Caddy-Image (sonst scheitert die Erstinstallation ohne Internet)', () => {
-    expect(lies('ops/erstelle-offline-paket.ps1')).toContain('docker compose --profile lan-https config --images')
+  it('das Offline-Paket baut und enthält das lan-https-Image (sonst scheitert die Erstinstallation ohne Internet)', () => {
+    const paket = lies('ops/erstelle-offline-paket.ps1')
+    expect(paket).toContain('docker compose --profile lan-https build')
+    expect(paket).toContain('docker compose --profile lan-https config --images')
   })
 
   it('.env.example beschreibt die Schalter (auskommentiert)', () => {

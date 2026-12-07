@@ -1,0 +1,14 @@
+# =============================================================================
+# Kassa – HTTPS im LAN (Dienst „lan-https", Profil lan-https)
+# Build-Kontext: ops/caddy  (docker-compose.yml)
+#
+# Konfiguration und Einrichtungsseite liegen IM Image statt als Datei-Einbindung
+# (./ops/…): Der In-App-Updater startet die Dienste aus seinem Container heraus,
+# dort heißt der Kassa-Ordner /workspace — eine Einbindung bekäme den Pfad
+# /workspace/…, den Docker auf dem PC nicht kennt (Docker legt dann einen leeren
+# Ordner an, Caddy startet nicht, das Update scheitert). Ein Build-Kontext wird
+# dagegen vom Aufrufer mitgeschickt und funktioniert überall.
+# =============================================================================
+FROM caddy:2.8-alpine
+COPY Caddyfile.lan /etc/caddy/Caddyfile
+COPY lan /srv/kassa-lan

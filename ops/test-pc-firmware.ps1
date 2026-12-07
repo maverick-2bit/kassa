@@ -150,6 +150,20 @@ Pruefe 'Änderung mit alter und neuer Auswahl' { $d -contains 'Configure Legacy 
 Pruefe 'neue Einstellung' { $d -contains 'Neue Einstellung: neu = An' }
 Pruefe 'entfernte Einstellung' { $d -contains 'Video Memory Size: entfernt' }
 
+# Test-PC am 2026-12-07: mehrzeilige Werte meldete der zweite Lauf fälschlich als Änderung
+$m = Neue-TestPcEinstellungen
+$m['HP_Disk0MapForUefiBootOrder'] = "PciRoot(0x0)/Pci(0x14,0x0)`nPciRoot(0x0)/Pci(0x1B,0x0)/Pci(0x0,0x0)/NVMe(0x1,00-00)`nPciRoot(0x0)/Pci(0x1F,0x6)/MAC(BCE92F86DE65,0x0)"
+$m['Mehrzeilig'] = "erste Zeile`r`nzweite Zeile"
+$gelesen = Read-BiosStand (Format-BiosStand $m)
+Pruefe 'mehrzeiliger Wert: eine Zeile in der Datei' { (Format-BiosStand $m) -match 'Mehrzeilig = erste Zeile\\nzweite Zeile(\r|$)' }
+Pruefe 'mehrzeiliger Wert: Datei gegen BIOS ohne Abweichung' { (Compare-BiosStand $gelesen $m).Count -eq 0 }
+$m2 = Neue-TestPcEinstellungen; foreach ($k in $m.Keys) { $m2[$k] = $m[$k] }; $m2['Mehrzeilig'] = "erste Zeile`nANDERE Zeile"
+Pruefe 'mehrzeiliger Wert: echte Änderung wird erkannt' { (Compare-BiosStand $gelesen $m2).Count -eq 1 }
+# Datei im alten Format (v0.8.103): Folgezeilen fehlen beim Lesen
+$alteDatei = "HP_Disk0MapForUefiBootOrder = PciRoot(0x0)/Pci(0x14,0x0)`r`nPciRoot(0x0)/Pci(0x1B,0x0)`r`nSystem BIOS Version = R21 Ver. 02.27.00  07/28/2026"
+$m3 = [ordered]@{ 'HP_Disk0MapForUefiBootOrder' = $m['HP_Disk0MapForUefiBootOrder']; 'System BIOS Version' = 'R21 Ver. 02.27.00  07/28/2026' }
+Pruefe 'Boot-Geräte-Liste zählt nicht als Änderung (auch alte Datei)' { (Compare-BiosStand (Read-BiosStand $alteDatei) $m3).Count -eq 0 }
+
 Gruppe 'Ablauf: Test-PC, erster Lauf'
 Setze-System
 $script:SimOrdner = Neuer-Ordner

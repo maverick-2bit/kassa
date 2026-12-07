@@ -103,13 +103,14 @@ Ok "Code geladen ($Ref)"
 Schritt 'Baue alle Kassa-Images (dauert beim ersten Mal einige Minuten)'
 Push-Location $codeDir
 try {
-  docker compose build
+  # --profile lan-https: der Dienst wird gebaut (Konfiguration im Image, ops/caddy/Dockerfile.lan) und
+  # der Installer schaltet HTTPS im LAN bei der Erstinstallation ein — ohne ihn fehlte das Image offline
+  docker compose --profile lan-https build
   if ($LASTEXITCODE -ne 0) { Fehler 'docker compose build fehlgeschlagen.'; exit 1 }
 
   # ── 4. Vollständige Image-Liste + fehlende Basis-Images ziehen ─────────────
-  Schritt 'Ermittle und lade Basis-Images (PostgreSQL, restic)'
-  # --profile lan-https: der Installer schaltet HTTPS im LAN bei der Erstinstallation ein —
-  # das Caddy-Image muss dann offline im Paket liegen (sonst scheitert "compose up" ohne Internet).
+  Schritt 'Ermittle und lade Basis-Images (PostgreSQL u. a.)'
+  # --profile lan-https: das lan-https-Image muss offline im Paket liegen (sonst scheitert "compose up" ohne Internet).
   $images = docker compose --profile lan-https config --images
   if ($LASTEXITCODE -ne 0 -or -not $images) { Fehler 'Image-Liste konnte nicht ermittelt werden.'; exit 1 }
   $images = @($images | Where-Object { $_ -and $_.Trim() -ne '' } | ForEach-Object { $_.Trim() } | Sort-Object -Unique)
