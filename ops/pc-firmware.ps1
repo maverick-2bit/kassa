@@ -267,7 +267,7 @@ function Invoke-FirmwareSchutz {
       Hinweis "BIOS: $($p.Name) nicht geändert — $text"
     }
   }
-  if (-not $NurPruefen -and $plan.Count -eq 0) { Ok 'BIOS-Einstellungen passen' }
+  if ($plan.Count -eq 0) { Ok 'BIOS-Einstellungen passen' }
   if ($ergebnis.NeustartNoetig) {
     Hinweis 'Die BIOS-Änderungen wirken nach dem nächsten Neustart (bei Legacy/CSM unter Umständen erst nach dem zweiten).'
   }

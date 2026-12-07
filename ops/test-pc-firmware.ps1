@@ -194,6 +194,11 @@ Pruefe 'nichts gesetzt' { $script:SetAufrufe.Count -eq 0 -and $script:WuGesetzt 
 Pruefe 'Sperre fehlt gemeldet' { $r.WuSperre -eq 'fehlt' }
 Pruefe 'geplante Änderungen angezeigt' { $a.Text -match 'Würde setzen: Configure Legacy Support' -and $a.Text -match 'Würde setzen: Native OS Firmware' }
 Pruefe 'keine Dateien geschrieben' { -not (Test-Path $script:SimOrdner) }
+# Test-PC am 2026-12-07: Sperre und Dienst schon von Hand gesetzt
+$e = Neue-TestPcEinstellungen; $e['Native OS Firmware Update Service'] = '*Disable,Enable'
+Setze-System -Einstellungen $e -WuSperre 1
+$a = Fange-Ausgabe { Invoke-FirmwareSchutz -NurPruefen }
+Pruefe 'nichts zu tun: meldet auch im Prüfmodus, dass alles passt' { $a.Text -match 'BIOS-Einstellungen passen' -and $a.Text -notmatch 'Würde setzen' -and $a.Ergebnis.WuSperre -eq 'war gesetzt' }
 
 Gruppe 'Sonderfälle'
 Setze-System -Hersteller 'LENOVO'
