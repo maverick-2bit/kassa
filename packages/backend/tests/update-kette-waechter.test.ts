@@ -101,6 +101,27 @@ describe('docker-compose.yml: Updater-Dienst', () => {
     expect(block).toContain('./ops/updater/updater.sh:/updater.sh:ro')
   })
 
+  // Test-PC 2026-11-27: Der Updater startet die Dienste aus seinem Container (Kassa-Ordner = /workspace). Eine Einbindung
+  // „./ops/…" bekam dort den Pfad /workspace/…, den Docker auf dem PC nicht kennt — lan-https startete nicht, das Update
+  // und sogar der Rückweg scheiterten; das Backup bekäme statt seines Skripts einen leeren Ordner. Dateien aus dem
+  // Kassa-Ordner gehören darum per Build ins Image. Ausnahme nur der Updater selbst: ihn startet der Updater nie neu.
+  it('außer dem Updater bindet kein Dienst Dateien aus dem Kassa-Ordner ein (sonst scheitert „Jetzt aktualisieren")', () => {
+    const dienste = compose.slice(compose.indexOf('\nservices:'), compose.indexOf('\nvolumes:'))
+    const bloecke = dienste.split(/\n(?= {2}[a-z][\w-]*:\n)/).slice(1)
+    expect(bloecke.length).toBeGreaterThan(10)
+    const einbindungen = bloecke.flatMap((b) => {
+      const name = b.slice(0, b.indexOf(':')).trim()
+      return b.split('\n')
+        .filter((z) => /^\s+- \.(\/|:)/.test(z))
+        .map((z) => `${name}: ${z.trim().replace(/\s+#.*$/, '')}`)
+    })
+    expect(einbindungen).toEqual(['updater: - .:/workspace', 'updater: - ./ops/updater/updater.sh:/updater.sh:ro'])
+  })
+
+  it('der Updater startet sich nie selbst neu (er baut nur die App-Dienste)', () => {
+    expect(lies('ops/updater/updater.sh')).toMatch(/config --services[^\n]*grep -v '\^updater\$'/)
+  })
+
   it('der Docker-Socket ist genau einmal gemountet — im Updater, nirgends sonst', () => {
     // eine Zeile „- /var/run/docker.sock:/var/run/docker.sock" (Quelle und Ziel stehen beide darin)
     expect(compose.split('\n').filter((z) => z.includes('/var/run/docker.sock:')).length).toBe(1)

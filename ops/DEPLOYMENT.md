@@ -442,9 +442,9 @@ Client-IP. Die Client-IP bestimmt der nginx jeder App je **Eingang**; mitgeschic
   auf Linux-Hosts (Docker Engine) auch im LAN.
 - Wer ins Limit läuft, steht im Backend-Log: `Rate-Limit überschritten` mit
   Schlüssel und Pfad (höchstens einmal je Minute und Schlüssel).
-- Nach einem Update, das die `Caddyfile` ändert, Caddy einmal neu starten
-  (`docker compose --profile proxy up -d --force-recreate caddy`) — Caddy liest
-  die Datei nur beim Start.
+- Die `Caddyfile` steckt im Image (`ops/caddy/Dockerfile`, seit v0.8.104). Updates bauen
+  es mit; nach einer eigenen Änderung neu bauen:
+  `docker compose --profile proxy up -d --build caddy`.
 - Prüfen lässt sich die ganze Kette auf jedem Rechner mit Docker:
   `sh ops/nginx/client-ip-test/test.sh` (läuft auch in CI).
 
@@ -514,6 +514,14 @@ Updater die Kassa selbst auf den vorherigen Stand zurück und meldet es dort —
 > `updater`-Container zeigt das Panel „Update-Dienst nicht aktiv". Dann **einmal**
 > `Kassa-Setup` (Doppelklick) bzw. den `install.sh`-Einzeiler ausführen — das fügt den
 > Dienst hinzu; ab dann läuft jedes weitere Update per Klick.
+>
+> **„Update auf v0.8.101 … fehlgeschlagen — der Rückweg konnte die Dienste nicht starten"** (bis v0.8.103,
+> Kassen mit HTTPS im LAN): Der Updater startet die Dienste aus seinem Container, dort heißt der
+> Installationsordner `/workspace`. Dienste, die Dateien daraus einbanden (`lan-https`, `caddy`, `backup`),
+> bekamen den Pfad `/workspace/…`, den Docker auf dem PC nicht kennt. Seit v0.8.104 stecken diese Dateien
+> im Image; schon das Update auf v0.8.104 per Klick läuft damit durch (auch mit dem alten Updater). Steht die
+> Kassa danach noch nicht auf v0.8.104: einmal `Kassa-Setup` ausführen. Neue Dienste dürfen nichts aus dem
+> Installationsordner einbinden (`packages/backend/tests/update-kette-waechter.test.ts` prüft das).
 
 **Manuell (Terminal), immer möglich:**
 

@@ -1,0 +1,5 @@
+# Nur die zwei Skripte gehören ins Image (kein Test-Zugang, keine Tests)
+*
+!Dockerfile
+!restic-backup.sh
+!restic-healthcheck.sh
