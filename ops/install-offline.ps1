@@ -10,6 +10,7 @@
 #   5. Windows-Firewall + Geräte-URL-Tabelle
 #   (optional) Fernwartung: TeamViewer Host aus dem Paket installieren + dem eigenen
 #   TeamViewer-Konto zuordnen — nur mit fernwartung.json im Paketordner
+#   Schutz vor ungeplanten BIOS-/Treiber-Updates, HP-BIOS-Prüfung (ops/pc-firmware.ps1)
 #
 # Start über Kassa-Setup-Offline.cmd (Doppelklick) im selben Ordner.
 # Erneut ausführen = Update (Daten/.env bleiben erhalten).
@@ -40,6 +41,8 @@ param(
   [switch]$Kartenbruecke,
   # Kartenbrücken-Schritt überspringen
   [switch]$OhneKartenbruecke,
+  # BIOS-/Treiber-Update-Schutz überspringen (ops/pc-firmware.ps1)
+  [switch]$OhneFirmwareSchutz,
   # NUR die geplanten Fernwartungs-Schritte anzeigen (Token maskiert) — tut sonst nichts
   [switch]$Trockenlauf
 )
@@ -357,6 +360,14 @@ $kbBibliothek = Join-Path $Ziel 'ops\kartenbruecke\bibliothek.ps1'
 if (Test-Path -LiteralPath $kbBibliothek -PathType Leaf) {
   . $kbBibliothek
   [void](Invoke-KartenbrueckeImInstaller -Ziel $Ziel -Neu:$Kartenbruecke -Ohne:$OhneKartenbruecke)
+}
+
+# ── 3d. Kein BIOS/keine Treiber über Windows Update, HP-BIOS-Einstellungen prüfen ─
+# Braucht kein Internet. Fehler brechen die Installation NIE ab.
+$fwSchutz = Join-Path $Ziel 'ops\pc-firmware.ps1'
+if (Test-Path -LiteralPath $fwSchutz -PathType Leaf) {
+  try { . $fwSchutz; [void](Invoke-FirmwareSchutzImInstaller -Ohne:$OhneFirmwareSchutz) }
+  catch { Hinweis ('Firmware-Schutz übersprungen: ' + $_.Exception.Message) }
 }
 
 # ── 4. Images importieren + Container starten (KEIN Internet nötig) ──────────
