@@ -15,6 +15,7 @@ Boxen verwalten, Box-Detail mit Gründen, letzter Meldung und Fehlerberichten.
 `pnpm --filter @kassa/portal-ui build` erzeugt `dist/` (statische Dateien). Im Betrieb liefert der Reverse-Proxy (Caddy)
 `dist/` und leitet `/api` an das Backend weiter — **dieselbe Adresse, kein CORS**. Diese Adresse trägt man in den Boxen
 als `PORTAL_URL` ein; die Oberfläche zeigt sie beim Anlegen einer Box fertig an.
+Fertiges Paket (Caddy mit HTTPS, Image aus `packages/portal-ui/Dockerfile`): [`ops/portal/`](../../ops/portal/README.md).
 
 ## Aufbau
 
