@@ -1,0 +1,100 @@
+# =============================================================================
+# Kassa Serviceportal – Betrieb auf einem eigenen Server
+#
+#   cd ops/portal
+#   sh erzeuge-env.sh            # .env mit zufälligen Geheimnissen anlegen, dann Domain + E-Mail eintragen
+#   docker compose up -d --build
+#
+# Anleitung: ops/portal/README.md
+#
+# Drei Dienste:
+#   db      PostgreSQL nur für das Portal (nie die Datenbank einer Kassa-Box)
+#   portal  Backend (Port 3100, nur im internen Netz)
+#   web     Caddy: Oberfläche + /api-Weiterleitung + HTTPS (Port 80/443)
+# =============================================================================
+
+name: kassa-portal
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB:       portal
+      POSTGRES_USER:     portal
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt in .env (sh erzeuge-env.sh)}
+      TZ:                Europe/Vienna
+    volumes:
+      - portal_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U portal -d portal"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  portal:
+    build:
+      context: ../..
+      dockerfile: packages/portal/Dockerfile
+    image: kassa-portal:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL:      postgresql://portal:${POSTGRES_PASSWORD}@db:5432/portal
+      PORTAL_JWT_SECRET: ${PORTAL_JWT_SECRET:?PORTAL_JWT_SECRET fehlt in .env (sh erzeuge-env.sh)}
+      PORTAL_MASTER_KEY: ${PORTAL_MASTER_KEY:?PORTAL_MASTER_KEY fehlt in .env (sh erzeuge-env.sh)}
+      PORT:              3100
+      NODE_ENV:          production
+      LOG_LEVEL:         ${LOG_LEVEL:-info}
+      # Caddy steht davor: echte Client-Adresse für Anmelde-Sperre und Rate-Limit
+      TRUST_PROXY:       "true"
+      PORTAL_OFFLINE_NACH_SEKUNDEN: ${PORTAL_OFFLINE_NACH_SEKUNDEN:-600}
+      PORTAL_SITZUNG_STUNDEN:       ${PORTAL_SITZUNG_STUNDEN:-8}
+      # Alarme — Links in Nachrichten zeigen auf diese Adresse
+      PORTAL_OEFFENTLICHE_URL:      https://${PORTAL_DOMAIN:?PORTAL_DOMAIN fehlt in .env}
+      ALARME_AKTIV:                 ${ALARME_AKTIV:-true}
+      ALARM_PRUEFUNG_SEKUNDEN:      ${ALARM_PRUEFUNG_SEKUNDEN:-60}
+      ALARM_ANLAUF_SEKUNDEN:        ${ALARM_ANLAUF_SEKUNDEN:-180}
+      ALARM_WARNUNG_NACH_MINUTEN:   ${ALARM_WARNUNG_NACH_MINUTEN:-30}
+      ALARM_ERINNERUNG_STUNDEN:     ${ALARM_ERINNERUNG_STUNDEN:-4}
+      ALARM_BEHOBEN_NACH_SEKUNDEN:  ${ALARM_BEHOBEN_NACH_SEKUNDEN:-120}
+      SMTP_HOST:      ${SMTP_HOST:-}
+      SMTP_PORT:      ${SMTP_PORT:-587}
+      SMTP_USER:      ${SMTP_USER:-}
+      SMTP_PASS:      ${SMTP_PASS:-}
+      SMTP_FROM:      ${SMTP_FROM:-}
+      ALARM_EMAIL_AN: ${ALARM_EMAIL_AN:-}
+      NTFY_URL:       ${NTFY_URL:-}
+      NTFY_TOPIC:     ${NTFY_TOPIC:-}
+      NTFY_TOKEN:     ${NTFY_TOKEN:-}
+      ALARM_PUSH_MIT_NAMEN: ${ALARM_PUSH_MIT_NAMEN:-false}
+      # Aufträge an die Boxen (leer = keine Aufträge möglich)
+      PORTAL_AUFTRAG_SCHLUESSEL: ${PORTAL_AUFTRAG_SCHLUESSEL:-}
+      AUFTRAG_GUELTIG_STUNDEN:   ${AUFTRAG_GUELTIG_STUNDEN:-72}
+
+  web:
+    build:
+      context: ../..
+      dockerfile: packages/portal-ui/Dockerfile
+    image: kassa-portal-web:latest
+    restart: unless-stopped
+    depends_on:
+      - portal
+    environment:
+      PORTAL_DOMAIN: ${PORTAL_DOMAIN:?PORTAL_DOMAIN fehlt in .env}
+      ACME_EMAIL:    ${ACME_EMAIL:-}
+    ports:
+      - "${PORTAL_HTTP_PORT:-80}:80"
+      - "${PORTAL_HTTPS_PORT:-443}:443"
+      - "${PORTAL_HTTPS_PORT:-443}:443/udp"
+    volumes:
+      # Zertifikate und Schlüssel von Caddy — ohne dieses Volume holte Caddy bei jedem Neustart neue (Let's-Encrypt-Limit)
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  portal_db:
+  caddy_data:
+  caddy_config:

@@ -10,6 +10,12 @@ Zusatzfelder werden verworfen.
 
 ## Einrichten
 
+**Betrieb auf einem Server (empfohlen):** fertiges Docker-Paket mit Datenbank, Oberfläche und HTTPS in
+[`ops/portal/`](../../ops/portal/README.md) — `sh erzeuge-env.sh <domain> <e-mail>`, `docker compose up -d --build`.
+Benutzer dort mit `docker compose exec portal benutzer anlegen --email …`.
+
+Ohne Docker (Entwicklung):
+
 1. PostgreSQL bereitstellen (eigene Datenbank, **nicht** die einer Kassa-Box).
 2. `.env` aus `.env.example` anlegen. Pflicht: `DATABASE_URL`, `PORTAL_JWT_SECRET`, `PORTAL_MASTER_KEY` (je mindestens
    32 zufällige Zeichen, z. B. `openssl rand -base64 48`). Geht `PORTAL_MASTER_KEY` verloren, müssen alle Benutzer ihre
