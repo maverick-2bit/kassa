@@ -1,4 +1,4 @@
-import Fastify, { LogController, type FastifyInstance } from 'fastify'
+import Fastify, { LogController, type FastifyInstance, type FastifyRequest } from 'fastify'
 import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
@@ -16,6 +16,7 @@ import { setupRoute } from './routes/setup.route.js'
 import { healthRoute } from './routes/health.route.js'
 import { systemRoute } from './routes/system.route.js'
 import { authRoute } from './routes/auth.route.js'
+import { geraeteRoute } from './routes/geraete.route.js'
 import { artikelRoute } from './routes/artikel.route.js'
 import { belegRoute } from './routes/beleg.route.js'
 import { druckerRoute } from './routes/drucker.route.js'
@@ -124,6 +125,16 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
   const fastify = Fastify({
     logger: {
       level: deps.config.LOG_LEVEL,
+      // Adresse ohne Abfrage-Teil: Ereignis-Ströme (EventSource) tragen ihren Zugang als ?token=… — er gehört nicht ins Log
+      serializers: {
+        req: (req: FastifyRequest) => ({
+          method:        req.method,
+          url:           req.url.split('?', 1)[0]!,
+          host:          req.host,
+          remoteAddress: req.ip,
+          ...(req.socket?.remotePort !== undefined && { remotePort: req.socket.remotePort }),
+        }),
+      },
       ...(deps.logStream && { stream: deps.logStream }),
     },
     // Request-Logzeilen ("incoming request" / "request completed") nur außerhalb
@@ -234,7 +245,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
   })
 
   // Auth-Plugin registrieren (stellt fastify.jwt + fastify.authenticate bereit)
-  await registerAuth(fastify, deps.config)
+  await registerAuth(fastify, deps.config, deps.db)
 
   // SSE ausserhalb des /api-Prefix registrieren (eigener Prefix /sse)
   await fastify.register(sseRoute)
@@ -256,6 +267,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     await api.register(healthRoute,  { db:   deps.db })
     await api.register(systemRoute,  { db:   deps.db, config: deps.config })
     await api.register(authRoute,    { db:   deps.db, loginRateLimitMax: deps.config.LOGIN_RATE_LIMIT_MAX })
+    await api.register(geraeteRoute, { db:   deps.db })
     await api.register(setupRoute,   {
       deps:         deps.setupDeps,
       setupToken:   deps.config.SETUP_TOKEN,

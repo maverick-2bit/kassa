@@ -5,13 +5,15 @@
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import fastifyJwt from '@fastify/jwt'
-import type { Berechtigung, Rolle } from '@kassa/shared'
+import { GERAET_FREIGABE_CODE, type Berechtigung, type Rolle } from '@kassa/shared'
 import type { Config } from '../config.js'
+import type { Db } from '../db/client.js'
+import { GeraeteFreigabe } from '../services/geraete-freigabe.service.js'
 import { erstelleGeraetVertrauen } from './geraet-vertrauen.js'
 import { alsWaechter } from './waechter.js'
 import './jwt.js'
 
-export async function registerAuth(fastify: FastifyInstance, config: Config): Promise<void> {
+export async function registerAuth(fastify: FastifyInstance, config: Config, db: Db): Promise<void> {
   await fastify.register(fastifyJwt, {
     secret: config.JWT_SECRET,
     sign:   { expiresIn: config.JWT_EXPIRES_IN },
@@ -19,6 +21,26 @@ export async function registerAuth(fastify: FastifyInstance, config: Config): Pr
 
   // Geräte-Merkmal für die PIN-Bremse — eigener Schlüssel, kein JWT (siehe geraet-vertrauen.ts)
   fastify.decorate('geraetVertrauen', erstelleGeraetVertrauen(config.JWT_SECRET))
+
+  // Gerätefreigabe (Kassen im Internet, GERAETE_FREIGABE=true) — ausgeschaltet lässt sie alles durch
+  const freigabe = new GeraeteFreigabe({ db, aktiv: config.GERAETE_FREIGABE, jwtSecret: config.JWT_SECRET })
+  fastify.decorate('geraeteFreigabe', freigabe)
+
+  /** JWT prüfen und (falls eingeschaltet) das Gerät dahinter. false = die Anfrage ist schon beantwortet. */
+  const angemeldet = async (request: FastifyRequest, reply: FastifyReply): Promise<boolean> => {
+    try {
+      await request.jwtVerify()
+    } catch {
+      void reply.status(401).send({ fehler: 'Authentifizierung erforderlich' })
+      return false
+    }
+    if (!await freigabe.erlaubt(request.user)) {
+      // 401: die Oberfläche meldet ab und zeigt die Anmeldung — dort fragt sie nach dem Einrichtungs-Code
+      void reply.status(401).send({ fehler: 'Dieses Gerät ist nicht (mehr) freigegeben', code: GERAET_FREIGABE_CODE })
+      return false
+    }
+    return true
+  }
 
   // Geräte-Token (langlebig, z. B. KDS-Bildschirm, Einlass-Scanner) dürfen NUR
   // ihre Geräte-Routen benutzen — überall sonst zählen sie als nicht angemeldet.
@@ -32,11 +54,7 @@ export async function registerAuth(fastify: FastifyInstance, config: Config): Pr
   // Jeder Wächter trägt ein Merkmal, WAS er prüft (auth/waechter.ts) — tests/route-schutz.test.ts liest daran ab,
   // welche Route wie geschützt ist.
   fastify.decorate('authenticate', alsWaechter(async (request: FastifyRequest, reply: FastifyReply) => {
-    try {
-      await request.jwtVerify()
-    } catch {
-      return reply.status(401).send({ fehler: 'Authentifizierung erforderlich' })
-    }
+    if (!await angemeldet(request, reply)) return reply
     const bereich = geraetBereich(request)
     if (bereich && !request.url.startsWith(bereich.pfad)) {
       return reply.status(403).send({ fehler: bereich.fehler })
@@ -45,11 +63,7 @@ export async function registerAuth(fastify: FastifyInstance, config: Config): Pr
 
   fastify.decorate('requireRolle', (...rollen: Rolle[]) =>
     alsWaechter(async (request: FastifyRequest, reply: FastifyReply) => {
-      try {
-        await request.jwtVerify()
-      } catch {
-        return reply.status(401).send({ fehler: 'Authentifizierung erforderlich' })
-      }
+      if (!await angemeldet(request, reply)) return reply
       // Geräte-Token haben keine Rollen/Berechtigungen — nie hier durchlassen
       const bereich = geraetBereich(request)
       if (bereich) {
@@ -65,11 +79,7 @@ export async function registerAuth(fastify: FastifyInstance, config: Config): Pr
   // Token steht (mehrere = „oder": ein Endpunkt, den zwei Seiten brauchen, z. B. Kasse UND Tischabrechnung).
   fastify.decorate('requireBerechtigung', (...berechtigungen: Berechtigung[]) =>
     alsWaechter(async (request: FastifyRequest, reply: FastifyReply) => {
-      try {
-        await request.jwtVerify()
-      } catch {
-        return reply.status(401).send({ fehler: 'Authentifizierung erforderlich' })
-      }
+      if (!await angemeldet(request, reply)) return reply
       // Geräte-Token haben keine Rollen/Berechtigungen — nie hier durchlassen
       const bereich = geraetBereich(request)
       if (bereich) {

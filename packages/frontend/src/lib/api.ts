@@ -190,6 +190,10 @@ import type {
   ArtikelSynonymeErgebnis,
   NetzScanErgebnis,
   NetzScanVorschlag,
+  GeraeteCodeAntwort,
+  GeraeteCodeInput,
+  GeraeteEinloesenAntwort,
+  GeraeteListe,
 } from '@kassa/shared'
 import { getToken, handleUnauthorized } from './auth.js'
 
@@ -352,6 +356,15 @@ export const mandantUebergabeApi = {
     for (let i = 0; i < bytes.length; i += 0x8000) binaer += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
     return request<{ name: string; tabellen: number; zeilen: number }>('POST', '/api/mandant-uebergabe/import', { passwort, datei: btoa(binaer) })
   },
+}
+
+/** Gerätefreigabe (Kassen im Internet) — auf Kassen vor Ort meldet die Liste aktiv=false */
+export const geraeteApi = {
+  liste:     () => request<GeraeteListe>('GET', '/api/geraete'),
+  code:      (input: GeraeteCodeInput) => request<GeraeteCodeAntwort>('POST', '/api/geraete/code', input),
+  sperren:   (id: string) => request<{ erfolgreich: boolean }>('POST', `/api/geraete/${id}/sperren`),
+  /** Öffentlich: am neuen Gerät, vor der Anmeldung */
+  einloesen: (code: string) => request<GeraeteEinloesenAntwort>('POST', '/api/geraete/einloesen', { code }),
 }
 
 export const kdsGeraetApi = {

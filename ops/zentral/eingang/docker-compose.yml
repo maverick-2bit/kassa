@@ -1,0 +1,45 @@
+# =============================================================================
+# Gemeinsamer HTTPS-Eingang aller Kunden am Zentralserver (Caddy)
+#
+# Gestartet von ops/zentral/kunde.sh („eingang" bzw. automatisch bei „neu"). Holt die Zertifikate selbst
+# (Let's Encrypt) — Port 80 und 443 müssen frei und von außen erreichbar sein.
+# =============================================================================
+
+name: kassa-eingang
+
+services:
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:-}
+      KASSA_CADDY_ZUSATZ: ${KASSA_CADDY_ZUSATZ:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      # Ordner statt einzelner Dateien: kunde.sh legt Dateien neu an, eine eingebundene Datei bliebe die alte
+      - .:/etc/caddy:ro
+      - ../kunden/adressen:/etc/kassa-adressen:ro
+      # Zertifikate — ohne dieses Volume holte Caddy bei jedem Neustart neue (Let's-Encrypt-Limit)
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [eingang]
+    healthcheck:
+      test:         ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval:     5s
+      timeout:      3s
+      retries:      3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+networks:
+  eingang:
+    name: kassa-eingang
+
+volumes:
+  caddy_data:
+  caddy_config:

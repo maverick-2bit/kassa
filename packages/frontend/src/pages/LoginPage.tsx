@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { LoginInputSchema, PIN_LAENGE_CODE, type LoginInput } from '@kassa/shared'
+import { GERAET_FREIGABE_CODE, LoginInputSchema, PIN_LAENGE_CODE, type LoginInput } from '@kassa/shared'
 import { ApiError, authApi, setupApi } from '../lib/api'
 import { gemerktePinLaenge, getAuth, getGeraetToken, merkePinLaenge, setAuth } from '../lib/auth'
 import { getKasseIdentity } from '../lib/kasse'
@@ -13,9 +13,13 @@ import { leseStartseitePfad } from '../lib/startseite'
 import { Field } from '../components/ui/Field'
 import { Input } from '../components/ui/Input'
 import { Button } from '../components/ui/Button'
+import { GeraetFreigeben } from '../components/GeraetFreigeben'
 import { KontenWahl } from '../components/KontenWahl'
 
 type Tab = 'passwort' | 'pin'
+
+/** Kassa im Internet: Dieses Gerät braucht erst einen Einrichtungs-Code (GERAETE_FREIGABE) */
+const brauchtFreigabe = (err: unknown) => err instanceof ApiError && err.code === GERAET_FREIGABE_CODE
 
 /**
  * Hat diese Installation schon Benutzer? Dann führt kein Link mehr zur Einrichtungsseite: sie ist dort
@@ -151,6 +155,8 @@ function PinLoginForm({ bisherMandantId, onWeiter, onMandantGewaehlt }: {
   const [fehler, setFehler]   = useState<string | null>(null)
   const inputRef              = useRef<HTMLInputElement>(null)
   const sperre                = usePinSperre()
+  // PIN, die auf die Freigabe dieses Geräts wartet
+  const [wartendePin, setWartendePin] = useState<string | null>(null)
 
   const identity = getKasseIdentity()
 
@@ -180,8 +186,9 @@ function PinLoginForm({ bisherMandantId, onWeiter, onMandantGewaehlt }: {
       const pfad = kasseId ? await leseStartseitePfad(kasseId) : '/tische'
       onWeiter(pfad, data.mandant.id !== bisherMandantId)
     },
-    onError: (err) => {
+    onError: (err, eingabe) => {
       setPin('')
+      if (brauchtFreigabe(err)) { setFehler(null); setWartendePin(eingabe.pin); return }
       inputRef.current?.focus()
       // Zu viele Fehlversuche: Countdown statt Meldung — bis dahin prüft der Server nichts
       if (sperre.uebernimm(err)) { setFehler(null); return }
@@ -197,8 +204,7 @@ function PinLoginForm({ bisherMandantId, onWeiter, onMandantGewaehlt }: {
   })
 
   /** Geräte-Merkmal mitschicken: ein Fremder kann dieses Gerät dann nicht aussperren */
-  const anmelden = (kasseId: string, eingabe: string) => {
-    const geraetToken = getGeraetToken()
+  const anmelden = (kasseId: string, eingabe: string, geraetToken = getGeraetToken()) => {
     mutation.mutate({ kasseId, pin: eingabe, ...(geraetToken ? { geraetToken } : {}) })
   }
 
@@ -228,6 +234,15 @@ function PinLoginForm({ bisherMandantId, onWeiter, onMandantGewaehlt }: {
           </>
         )}
       </div>
+    )
+  }
+
+  if (wartendePin) {
+    return (
+      <GeraetFreigeben
+        onFreigegeben={(geraetToken) => { setWartendePin(null); anmelden(identity.kasseId, wartendePin, geraetToken) }}
+        onAbbrechen={() => setWartendePin(null)}
+      />
     )
   }
 
@@ -332,7 +347,8 @@ function PasswortLoginForm({ bisherMandantId, onWeiter }: { bisherMandantId: str
       const pfad = kasseId ? await leseStartseitePfad(kasseId) : '/tische'
       onWeiter(pfad, data.mandant.id !== bisherMandantId)
     },
-    onError: (err) => {
+    onError: (err, eingabe) => {
+      if (brauchtFreigabe(err)) { setAuswahl(null); setServerFehler(null); setWartend(eingabe); return }
       // Dieselbe E-Mail + dasselbe Passwort in mehreren Betrieben → Betrieb wählen lassen
       if (err instanceof ApiError && err.mandantAuswahl && err.mandantAuswahl.length > 1) {
         setAuswahl(err.mandantAuswahl)
@@ -344,6 +360,8 @@ function PasswortLoginForm({ bisherMandantId, onWeiter }: { bisherMandantId: str
     },
   })
 
+  // Anmeldung, die auf die Freigabe dieses Geräts wartet
+  const [wartend, setWartend] = useState<LoginInput | null>(null)
   const [auswahl, setAuswahl] = useState<Array<{ id: string; firmenname: string }> | null>(null)
   const letzteEingabe = useRef<LoginInput | null>(null)
 
@@ -358,6 +376,15 @@ function PasswortLoginForm({ bisherMandantId, onWeiter }: { bisherMandantId: str
       ...(geraetToken ? { geraetToken } : {}),
       ...(mandantId ? { mandantId } : {}),
     })
+  }
+
+  if (wartend) {
+    return (
+      <GeraetFreigeben
+        onFreigegeben={(geraetToken) => { setWartend(null); mutation.mutate({ ...wartend, geraetToken }) }}
+        onAbbrechen={() => setWartend(null)}
+      />
+    )
   }
 
   return (

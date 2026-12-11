@@ -2120,6 +2120,36 @@ export const einlassGeraete = pgTable('einlass_geraete', {
   mandantIdx: index('einlass_geraete_mandant_idx').on(t.mandantId),
 }))
 
+// ---------------------------------------------------------------------------
+// Gerätefreigabe — nur für Kassen im Internet (GERAETE_FREIGABE=true, services/geraete-freigabe.service.ts)
+// ---------------------------------------------------------------------------
+
+export const appGeraete = pgTable('app_geraete', {
+  id:             uuid('id').primaryKey().defaultRandom(),
+  mandantId:      uuid('mandant_id').notNull().references(() => mandanten.id),
+  name:           varchar('name', { length: 60 }).notNull(),
+  /** 'app' = Kasse/Kellner-App, 'kds' = Küchenbildschirm */
+  art:            varchar('art', { length: 10 }).notNull().default('app'),
+  erstelltAt:     timestamp('erstellt_at', { withTimezone: true }).notNull().defaultNow(),
+  zuletztAktivAt: timestamp('zuletzt_aktiv_at', { withTimezone: true }),
+  /** Gesetzt = gesperrt: keine Anmeldung mehr, laufende Anmeldungen gelten nicht mehr */
+  widerrufenAt:   timestamp('widerrufen_at', { withTimezone: true }),
+}, (t) => ({
+  mandantIdx: index('app_geraete_mandant_idx').on(t.mandantId),
+}))
+
+/** Offene Einrichtungs-Codes (nur HMAC) — beim Einlösen gelöscht */
+export const geraeteCodes = pgTable('geraete_codes', {
+  id:         uuid('id').primaryKey().defaultRandom(),
+  mandantId:  uuid('mandant_id').notNull().references(() => mandanten.id),
+  name:       varchar('name', { length: 60 }).notNull(),
+  art:        varchar('art', { length: 10 }).notNull().default('app'),
+  codeHash:   varchar('code_hash', { length: 64 }).notNull(),
+  gueltigBis: timestamp('gueltig_bis', { withTimezone: true }).notNull(),
+}, (t) => ({
+  hashUq: uniqueIndex('geraete_codes_hash_uq').on(t.codeHash),
+}))
+
 export const ticketEinlassLog = pgTable('ticket_einlass_log', {
   id:          uuid('id').primaryKey().defaultRandom(),
   mandantId:   uuid('mandant_id').notNull().references(() => mandanten.id),

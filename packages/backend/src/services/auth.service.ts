@@ -21,6 +21,7 @@ import { ALLE_BERECHTIGUNGEN } from '@kassa/shared'
 import type { Db } from '../db/client.js'
 import { kassen, mandanten, userKassen, users } from '../db/schema.js'
 import type { GeraetVertrauenSigner } from '../auth/geraet-vertrauen.js'
+import type { GeraeteFreigabe } from './geraete-freigabe.service.js'
 import { pruefeMitBremse, toepfeFuerGeraet } from './pin-bremse.js'
 import { alsPinLaenge, pruefePinLaenge } from './pin-laenge.js'
 import { ladeTagesRegel } from './geschaeftstag.service.js'
@@ -122,9 +123,11 @@ export async function userZuDto(
 
 export interface LoginDeps {
   db:        Db
-  signToken: (payload: { sub: string; mandantId: string; rolle: Rolle; name: string; berechtigungen: Berechtigung[] }) => string
+  signToken: (payload: { sub: string; mandantId: string; rolle: Rolle; name: string; berechtigungen: Berechtigung[]; geraetId?: string }) => string
   /** Geräte-Merkmal der PIN-Bremse (jede erfolgreiche Anmeldung stellt es aus/verlängert es) */
   geraetVertrauen: GeraetVertrauenSigner
+  /** Gerätefreigabe (Kassen im Internet) — ausgeschaltet lässt sie jedes Gerät zu */
+  geraeteFreigabe: GeraeteFreigabe
 }
 
 /** Anfrage-Umfeld einer PIN-Anmeldung — fürs Audit der PIN-Bremse. */
@@ -177,6 +180,8 @@ async function buildLoginResponse(
     rolle:          user.rolle as Rolle,
     name:           user.name,
     berechtigungen,
+    // Mit Gerätefreigabe hängt die Anmeldung am Gerät: gesperrt = sofort ungültig (auth/plugin.ts)
+    ...(deps.geraeteFreigabe.aktiv && geraetId ? { geraetId } : {}),
   })
 
   const dto = await userZuDto(user, deps.db)
@@ -234,7 +239,8 @@ export async function login(
 
   const user = aktive[0]!
   const vertrauen = deps.geraetVertrauen.pruefen(input.geraetToken, user.mandantId)
-  return buildLoginResponse(user, deps, vertrauen?.geraetId)
+  const geraetId  = await deps.geraeteFreigabe.fuerAnmeldung(user.mandantId, vertrauen, { erstesGeraet: user.rolle === 'admin' })
+  return buildLoginResponse(user, deps, geraetId)
 }
 
 /**
@@ -288,6 +294,9 @@ export async function loginWithPin(
   // Gerät mit gültigem Merkmal zählt im eigenen Topf — fremde Geräte je Kasse
   const vertrauen = deps.geraetVertrauen.pruefen(input.geraetToken, kasse.mandantId)
 
+  // Vor der PIN-Prüfung: ein nicht freigegebenes Gerät darf gar nicht erst raten
+  const geraetId = await deps.geraeteFreigabe.fuerAnmeldung(kasse.mandantId, vertrauen, { erstesGeraet: false })
+
   const gefunden = await pruefeMitBremse(deps.db, {
     quelle:        'pin_login',
     mandantId:     kasse.mandantId,
@@ -300,5 +309,5 @@ export async function loginWithPin(
   }, () => findeBenutzerZuPin(deps.db, kasse.mandantId, input.pin, kasse.pinLaenge))
   if (!gefunden) throw new AuthError(401, 'PIN ungültig')
 
-  return buildLoginResponse(gefunden, deps, vertrauen?.geraetId)
+  return buildLoginResponse(gefunden, deps, geraetId)
 }

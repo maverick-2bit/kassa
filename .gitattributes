@@ -17,3 +17,7 @@ packages/rksv/tests/fixtures/bmf-mustercode/** -text
 
 # Vertrauensdatei des Updaters: Schlüsselzeilen, LF erzwingen (ssh-keygen -Y liest sie zeilenweise)
 ops/updater/allowed_signers text eol=lf
+
+# Zentralserver: läuft unter Linux (sed/Caddy lesen zeilenweise)
+ops/zentral/kunde.env.vorlage text eol=lf
+ops/zentral/eingang/Caddyfile text eol=lf

@@ -17,10 +17,12 @@ export function useKdsSse({ station, token, onEvent }: UseKdsSseOptions) {
   const onEventR = useRef(onEvent)
   onEventR.current = onEvent
 
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
   const connect = useCallback(() => {
-    if (esRef.current) {
-      esRef.current.close()
-    }
+    // Noch nicht eingerichtet: nichts zu verbinden
+    if (!token) return
+    esRef.current?.close()
 
     const url = kdsEventSourceUrl(station, token)
     const es  = new EventSource(url)
@@ -39,13 +41,15 @@ export function useKdsSse({ station, token, onEvent }: UseKdsSseOptions) {
       es.close()
       esRef.current = null
       // Reconnect nach 3 Sekunden
-      setTimeout(connect, 3000)
+      timerRef.current = setTimeout(connect, 3000)
     }
   }, [station, token])
 
   useEffect(() => {
     connect()
     return () => {
+      // Auch den wartenden Neuversuch abbrechen — er verdrängte sonst die Verbindung mit dem neuen Zugang
+      clearTimeout(timerRef.current)
       esRef.current?.close()
       esRef.current = null
     }

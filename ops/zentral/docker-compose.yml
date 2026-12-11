@@ -1,0 +1,159 @@
+# =============================================================================
+# Kassa am Zentralserver — EIN Kunde (eigene Datenbank, eigenes Backend, eigene Apps)
+#
+# Nicht direkt aufrufen: ops/zentral/kunde.sh startet diese Datei je Kunde mit eigenem Projektnamen
+# (kassa-<kunde>) und eigener .env (ops/zentral/kunden/<kunde>/.env). Anleitung: ops/zentral/README.md
+#
+# Unterschiede zur Kassa vor Ort (docker-compose.yml im Hauptordner):
+#   - kein veröffentlichter Port: hinein geht es nur über den gemeinsamen Eingang (ops/zentral/eingang, Caddy)
+#   - Geräte müssen freigegeben werden (GERAETE_FREIGABE=true)
+#   - kein In-App-Updater und kein Docker-Socket: Updates macht der Betreiber mit kunde.sh
+#   - fertige, gemeinsame Images mit fester Version statt Bau je Kunde
+#   - nur Kasse, Kellner-App und Küchenbildschirm — Gäste-Apps, Terminal und Tickets fehlen
+# =============================================================================
+
+x-protokoll: &protokoll
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    logging: *protokoll
+    environment:
+      POSTGRES_DB:       kassa
+      POSTGRES_USER:     kassa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [intern]
+    healthcheck:
+      test:     ["CMD-SHELL", "pg_isready -U kassa -d kassa"]
+      interval: 5s
+      timeout:  5s
+      retries:  10
+
+  backend:
+    image: kassa-zentral/backend:${KASSA_VERSION:?KASSA_VERSION fehlt}
+    restart: unless-stopped
+    logging: *protokoll
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL:      postgresql://kassa:${POSTGRES_PASSWORD}@postgres:5432/kassa
+      MASTER_PASSPHRASE: ${MASTER_PASSPHRASE:?MASTER_PASSPHRASE fehlt}
+      JWT_SECRET:        ${JWT_SECRET:?JWT_SECRET fehlt}
+      JWT_EXPIRES_IN:    ${JWT_EXPIRES_IN:-8h}
+      GERAETE_FREIGABE:  "true"
+      PORT:              3000
+      LOG_LEVEL:         ${LOG_LEVEL:-info}
+      CORS_ORIGIN:       https://kasse.${KUNDE_DOMAIN:?KUNDE_DOMAIN fehlt}
+      NODE_ENV:          production
+      TZ:                Europe/Vienna
+      DB_BACKUP_DIR:     /data/db-backups
+      DB_BACKUP_RETENTION: ${DB_BACKUP_RETENTION:-30}
+      DEP_BACKUP_DIR:    /data/dep-backups
+      FON_HERSTELLER_ID: ${FON_HERSTELLER_ID:-}
+      # Serviceportal (leer = aus)
+      PORTAL_URL:        ${PORTAL_URL:-}
+      PORTAL_TOKEN:      ${PORTAL_TOKEN:-}
+      # E-Mail-Belege (leer = aus)
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    volumes:
+      - db_backups:/data/db-backups
+      - dep_backups:/data/dep-backups
+    networks: [intern]
+    healthcheck:
+      test:         ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval:     10s
+      timeout:      5s
+      retries:      5
+      start_period: 60s
+
+  # Die drei Apps hängen zusätzlich am Netz des Eingangs — unter einem Namen, den es je Kunde nur einmal gibt.
+  # Der Dienstname (frontend, kds …) kommt dort bei jedem Kunden vor und taugt nicht als Ziel für Caddy.
+  # „backend" löst jede App nur im eigenen Netz „intern" auf.
+  frontend:
+    image: kassa-zentral/frontend:${KASSA_VERSION}
+    restart: unless-stopped
+    logging: *protokoll
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      intern: {}
+      eingang:
+        aliases: ["kassa-${KUNDE:?KUNDE fehlt}-kasse"]
+
+  kellner:
+    image: kassa-zentral/kellner:${KASSA_VERSION}
+    restart: unless-stopped
+    logging: *protokoll
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      intern: {}
+      eingang:
+        aliases: ["kassa-${KUNDE}-kellner"]
+
+  kds:
+    image: kassa-zentral/kds:${KASSA_VERSION}
+    restart: unless-stopped
+    logging: *protokoll
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      intern: {}
+      eingang:
+        aliases: ["kassa-${KUNDE}-kds"]
+
+  # Verschlüsselte Sicherung außer Haus (restic) — je Kunde ein eigenes Ziel. Ohne RESTIC_REPOSITORY ausgeschaltet.
+  backup:
+    image: kassa-zentral/backup:${KASSA_VERSION}
+    restart: unless-stopped
+    logging: *protokoll
+    entrypoint: ["/bin/sh", "/restic-backup.sh"]
+    depends_on:
+      - backend
+    environment:
+      RESTIC_REPOSITORY:     ${RESTIC_REPOSITORY:-}
+      RESTIC_PASSWORD:       ${RESTIC_PASSWORD:-}
+      AWS_ACCESS_KEY_ID:     ${RESTIC_S3_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${RESTIC_S3_SECRET_ACCESS_KEY:-}
+      RESTIC_KEEP_DAILY:     ${RESTIC_KEEP_DAILY:-14}
+      RESTIC_KEEP_WEEKLY:    ${RESTIC_KEEP_WEEKLY:-8}
+      RESTIC_KEEP_MONTHLY:   ${RESTIC_KEEP_MONTHLY:-84}   # 7 Jahre (RKSV-Aufbewahrung)
+      BACKUP_STUNDE:         ${BACKUP_STUNDE:-4}
+    volumes:
+      - db_backups:/data/db-backups:ro
+      - dep_backups:/data/dep-backups:ro
+      - restic_cache:/root/.cache/restic
+      - backup_status:/status
+    networks: [intern]
+    healthcheck:
+      test:         ["CMD", "/bin/sh", "/restic-healthcheck.sh"]
+      interval:     1h
+      timeout:      10s
+      retries:      2
+      start_period: 30m
+
+networks:
+  intern:
+  eingang:
+    name: kassa-eingang
+    external: true
+
+volumes:
+  postgres_data:
+  db_backups:
+  dep_backups:
+  restic_cache:
+  backup_status:

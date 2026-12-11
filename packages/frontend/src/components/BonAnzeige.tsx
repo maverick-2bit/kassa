@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
 import type { BelegResponse } from '@kassa/shared'
-import { MWST_LABELS } from '@kassa/shared'
+import { MWST_LABELS, belegLink } from '@kassa/shared'
 import { druckerApi, emailApi } from '../lib/api'
 import { formatPreis, formatDatum } from '../lib/format'
 import { druckeRechnung } from '../lib/rechnung'
@@ -27,6 +27,11 @@ interface Props {
 export function BonAnzeige({ beleg, codeAufgeklappt = false, belegModus, onAkzeptiert }: Props) {
   const [druckStatus,  setDruckStatus]  = useState<{ typ: 'ok' | 'fehler'; text: string } | null>(null)
   const [ausgabeOffen, setAusgabeOffen] = useState(false)
+  const [abfotografieren, setAbfotografieren] = useState(false)
+  // Kassa im Internet: Der Gast scannt den Link zu seinem Beleg. Im LAN käme sein Handy nicht hin → abfotografieren.
+  // Immer nur EIN QR-Code auf einmal, sonst scannt der Gast den falschen.
+  const gastLink  = belegLink(beleg.id, window.location.protocol, window.location.hostname)
+  const mitnehmen = abfotografieren ? null : gastLink
 
   const istDigital = belegModus === 'digital' && beleg.belegTyp === 'Barzahlungsbeleg'
 
@@ -156,9 +161,18 @@ export function BonAnzeige({ beleg, codeAufgeklappt = false, belegModus, onAkzep
             </p>
           ) : null })()}
           <div className="rounded-lg bg-white p-2 border border-line">
-            <QRCodeSVG value={beleg.maschinenlesbareCode} size={148} level="M" includeMargin />
+            <QRCodeSVG value={mitnehmen ?? beleg.maschinenlesbareCode} size={148} level="M" includeMargin />
           </div>
-          <p className="text-xs font-medium text-ink">Digitaler Beleg — bitte abfotografieren, oder per E-Mail erhalten</p>
+          <p className="text-xs font-medium text-ink">
+            {mitnehmen
+              ? 'Beleg mitnehmen: QR-Code mit dem Handy scannen'
+              : 'Digitaler Beleg — bitte abfotografieren, oder per E-Mail erhalten'}
+          </p>
+          {gastLink && (
+            <button type="button" onClick={() => setAbfotografieren(a => !a)} className="text-xs text-brand-600 hover:underline">
+              {abfotografieren ? 'Zum Scannen anzeigen' : 'Abfotografieren statt scannen'}
+            </button>
+          )}
         </div>
       )}
 

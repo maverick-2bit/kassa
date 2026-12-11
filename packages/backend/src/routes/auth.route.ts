@@ -14,6 +14,7 @@ import type { Db } from '../db/client.js'
 import { kassen, mandanten, users } from '../db/schema.js'
 import { AuthError, login, loginWithPin, userZuDto, type LoginDeps } from '../services/auth.service.js'
 import { logAudit, getClientIp } from '../services/audit.service.js'
+import { GeraetNichtFreigegebenError, sendeGeraetNichtFreigegeben } from '../services/geraete-freigabe.service.js'
 import { PinGesperrtError, sendePinGesperrt } from '../services/pin-bremse.js'
 import { alsPinLaenge, PinLaengeError, sendePinLaengeFehler } from '../services/pin-laenge.js'
 import { ladeTagesRegel } from '../services/geschaeftstag.service.js'
@@ -72,6 +73,7 @@ export const authRoute: FastifyPluginAsync<AuthRouteOptions> = async (fastify, o
     db:              opts.db,
     signToken:       (payload) => fastify.jwt.sign(payload),
     geraetVertrauen: fastify.geraetVertrauen,
+    geraeteFreigabe: fastify.geraeteFreigabe,
   }
 
   fastify.post('/auth/login', loginRateLimit, async (request, reply) => {
@@ -112,6 +114,11 @@ export const authRoute: FastifyPluginAsync<AuthRouteOptions> = async (fastify, o
 
       return reply.send(result)
     } catch (err) {
+      // Das Passwort stimmte, nur das Gerät fehlt noch — kein Fehlversuch
+      if (err instanceof GeraetNichtFreigegebenError) {
+        await logAudit(opts.db, { aktion: 'login.geraet_unbekannt', details: { email }, ipAdresse: ip, userAgent: ua }, fastify.log)
+        return sendeGeraetNichtFreigegeben(reply, err)
+      }
       if (err instanceof AuthError) {
         // Die Betriebs-Auswahl ist kein Fehlversuch: das Passwort stimmte
         if (err.zusatz?.['mandantAuswahl']) {
@@ -155,6 +162,7 @@ export const authRoute: FastifyPluginAsync<AuthRouteOptions> = async (fastify, o
       // gesperrt — der pin.gesperrt-Eintrag steht dann schon im Audit)
       if (err instanceof PinGesperrtError) return sendePinGesperrt(reply, err)
       if (err instanceof PinLaengeError) return sendePinLaengeFehler(reply, err)
+      if (err instanceof GeraetNichtFreigegebenError) return sendeGeraetNichtFreigegeben(reply, err)
       if (err instanceof AuthError) {
         await logAudit(opts.db, {
           aktion:    'pin_login.fehlschlag',

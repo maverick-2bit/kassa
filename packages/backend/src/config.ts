@@ -13,6 +13,11 @@ const ConfigSchema = z.object({
   JWT_SECRET:        z.string().min(32, 'JWT_SECRET muss mindestens 32 Zeichen lang sein'),
   /** JWT-Gültigkeitsdauer als Fastify-JWT-Format, z. B. "8h", "30m" */
   JWT_EXPIRES_IN:    z.string().default('8h'),
+  /**
+   * Gerätefreigabe (STANDARD AUS): Anmelden darf sich nur, wer an einem freigegebenen Gerät sitzt — für Kassen, die
+   * über das Internet erreichbar sind (ops/zentral). Siehe services/geraete-freigabe.service.ts.
+   */
+  GERAETE_FREIGABE:  z.string().optional().default('false').transform(v => v === 'true' || v === '1'),
   PORT:              z.coerce.number().int().min(1).max(65535).default(3000),
   LOG_LEVEL:         z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   CORS_ORIGIN:       z.string().default('http://localhost:5173'),
