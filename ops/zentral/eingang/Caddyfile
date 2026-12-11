@@ -1,0 +1,62 @@
+# =============================================================================
+# Kassa am Zentralserver — Eingang für alle Kunden
+#
+# Je Kunde liegt eine Datei in ops/zentral/kunden/adressen (kunde.sh schreibt sie):
+#   https://kasse.<kunde-domain>    → Kasse
+#   https://kellner.<kunde-domain>  → Kellner-App
+#   https://kds.<kunde-domain>      → Küchenbildschirm
+#
+# Ziel ist Port 8090 der App: nur dort übernimmt der App-nginx die Client-IP von Caddy (siehe ops/caddy/Caddyfile).
+# =============================================================================
+
+{
+	email {$ACME_EMAIL}
+	# Nur für Probeläufe ohne Internet: KASSA_CADDY_ZUSATZ=local_certs (Caddy-eigene Zertifikate)
+	{$KASSA_CADDY_ZUSATZ}
+}
+
+# Was hier nicht gebraucht wird, kommt gar nicht erst bis zum Backend. Jede öffentliche Route (ohne Anmeldung) muss
+# entweder hier stehen oder in der Liste der erlaubten: backend/tests/zentral-eingang.test.ts.
+(gesperrt) {
+	@gesperrt path /api/gast /api/gast/* /api/selfcheckout /api/selfcheckout/* /api/terminal /api/terminal/* /api/buchung /api/buchung/* /api/ticketshop /api/ticketshop/* /api/pruefung /api/pruefung/* /api/stripe /api/stripe/* /api/webhooks /api/webhooks/* /api/werbefolien/public /api/werbefolien/public/* /api/monitoring /api/monitoring/* /api/netzscan /api/netzscan/* /sse/abholung /sse/display
+	handle @gesperrt {
+		respond "Hier nicht verfuegbar" 404
+	}
+}
+
+# Ersteinrichtung: gesperrt, solange sie nicht mit „kunde.sh einrichtung <kunde> auf" für EINE Adresse geöffnet ist.
+# Sonst könnte jemand anders eine frisch angelegte Kassa einrichten (neue Adressen stehen in öffentlichen
+# Zertifikatslisten). Der Status verrät nur, ob es schon Benutzer gibt — den fragt jede Anmeldeseite ab.
+(einrichtung_zu) {
+	@einrichtung {
+		path /api/setup /api/setup/*
+		not path /api/setup/status
+	}
+	handle @einrichtung {
+		respond `{"fehler":"Die Einrichtung ist am Server gesperrt (kunde.sh einrichtung)."}` 403
+	}
+}
+
+(einrichtung_auf) {
+	@einrichtung {
+		path /api/setup /api/setup/*
+		not path /api/setup/status
+		not remote_ip {args[0]}
+	}
+	handle @einrichtung {
+		respond `{"fehler":"Die Einrichtung ist nur von der freigegebenen Internet-Adresse aus moeglich."}` 403
+	}
+}
+
+(app) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Robots-Tag              "noindex, nofollow"
+		-Server
+	}
+	handle {
+		reverse_proxy {args[0]}:8090
+	}
+}
+
+import /etc/kassa-adressen/*.caddy

@@ -29,3 +29,6 @@ packages/*/coverage/
 # OS
 .DS_Store
 Thumbs.db
+
+# Zentralserver: Kundendaten (Geheimnisse, Sicherungen)
+ops/zentral/kunden/
