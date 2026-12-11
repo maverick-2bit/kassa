@@ -35,6 +35,7 @@ export const HILFE_THEMEN: HilfeThema[] = [
     schritte: [
       'Tablet oder Handy: An der Kassa unter „Einstellungen → Geräte" den QR-Code „KDS Küche/Schank" mit der Kamera scannen.',
       'PC ohne Kamera: An der Kassa auf „Code für PC-Einrichtung" klicken, den 6-stelligen Code hier eingeben und „Verbinden" tippen.',
+      'Läuft die Kassa im Internet, braucht auch das Tablet diesen Code: An der Kassa bei „KDS Küche/Schank" auf „Einrichtungs-Code erzeugen" klicken.',
       'Erscheint „✓ Gerät verbunden", wähle die Station: Küche, Schank, Kalte Küche oder Dessert.',
       'Dann „… starten" tippen.',
     ],

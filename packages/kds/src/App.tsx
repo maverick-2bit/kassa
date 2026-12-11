@@ -3,6 +3,7 @@ import { getTheme, toggleTheme, type ThemeMode } from './theme'
 import type { KdsBon, KdsStation, KdsSseEvent } from './types'
 import { STATION_LABELS, STATION_FARBEN } from './types'
 import { fetchBons, ladeKassen, nachrichtSenden, sbAbgeholt, sbBestellungen, codeEinloesen, type KdsKasse, type SbBestellungEintrag } from './api'
+import { domainAusHost } from '@kassa/shared'
 import { useKdsSse } from './hooks/useKdsSse'
 import { BonKarte } from './components/BonKarte'
 import { GrossAnzeige } from './components/GrossAnzeige'
@@ -81,6 +82,8 @@ function SetupScreen({ vorhandenerToken, onSave }: { vorhandenerToken: string; o
   const [laedt, setLaedt]             = useState(false)
   const [fehler, setFehler]           = useState<string | null>(null)
   const hatToken = Boolean(geraeteToken)
+  // Kassa im Internet (unter einer Domain): Dort bringt der QR-Code keinen Zugang mit, verbunden wird mit dem Code
+  const imInternet = domainAusHost(window.location.protocol, window.location.hostname) !== null
 
   const verbinden = async () => {
     const c = code.replace(/\D/g, '')
@@ -112,14 +115,23 @@ function SetupScreen({ vorhandenerToken, onSave }: { vorhandenerToken: string; o
         {!hatToken && (
           <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 space-y-3">
             <p className="font-bold">Dieses Gerät ist noch nicht verbunden.</p>
-            <p>
-              <strong>Tablet/Handy:</strong> an der Kassa unter <strong>Einstellungen → Geräte</strong> den
-              QR-Code „KDS Küche/Schank" scannen — fertig.
-            </p>
-            <p>
-              <strong>PC ohne Kamera:</strong> dort auf „Code für PC-Einrichtung" klicken
-              und den 6-stelligen Code hier eingeben:
-            </p>
+            {imInternet ? (
+              <p>
+                An der Kassa unter <strong>Einstellungen → Geräte</strong> bei „KDS Küche/Schank" einen Code
+                erzeugen und hier eingeben:
+              </p>
+            ) : (
+              <>
+                <p>
+                  <strong>Tablet/Handy:</strong> an der Kassa unter <strong>Einstellungen → Geräte</strong> den
+                  QR-Code „KDS Küche/Schank" scannen — fertig.
+                </p>
+                <p>
+                  <strong>PC ohne Kamera:</strong> dort auf „Code für PC-Einrichtung" klicken
+                  und den 6-stelligen Code hier eingeben:
+                </p>
+              </>
+            )}
             <div className="flex gap-2">
               <input
                 value={code}
