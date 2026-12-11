@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import type { BonierUmleitung, BonierungErgebnis, BonierungInput, BonierZielFehler, BonRueckmeldung, TabPosition } from '@kassa/shared'
-import { bonierFehlschlaege, bonierUmleitungen, neueUuid, vereinigeUmleitungen } from '@kassa/shared'
+import { belegLink, bonierFehlschlaege, bonierUmleitungen, neueUuid, vereinigeUmleitungen } from '@kassa/shared'
 import { tischTabApi, bonierApi, druckerApi, oeffentlicherBelegApi, zvtApi, ApiError } from '../lib/api'
 import { getAuth, gaengeAktiv as istGaengeAktiv, gaengeAnzahl } from '../lib/auth'
 import { getKasseIdentity } from '../lib/kasse'
@@ -194,6 +194,7 @@ export function TabPage() {
   // ---- Kassieren (Bar) + digitaler Beleg ----
   const [bezahltBeleg, setBezahltBeleg]   = useState<{ belegId: string; betragCent: number } | null>(null)
   const [ausweichFehler, setAusweichFehler] = useState<string | null>(null)
+  const [abfotografieren, setAbfotografieren] = useState(false)
 
   const fertig = () => {
     setBezahltBeleg(null)
@@ -703,6 +704,9 @@ export function TabPage() {
       {bezahltBeleg && (() => {
         const modus = druckerCfg.data?.belegModus
         const fb    = fotoBeleg.data
+        // Kassa im Internet: Der Gast scannt den Link zu seinem Beleg. Im LAN käme sein Handy nicht hin → abfotografieren
+        const gastLink  = belegLink(bezahltBeleg.belegId, window.location.protocol, window.location.hostname)
+        const mitnehmen = abfotografieren ? null : gastLink
         return (
           <div className="fixed inset-0 z-50 bg-surface flex flex-col p-5 max-w-lg mx-auto overflow-y-auto">
             <div className="text-center space-y-1 mb-4 mt-2">
@@ -735,8 +739,15 @@ export function TabPage() {
                   <span>Gesamt</span><span className="font-mono">{formatPreis(fb.beleg.gesamtbetragCent)}</span>
                 </div>
                 <div className="mt-3 flex flex-col items-center gap-1.5">
-                  <QRCodeSVG value={fb.beleg.maschinenlesbareCode} size={170} level="M" includeMargin />
-                  <p className="text-sm font-bold">Digitaler Beleg — bitte abfotografieren</p>
+                  <QRCodeSVG value={mitnehmen ?? fb.beleg.maschinenlesbareCode} size={170} level="M" includeMargin />
+                  <p className="text-sm font-bold">
+                    {mitnehmen ? 'Beleg mitnehmen: QR-Code scannen' : 'Digitaler Beleg — bitte abfotografieren'}
+                  </p>
+                  {gastLink && (
+                    <button type="button" onClick={() => setAbfotografieren(a => !a)} className="py-1 text-sm text-gray-600 underline">
+                      {abfotografieren ? 'Zum Scannen anzeigen' : 'Abfotografieren statt scannen'}
+                    </button>
+                  )}
                 </div>
               </div>
             )}

@@ -85,3 +85,8 @@ export function spracheAktiv(): boolean {
 export function gaengeAnzahl(): number {
   return getAuth()?.mandant.gaengeAnzahl ?? 3
 }
+
+/** Nach der Gerätefreigabe (Kassen im Internet): das Merkmal, mit dem sich dieses Handy anmelden darf. */
+export function setGeraetToken(token: string): void {
+  localStorage.setItem(KEY_GERAET, token)
+}

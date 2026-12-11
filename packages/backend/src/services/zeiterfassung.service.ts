@@ -14,6 +14,7 @@ import {
   type TagesRegel,
 } from '@kassa/shared'
 import type { GeraetVertrauenSigner } from '../auth/geraet-vertrauen.js'
+import type { GeraeteFreigabe } from './geraete-freigabe.service.js'
 import { pruefeKasseGehoertZuMandant } from '../auth/scope.js'
 import { pruefeMitBremse, toepfeFuerGeraet } from './pin-bremse.js'
 import { pruefePinLaenge } from './pin-laenge.js'
@@ -68,6 +69,7 @@ function toDto(row: typeof arbeitszeiten.$inferSelect, regel: TagesRegel): Arbei
 export interface StempelKontext {
   geraetToken?:    string
   geraetVertrauen: GeraetVertrauenSigner
+  geraeteFreigabe: GeraeteFreigabe
   ipAdresse:       string | null
   userAgent:       string | null
   log?:            FastifyBaseLogger
@@ -100,6 +102,7 @@ export async function stempeln(
   // Die Stempeluhr braucht keine Anmeldung — ohne Bremse war sie das bequemste
   // PIN-Orakel. Sie teilt die Töpfe mit dem PIN-Login (dieselben PINs).
   const vertrauen = kontext.geraetVertrauen.pruefen(kontext.geraetToken, kasse.mandantId)
+  await kontext.geraeteFreigabe.fuerAnmeldung(kasse.mandantId, vertrauen, { erstesGeraet: false })
   const gefundenerUser = await pruefeMitBremse(db, {
     quelle:        'stempeln',
     mandantId:     kasse.mandantId,

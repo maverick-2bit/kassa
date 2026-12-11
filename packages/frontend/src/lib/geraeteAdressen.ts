@@ -11,6 +11,8 @@
  * Tabelle gegen docker-compose.yml und die dev-Skripte der Pakete.
  */
 
+import { domainAdresse } from '@kassa/shared'
+
 export interface GeraetePorts {
   /** Vite-Dev-Server (`vite --port …` im dev-Skript des Pakets) */
   dev:  number
@@ -69,7 +71,10 @@ export function istLanHost(host: string): boolean {
  *
  * Ist die Kasse selbst über HTTPS im LAN offen (https://<IP>:8443), gelten deren Ports:
  * gesicherte Apps über ihren https-Port, die übrigen weiter über http — derselbe Port
- * unter https führte ins Leere. Unter einem Domainnamen (Proxy-Modus) bleibt alles wie bisher.
+ * unter https führte ins Leere.
+ *
+ * Steht die Kasse unter einer Domain (https://kasse.<domain>, Caddy davor), hat jede App ihren
+ * eigenen Namen (https://kellner.<domain>) — die Ports sind von außen nicht erreichbar.
  */
 export function geraeteBasis(
   app:       GeraeteApp,
@@ -77,6 +82,8 @@ export function geraeteBasis(
   host:      string,
   devServer: boolean = imDevServer(),
 ): string {
+  const unterDomain = devServer ? null : domainAdresse(app, protocol, host)
+  if (unterDomain) return unterDomain
   if (!devServer && protocol === 'https:' && istLanHost(host)) {
     const sicher = lanHttpsPort(app)
     return sicher ? `https://${host}:${sicher}` : `http://${host}:${geraetePort(app, false)}`

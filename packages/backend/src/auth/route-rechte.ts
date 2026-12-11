@@ -503,6 +503,8 @@ export const OEFFENTLICHE_ROUTEN: ReadonlyArray<readonly [grund: string, routen:
     [
       'POST /api/auth/login',
       'GET /api/auth/pin-info',
+      // Einrichtungs-Code am neuen Gerät: eigenes Limit je IP und für die ganze Kassa (geraete-freigabe.service.ts)
+      'POST /api/geraete/einloesen',
       'POST /api/auth/pin-login',
       'GET /api/health',
       'GET /api/kassen/auswahl',

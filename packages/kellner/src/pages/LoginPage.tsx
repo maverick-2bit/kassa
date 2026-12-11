@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { PIN_LAENGE_CODE } from '@kassa/shared'
+import { GERAET_FREIGABE_CODE, PIN_LAENGE_CODE } from '@kassa/shared'
 import { ApiError, authApi, kasseApi } from '../lib/api'
 import { gemerktePinLaenge, getGeraetToken, merkePinLaenge, setAuth } from '../lib/auth'
 import { clearKasseIdentity, getKasseIdentity, setKasseIdentity } from '../lib/kasse'
 import { restzeitText, usePinSperre } from '../lib/pin-sperre'
+import { GeraetFreigeben } from '../components/GeraetFreigeben'
 
 export function LoginPage() {
   const navigate    = useNavigate()
@@ -14,6 +15,8 @@ export function LoginPage() {
   const [fehler, setFehler]   = useState<string | null>(null)
   const inputRef              = useRef<HTMLInputElement>(null)
   const sperre                = usePinSperre()
+  // Anmeldung, die auf die Freigabe dieses Handys wartet (Kassen im Internet)
+  const [wartend, setWartend] = useState<{ kasseId: string; pin: string } | null>(null)
 
   // Kassen laden für den Setup-Schritt (mandantId aus URL-Param)
   const urlParams  = new URLSearchParams(window.location.search)
@@ -68,8 +71,9 @@ export function LoginPage() {
       }
       navigate('/', { replace: true })
     },
-    onError: (err) => {
+    onError: (err, eingabe) => {
       setPin('')
+      if (err instanceof ApiError && err.code === GERAET_FREIGABE_CODE) { setFehler(null); setWartend(eingabe); return }
       inputRef.current?.focus()
       // Zu viele Fehlversuche: Countdown statt Meldung — bis dahin prüft der Server nichts
       if (sperre.uebernimm(err)) { setFehler(null); return }
@@ -159,7 +163,7 @@ export function LoginPage() {
 
           {kassenQuery.isError && (
             <p className="text-center text-red-500 text-sm">
-              Kassenliste nicht erreichbar — ist das Gerät im Kassa-WLAN?
+              Kassenliste nicht erreichbar — {window.location.protocol === 'https:' ? 'hat das Gerät Internet?' : 'ist das Gerät im Kassa-WLAN?'}
               ({kassenQuery.error instanceof Error ? kassenQuery.error.message : 'Fehler'})
             </p>
           )}
@@ -183,6 +187,15 @@ export function LoginPage() {
           )}
         </div>
       </div>
+    )
+  }
+
+  if (wartend) {
+    return (
+      <GeraetFreigeben
+        onFreigegeben={() => { setWartend(null); anmelden(wartend.kasseId, wartend.pin) }}
+        onAbbrechen={() => setWartend(null)}
+      />
     )
   }
 

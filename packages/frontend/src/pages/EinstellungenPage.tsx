@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
-import { beginnFuer, formatiereIban, istGueltigeIban, normalisiereIban, type Artikel, type Kategorie, type SeeTyp } from '@kassa/shared'
+import { beginnFuer, domainAusHost, formatiereIban, istGueltigeIban, normalisiereIban, type Artikel, type Kategorie, type SeeTyp } from '@kassa/shared'
 import { druckerApi, druckerPoolApi, kdsGeraetApi, seeApi, downloadDepExport, healthApi, monitoringApi, mandantApi, stripeApi, kasseErweiterungApi, kategorieApi, artikelApi, tischplanApi, dbBackupApi, mandantUebergabeApi, belegApi, systemApi, rksvSelbsttestApi, type DbSicherungRow, type MonitoringStatus } from '../lib/api'
 import { FernwartungKarte } from '../components/FernwartungKarte'
 import { EinrichtungSeite } from '../components/einrichtung/EinrichtungSeite'
@@ -13,6 +13,7 @@ import { useServerHost, merkeServerHost } from '../lib/serverHost'
 import { geraeteBasis, geraeteBasisSicher, type GeraeteApp } from '../lib/geraeteAdressen'
 import { ladeLanHttpsInfo } from '../lib/lanHttps'
 import { LanHttpsKarte } from '../components/LanHttpsKarte'
+import { FreigegebeneGeraete, useGeraeteFreigabe } from '../components/FreigegebeneGeraete'
 import { getAuth, hasModul, tagesRegel } from '../lib/auth'
 import { heuteKalendertag } from '../lib/geschaeftstag'
 import { Field } from '../components/ui/Field'
@@ -2710,6 +2711,10 @@ function TerminalArtikelZeile({
 function GeraeteSektion() {
   const identity = getKasseIdentity()!
 
+  // Kassa unter einer Domain im Internet (https://kasse.<domain>): die Adressen stehen fest, WLAN und LAN-IP zählen nicht
+  const imInternet = domainAusHost(window.location.protocol, window.location.hostname) !== null
+  const freigabe   = useGeraeteFreigabe()
+
   // localhost taugt nicht für QR-Codes (das Handy würde sich selbst aufrufen).
   // Die Kette der besten Quellen liefert useServerHost — im Docker-Betrieb kann
   // das Backend die LAN-IP NICHT selbst ermitteln, dann muss sie einmal von
@@ -2743,6 +2748,8 @@ function GeraeteSektion() {
     queryFn:   kdsGeraetApi.token,
     staleTime: Infinity,
     retry:     false,
+    // Mit Gerätefreigabe gibt es keinen Zugang im QR-Code — der Bildschirm fragt nach dem Einrichtungs-Code
+    enabled:   freigabe.isError || freigabe.data?.aktiv === false,
   })
 
   // Label | App (Ports: lib/geraeteAdressen — Docker bzw. Dev-Server je nach Bundle,
@@ -2760,7 +2767,9 @@ function GeraeteSektion() {
     { label: 'SB-Terminal',   app: 'terminal', params: `?kasseId=${identity.kasseId}`, hinweis: 'Selbstbedienungs-Kiosk (diese Kasse)', modul: 'sbTerminal' },
     { label: 'Abholmonitor',  app: 'abholmonitor', params: `?kasseId=${identity.kasseId}`, hinweis: 'Wandbildschirm Abholung (diese Kasse)', modul: 'sbTerminal' },
   ]
-  const sichtbar = APPS.filter(a => !a.modul || hasModul(a.modul))
+  // Mit Gerätefreigabe (Zentralserver, ops/zentral) sind die Apps für Gäste am Eingang gesperrt
+  const gastApps: GeraeteApp[] = ['kundendisplay', 'gast', 'terminal', 'abholmonitor']
+  const sichtbar = APPS.filter(a => (!a.modul || hasModul(a.modul)) && !(freigabe.data?.aktiv && gastApps.includes(a.app)))
   // HTTPS im LAN aktiv → gesicherte Adressen (mit der IP des Zertifikats) für die Apps,
   // die einen gesicherten Eingang haben; abschaltbar für Geräte ohne Einrichtung.
   const lanSicher = !nurHttp && lanQ.data ? lanQ.data : null
@@ -2787,13 +2796,13 @@ function GeraeteSektion() {
           <h2 className="text-lg font-semibold text-ink">Geräte verbinden</h2>
           <p className="mt-1 text-sm text-ink-muted">
             Auf Handys und Displays wird nichts installiert — jedes Gerät öffnet einfach
-            seine Adresse im Browser (gleiches WLAN). QR-Code mit der Handy-Kamera
+            seine Adresse im Browser{imInternet ? '' : ' (gleiches WLAN)'}. QR-Code mit der Handy-Kamera
             scannen, Seite öffnen, fertig. Alle Geräte einer App nutzen dieselbe
             Adresse; unterschieden wird über den Login.
           </p>
         </div>
 
-        <div className="max-w-xs">
+        {!imInternet && <div className="max-w-xs">
           <Field label="Server-Adresse (für die QR-Codes)">
             <Input
               value={host}
@@ -2814,15 +2823,15 @@ function GeraeteSektion() {
               sie wird auf diesem Gerät gemerkt.
             </p>
           )}
-        </div>
+        </div>}
 
-        <LanHttpsKarte
+        {!imInternet && <LanHttpsKarte
           info={lanQ.data}
           geprueft={!lanQ.isPending}
           host={host}
           nurHttp={nurHttp}
           setNurHttp={setNurHttp}
-        />
+        />}
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {sichtbar.map(a => {
@@ -2861,7 +2870,7 @@ function GeraeteSektion() {
                       disabled={codeMut.isPending}
                       className="w-full rounded-lg border border-line px-2 py-1.5 text-xs font-medium text-ink-muted hover:border-brand-400 hover:text-brand-700 transition disabled:opacity-50"
                     >
-                      {codeMut.isPending ? '…' : 'Code für PC-Einrichtung (ohne Kamera)'}
+                      {codeMut.isPending ? '…' : freigabe.data?.aktiv ? 'Einrichtungs-Code erzeugen' : 'Code für PC-Einrichtung (ohne Kamera)'}
                     </button>
                   )
                 )}
@@ -2870,6 +2879,8 @@ function GeraeteSektion() {
           })}
         </div>
       </section>
+
+      <FreigegebeneGeraete />
 
       <section className="rounded-xl border border-line bg-panel p-6 space-y-3">
         <h2 className="text-base font-semibold text-ink">Wie eine App aufs Handy?</h2>
@@ -2888,8 +2899,9 @@ function GeraeteSektion() {
           </div>
         </div>
         <p className="text-xs text-ink-subtle">
-          Voraussetzung: Das Gerät ist im selben Netzwerk wie der Kassen-Rechner, und der
-          Rechner läuft. Docker oder eine Installation braucht es auf dem Gerät nicht.
+          {imInternet
+            ? 'Voraussetzung: Das Gerät hat Internet (WLAN oder Mobilfunk). Eine Installation braucht es auf dem Gerät nicht.'
+            : 'Voraussetzung: Das Gerät ist im selben Netzwerk wie der Kassen-Rechner, und der Rechner läuft. Docker oder eine Installation braucht es auf dem Gerät nicht.'}
         </p>
       </section>
     </>

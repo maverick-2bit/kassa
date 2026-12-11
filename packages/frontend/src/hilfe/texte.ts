@@ -654,7 +654,10 @@ export const HILFE_THEMEN: HilfeThema[] = [
       },
       {
         titel: 'Geräte',
-        schritte: ['QR-Codes für Kellner-Handys, Küchen-Bildschirm (KDS), Kundendisplay und Gast-Bestellung. Handy scannen, fertig.'],
+        schritte: [
+          'QR-Codes für Kellner-Handys, Küchen-Bildschirm (KDS), Kundendisplay und Gast-Bestellung. Handy scannen, fertig.',
+          'Nur wenn die Kassa im Internet läuft: „Freigegebene Geräte". Jedes neue Gerät braucht einmal einen Code — Name eingeben, „Code erzeugen", am neuen Gerät anmelden und den Code eintippen. Ist ein Gerät weg, hier „Sperren": Es ist sofort abgemeldet.',
+        ],
       },
       {
         titel: 'System',

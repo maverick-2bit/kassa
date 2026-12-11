@@ -1373,3 +1373,23 @@ export type {
   NetzScanErgebnis,
   NetzScanVorschlag,
 } from './schemas/netzscan.js'
+
+// Gerätefreigabe (Kassen im Internet)
+export {
+  GERAET_FREIGABE_CODE,
+  GeraeteArtSchema,
+  GeraeteCodeInputSchema,
+  GeraeteCodeEinloesenSchema,
+} from './schemas/geraete.js'
+export type {
+  GeraeteArt,
+  GeraeteCodeInput,
+  GeraeteCodeAntwort,
+  GeraeteEinloesenAntwort,
+  AppGeraet,
+  GeraeteListe,
+} from './schemas/geraete.js'
+
+// Adressen der Apps unter einer Domain (Caddy davor, Zentralserver)
+export { DOMAIN_APPS, domainAusHost, domainAdresse, belegLink } from './domain-adressen.js'
+export type { DomainApp } from './domain-adressen.js'

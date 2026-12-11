@@ -93,7 +93,7 @@ export const setupRoute: FastifyPluginAsync<SetupRoutePluginOptions> = async (fa
       let angemeldet = false
       try { await request.jwtVerify(); angemeldet = true } catch { /* kein gültiges Token */ }
       // Geräte-Token (KDS, Einlass) sind keine Anmeldung eines Benutzers
-      if (angemeldet && !request.user.typ
+      if (angemeldet && !request.user.typ && await fastify.geraeteFreigabe.erlaubt(request.user)
           && await istAktiverBetreiber(db, request.user.sub, request.user.mandantId)) {
         return { erlaubnis: 'betreiber', userId: request.user.sub, mandantId: request.user.mandantId }
       }
@@ -128,7 +128,11 @@ export const setupRoute: FastifyPluginAsync<SetupRoutePluginOptions> = async (fa
         return reply.status(400).send(fehlerAntwort(meldung))
       }
 
-      const result = await fuehreSetupDurch(parsed.data, opts.deps, undefined, berechtigt.erlaubnis)
+      const result = await fuehreSetupDurch(parsed.data, {
+        ...opts.deps,
+        // Kassa im Internet: gleich mit 6-stelligen PINs beginnen (umstellbar in der Benutzerverwaltung)
+        ...(fastify.geraeteFreigabe.aktiv && { pinLaenge: 6 as const }),
+      }, undefined, berechtigt.erlaubnis)
       if (!result.erfolgreich) {
         return reply.status(400).send(result)
       }

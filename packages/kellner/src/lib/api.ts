@@ -22,6 +22,7 @@ import type {
   TischplanBereich,
   KasseArtikelLayout,
   SpracheBestellungErgebnis,
+  GeraeteEinloesenAntwort,
 } from '@kassa/shared'
 import { getToken, clearAuth } from './auth'
 
@@ -44,7 +45,7 @@ export class ApiError extends Error {
 }
 
 /** Anmelde-Aufrufe: ein 401 heißt dort „PIN falsch", nicht „Sitzung abgelaufen". */
-const ANMELDE_PFADE = ['/api/auth/pin-login']
+const ANMELDE_PFADE = ['/api/auth/pin-login', '/api/geraete/einloesen']
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const token = getToken()
@@ -96,6 +97,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const authApi = {
   pinLogin: (input: { kasseId: string; pin: string; geraetToken?: string }) =>
     request<LoginResponse>('POST', '/api/auth/pin-login', input),
+  /** Öffentlich: Code zur Gerätefreigabe einlösen (Kassen im Internet) */
+  geraetFreigeben: (code: string) => request<GeraeteEinloesenAntwort>('POST', '/api/geraete/einloesen', { code }),
   /** Öffentlich: Ziffernzahl der PINs des Betriebs (4 oder 6) — fürs PIN-Feld vor dem Login */
   pinInfo:  (kasseId: string) =>
     request<{ pinLaenge: 4 | 6 }>('GET', `/api/auth/pin-info?kasseId=${encodeURIComponent(kasseId)}`),
