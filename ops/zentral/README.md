@@ -58,7 +58,8 @@ sh kunde.sh neu berta berta.kassa.example.at
    ```
    Solange sie zu ist, kann niemand die neue Kassa für sich einrichten. `sh kunde.sh liste` zeigt, wo sie offen steht.
 3. Gleich danach am ersten Gerät **mit E-Mail und Passwort** anmelden: Dieses Gerät ist damit freigegeben.
-4. Beleg-Modus der Kasse auf „digital" stellen (Einstellungen → Beleg & Layout). PINs haben hier 6 Ziffern.
+4. Unter Einstellungen → Kassen & Drucker je Kasse die Belegausgabe auf „digital" stellen und das **KDS einschalten** —
+   ohne KDS und ohne Drucker hat „Bonieren" kein Ziel und meldet einen Fehler. PINs haben hier 6 Ziffern.
 
 ## Geräte freigeben
 

@@ -1,4 +1,4 @@
-import Fastify, { LogController, type FastifyInstance } from 'fastify'
+import Fastify, { LogController, type FastifyInstance, type FastifyRequest } from 'fastify'
 import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
@@ -125,6 +125,16 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
   const fastify = Fastify({
     logger: {
       level: deps.config.LOG_LEVEL,
+      // Adresse ohne Abfrage-Teil: Ereignis-Ströme (EventSource) tragen ihren Zugang als ?token=… — er gehört nicht ins Log
+      serializers: {
+        req: (req: FastifyRequest) => ({
+          method:        req.method,
+          url:           req.url.split('?', 1)[0]!,
+          host:          req.host,
+          remoteAddress: req.ip,
+          ...(req.socket?.remotePort !== undefined && { remotePort: req.socket.remotePort }),
+        }),
+      },
       ...(deps.logStream && { stream: deps.logStream }),
     },
     // Request-Logzeilen ("incoming request" / "request completed") nur außerhalb
