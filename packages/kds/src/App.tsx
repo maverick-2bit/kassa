@@ -139,7 +139,7 @@ function SetupScreen({ vorhandenerToken, onSave }: { vorhandenerToken: string; o
                 onKeyDown={e => e.key === 'Enter' && verbinden()}
                 inputMode="numeric"
                 placeholder="000000"
-                className="flex-1 bg-panel-2 text-ink rounded-xl px-4 py-3 text-xl font-mono font-black tracking-[0.25em] text-center border border-line focus:outline-none focus:border-line-strong"
+                className="min-w-0 flex-1 bg-panel-2 text-ink rounded-xl px-4 py-3 text-xl font-mono font-black tracking-[0.25em] text-center border border-line focus:outline-none focus:border-line-strong"
               />
               <button
                 onClick={verbinden}
