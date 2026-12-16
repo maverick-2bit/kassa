@@ -286,6 +286,11 @@ function Header({ eingeklappt, onUmschalten, vollbild, onVollbild }: {
 
   const gruppen = auth ? baueNavGruppen() : []
 
+  // Handy: die Menüleiste passt nicht in eine Zeile — ☰ klappt die Menüpunkte untereinander auf
+  const schmal = useSchmal()
+  const [mobilOffen, setMobilOffen] = useState(false)
+  useEffect(() => { setMobilOffen(false) }, [location.pathname])
+
   if (eingeklappt && auth) {
     const identity = getKasseIdentity()
     const kasse    = identity ? auth.kassen.find(k => k.id === identity.kasseId) : null
@@ -309,7 +314,7 @@ function Header({ eingeklappt, onUmschalten, vollbild, onVollbild }: {
             {vollbild ? '⤡ Vollbild beenden' : '⤢ Vollbild'}
           </button>
           <div className="flex-1" />
-          <span className="text-xs text-white/70 select-none">
+          <span className="hidden sm:inline text-xs text-white/70 select-none">
             {auth.user.name}
             {kasse && umschaltKassen.length < 2 && <> · Kasse: <span className="font-mono">{kasse.bezeichnung || kasse.kassenId}</span></>}
           </span>
@@ -318,6 +323,88 @@ function Header({ eingeklappt, onUmschalten, vollbild, onVollbild }: {
           <KassenUmschalter kompakt />
           <UpdateHinweis>{null}</UpdateHinweis>
         </div>
+      </header>
+    )
+  }
+
+  if (schmal && auth) {
+    return (
+      <header className="bg-header text-white border-b border-black/20 sticky top-0 z-20" data-testid="kopf-schmal">
+        <div className="px-3 py-2 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMobilOffen(o => !o)}
+            aria-expanded={mobilOffen}
+            aria-label={mobilOffen ? 'Menü schließen' : 'Menü öffnen'}
+            data-testid="mobil-menue-knopf"
+            className="flex h-10 items-center gap-2 rounded-md px-2 text-white hover:bg-white/10"
+          >
+            <span className="text-xl leading-none" aria-hidden="true">{mobilOffen ? '✕' : '☰'}</span>
+            <span className="font-semibold">Kassa</span>
+          </button>
+          <div className="flex-1 min-w-0" />
+          <JahresbelegHeaderChip />
+          <UpdateHinweis>{null}</UpdateHinweis>
+          <HilfeKnopf />
+        </div>
+        {mobilOffen && (
+          <div
+            className="border-t border-white/15 px-3 pb-4 max-h-[calc(100dvh-3.5rem)] overflow-y-auto overscroll-contain"
+            data-testid="mobil-menue"
+          >
+            <div className="flex items-center gap-3 py-3 border-b border-white/15">
+              <div className="flex-1 min-w-0 text-sm">
+                {istPinKonto(auth.user.email)
+                  ? <p className="font-medium text-white truncate">{auth.user.name}</p>
+                  : (
+                    <button
+                      type="button"
+                      onClick={() => setPasswortOffen(true)}
+                      className="font-medium text-white hover:underline truncate"
+                      data-testid="kopf-benutzer"
+                    >
+                      {auth.user.name} · Passwort ändern
+                    </button>
+                  )}
+                <MandantenUmschalter />
+              </div>
+              <ThemeToggle />
+            </div>
+            <div className="pt-2">
+              <KassenUmschalter />
+            </div>
+            {hasBerechtigung('belege.lesen') && (
+              <div className="pt-2">
+                <MobilLink to="/dashboard">Dashboard</MobilLink>
+              </div>
+            )}
+            {gruppen.map(g => (
+              <div key={g.label} className="pt-3">
+                <p className="px-2 text-[11px] font-semibold uppercase tracking-wide text-white/50">{g.label}</p>
+                <div className="mt-1 grid grid-cols-2 gap-1">
+                  {g.items.map(i => <MobilLink key={i.to} to={i.to}>{i.label}</MobilLink>)}
+                </div>
+              </div>
+            ))}
+            <div className="mt-4 flex gap-2 border-t border-white/15 pt-3">
+              <button
+                type="button"
+                onClick={() => { setMobilOffen(false); onVollbild() }}
+                className="flex-1 rounded-md bg-white/10 px-3 py-2 text-sm text-white hover:bg-white/20"
+              >
+                ⤢ Vollbild
+              </button>
+              <button
+                type="button"
+                onClick={logout}
+                className="flex-1 rounded-md bg-white/10 px-3 py-2 text-sm text-white hover:bg-white/20"
+              >
+                Abmelden
+              </button>
+            </div>
+          </div>
+        )}
+        <PasswortAendernDialog open={passwortOffen} onClose={() => setPasswortOffen(false)} />
       </header>
     )
   }
@@ -463,6 +550,38 @@ function JahresbelegHeaderChip() {
       </svg>
       Jahresbeleg
     </Link>
+  )
+}
+
+/** Schmaler Bildschirm (Handy): unter md — dort passt die Menüleiste nicht in eine Zeile */
+const SCHMAL_ABFRAGE = '(max-width: 767px)'
+
+function useSchmal(): boolean {
+  const [schmal, setSchmal] = useState<boolean>(() => window.matchMedia?.(SCHMAL_ABFRAGE).matches === true)
+  useEffect(() => {
+    const mq = window.matchMedia?.(SCHMAL_ABFRAGE)
+    if (!mq) return
+    const aendern = () => setSchmal(mq.matches)
+    aendern()
+    mq.addEventListener('change', aendern)
+    return () => mq.removeEventListener('change', aendern)
+  }, [])
+  return schmal
+}
+
+/** Eintrag im aufgeklappten Handy-Menü — groß genug zum Tippen */
+function MobilLink({ to, children }: { to: string; children: string }) {
+  return (
+    <NavLink
+      to={to}
+      className={({ isActive }) =>
+        `block rounded-md px-2 py-2.5 text-sm transition ${
+          isActive ? 'bg-white/20 text-white font-medium' : 'text-white/80 hover:text-white hover:bg-white/10'
+        }`
+      }
+    >
+      {children}
+    </NavLink>
   )
 }
 
