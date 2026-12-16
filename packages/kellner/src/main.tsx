@@ -21,7 +21,11 @@ import { uebernimmEinrichtungsLink } from './lib/kasse'
 uebernimmEinrichtungsLink(window.location.search)
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, staleTime: 10_000 } },
+  defaultOptions: {
+    queries: { retry: 1, staleTime: 10_000 },
+    // Ohne Netz NICHT still anhalten (Knopf drehte endlos): sofort senden, dann scheitert es sichtbar
+    mutations: { networkMode: 'always' },
+  },
 })
 
 createRoot(document.getElementById('root')!).render(

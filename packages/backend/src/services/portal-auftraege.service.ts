@@ -16,7 +16,7 @@ import type { Db } from '../db/client.js'
 import type { Config } from '../config.js'
 import { portalAuftraegeErledigt } from '../db/schema.js'
 import { logAudit } from './audit.service.js'
-import { fuehreAuftragAus } from './portal-auftrag-ausfuehrung.js'
+import { fuehreAuftragAus, type ZugangsOptionen } from './portal-auftrag-ausfuehrung.js'
 import type { ScanOptionen } from './netzscan/netzscan.service.js'
 import { pruefeAuftrag, type RohAuftrag } from './portal-auftrag-pruefung.js'
 import { portalAktiv } from './portal-melder.service.js'
@@ -28,7 +28,8 @@ type Logger = {
 }
 
 export type AuftraegeConfig = Pick<Config, 'PORTAL_URL' | 'PORTAL_TOKEN' | 'PORTAL_AUFTRAEGE_AKTIV' | 'PORTAL_AUFTRAG_OEFFENTLICH'>
-  & Partial<Pick<Config, 'PORTAL_NETZSCAN_AKTIV'>>
+  & Partial<Pick<Config, 'PORTAL_NETZSCAN_AKTIV' | 'PORTAL_BENUTZER_AKTIV' | 'GERAETE_FREIGABE' | 'JWT_SECRET'
+    | 'SMTP_HOST' | 'SMTP_PORT' | 'SMTP_USER' | 'SMTP_PASS' | 'SMTP_FROM' | 'CORS_ORIGIN'>>
 
 const TIMEOUT_MS = 30_000
 
@@ -103,7 +104,19 @@ export async function holeUndFuehreAus(db: Db, config: AuftraegeConfig, log?: Lo
       art = geprueft.auftrag.aktion.art
       mandantId = geprueft.auftrag.mandantId
       try {
-        ergebnis = await fuehreAuftragAus(db, geprueft.auftrag, { netzscanAktiv: config.PORTAL_NETZSCAN_AKTIV === true, ...(opt.scan ? { scan: opt.scan } : {}) })
+        ergebnis = await fuehreAuftragAus(db, geprueft.auftrag, {
+          netzscanAktiv: config.PORTAL_NETZSCAN_AKTIV === true,
+          zugang: {
+            aktiv:           config.PORTAL_BENUTZER_AKTIV === true && !!config.JWT_SECRET,
+            geraeteFreigabe: config.GERAETE_FREIGABE === true,
+            jwtSecret:       config.JWT_SECRET ?? '',
+            mail: {
+              SMTP_HOST: config.SMTP_HOST, SMTP_PORT: config.SMTP_PORT ?? 587, SMTP_USER: config.SMTP_USER,
+              SMTP_PASS: config.SMTP_PASS, SMTP_FROM: config.SMTP_FROM, CORS_ORIGIN: config.CORS_ORIGIN ?? '',
+            } as NonNullable<ZugangsOptionen['mail']>,
+          },
+          ...(opt.scan ? { scan: opt.scan } : {}),
+        })
       } catch (err) {
         log?.error({ err }, `Portal-Auftrag ${roh.id} fehlgeschlagen`)
         ergebnis = { status: 'fehlgeschlagen', zusammenfassung: 'Der Auftrag konnte nicht ausgeführt werden (Einzelheiten im Protokoll der Box).', zeilen: [] }

@@ -600,13 +600,19 @@ export const HILFE_THEMEN: HilfeThema[] = [
     titel: 'Benutzer',
     zweck: 'Wer darf mit der Kassa arbeiten und was darf er?',
     pfade: ['/benutzer'],
-    stichworte: ['pin', 'berechtigung', 'rolle', 'mitarbeiter'],
+    stichworte: ['pin', 'berechtigung', 'rolle', 'mitarbeiter', 'passwort', 'passwort vergessen', 'zurücksetzen'],
     schritte: [
       '„+ Neuer Benutzer": Name eintragen, Rolle und Berechtigungen wählen.',
       'Personal meldet sich mit einer PIN an (zweimal eingeben); Chefs können sich mit E-Mail und Passwort anmelden.',
+      'Passwort leer lassen: die Kassa erzeugt ein vorläufiges und zeigt es einmal an (auf Wunsch per Mail). Bei der ersten Anmeldung legt die Person ein eigenes fest.',
+      '„Passwort zurücksetzen": neues vorläufiges Passwort für jemanden, der seines vergessen hat — seine laufenden Anmeldungen enden sofort.',
       '„Kassen-Zuordnung": festlegen, an welchen Kassen der Benutzer arbeiten darf.',
     ],
-    tipps: ['Wer einen Menüpunkt nicht sieht, hat dafür keine Berechtigung.'],
+    tipps: [
+      'Wer einen Menüpunkt nicht sieht, hat dafür keine Berechtigung.',
+      'Passwort vergessen? Auf der Anmeldeseite „Passwort vergessen?" — die Kassa schickt einen Link, der 30 Minuten gilt (nur wenn der Mailversand eingerichtet ist).',
+      'Eigenes Passwort ändern: oben rechts auf den eigenen Namen tippen.',
+    ],
   },
   {
     id: 'zeiterfassung',
@@ -654,7 +660,10 @@ export const HILFE_THEMEN: HilfeThema[] = [
       },
       {
         titel: 'Geräte',
-        schritte: ['QR-Codes für Kellner-Handys, Küchen-Bildschirm (KDS), Kundendisplay und Gast-Bestellung. Handy scannen, fertig.'],
+        schritte: [
+          'QR-Codes für Kellner-Handys, Küchen-Bildschirm (KDS), Kundendisplay und Gast-Bestellung. Handy scannen, fertig.',
+          'Nur wenn die Kassa im Internet läuft: „Freigegebene Geräte". Jedes neue Gerät braucht einmal einen Code — Name eingeben, „Code erzeugen", am neuen Gerät anmelden und den Code eintippen. Ist ein Gerät weg, hier „Sperren": Es ist sofort abgemeldet.',
+        ],
       },
       {
         titel: 'System',

@@ -366,7 +366,7 @@ function TabWarengruppen({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <p className="text-sm text-ink-muted">
           Reihenfolge per Drag&nbsp;&amp;&nbsp;Drop oder ↑/↓ anpassen — nur innerhalb derselben
           Elterngruppe (gilt für alle Kassen). Sichtbarkeit ist pro Kasse einstellbar: <strong>Jede
@@ -1160,7 +1160,8 @@ export function PosKonfigPage() {
       )}
 
       {/* Tab-Navigation */}
-      <div className="flex gap-1 rounded-xl bg-panel-2 p-1">
+      {/* Am Handy brechen die Reiter um, statt die Seite zu verbreitern */}
+      <div className="flex flex-wrap gap-1 rounded-xl bg-panel-2 p-1">
         {tabs.map(t => (
           <button
             key={t.key}

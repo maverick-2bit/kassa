@@ -23,6 +23,8 @@ import { hashPassword } from './auth.service.js'
 import { X509Certificate } from 'node:crypto'
 
 export interface SetupServiceDeps {
+  /** PIN-Länge des neuen Betriebs (Standard: Vorgabe der Datenbank, 4) */
+  pinLaenge?: 4 | 6 | undefined
   db:               Db
   masterPassphrase: string
   /**
@@ -165,6 +167,7 @@ export async function fuehreSetupDurch(
     const [mandant] = await tx.insert(mandanten).values({
       firmenname:          input.firmenname,
       uid:                 input.uid,
+      ...(deps.pinLaenge && { pinLaenge: deps.pinLaenge }),
       modulGastroAktiv:         input.module?.gastro         ?? true,
       modulAngeboteAktiv:       input.module?.angebote       ?? false,
       modulMergeportAktiv:      input.module?.mergeport      ?? false,

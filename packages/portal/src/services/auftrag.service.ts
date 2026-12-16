@@ -8,13 +8,14 @@
  * Nur ein noch nicht abgeholter Auftrag lässt sich zurücknehmen — danach kann die Box ihn schon ausführen.
  */
 
-import { randomUUID } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
+import bcrypt from 'bcryptjs'
 import { and, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import {
   layoutGroesse, leseScanBereiche,
-  type AuftragAnlegen, type AuftragAktion, type AuftragArt, type AuftragEintrag, type AuftragErgebnis,
+  type AuftragAngelegt, type AuftragAnlegen, type AuftragAktion, type AuftragArt, type AuftragEintrag, type AuftragErgebnis,
   type AuftragStatus, type AuftragZiel, type PortalAuftrag, type PortalMeldung, type Vorlage, type VorlageAnlegen,
-  AUFTRAG_SCHEMA,
+  AUFTRAG_SCHEMA, ZUGANGS_ARTEN,
 } from '@kassa/shared'
 import type { Db } from '../db/client.js'
 import { portalAuftraege, portalBetriebe, portalBoxen, portalVorlagen } from '../db/schema.js'
@@ -106,8 +107,24 @@ export async function listeZiele(db: Db): Promise<AuftragZiel[]> {
 // Aufträge anlegen
 // ---------------------------------------------------------------------------
 
-function titelFuer(aktion: AuftragAktion, vorlage?: Vorlage): string {
+/** Gültigkeit von Zugangs-Aufträgen: kurz — ein Passwort oder Code soll nicht tagelang auf die Box warten */
+export const ZUGANG_GUELTIG_MINUTEN = 30
+
+/** Wie das Erstpasswort der Kassa: drei Vierergruppen ohne verwechselbare Zeichen (0/O, 1/l/I) */
+const PASSWORT_ZEICHEN = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'
+export function erzeugeVorlaeufigesPasswort(): string {
+  const gruppe = () => Array.from({ length: 4 }, () => PASSWORT_ZEICHEN[randomInt(PASSWORT_ZEICHEN.length)]).join('')
+  return `${gruppe()}-${gruppe()}-${gruppe()}`
+}
+
+function titelFuer(aktion: AuftragAktion, vorlage?: Vorlage, person?: string): string {
   switch (aktion.art) {
+    case 'passwort-vorlaeufig':
+      return `${aktion.pflicht ? 'Vorläufiges Passwort' : 'Neues Passwort'} für ${person ?? 'Benutzer'}`.slice(0, 300)
+    case 'passwort-link':
+      return `Passwort-Link per Mail an ${person ?? 'Benutzer'}`.slice(0, 300)
+    case 'geraete-code':
+      return `Geräte-Code für „${aktion.name}"`.slice(0, 300)
     case 'layout-anwenden':
       return vorlage ? `Layout „${vorlage.name}" (${vorlage.gruppen} Gruppen, ${vorlage.artikel} Artikel)` : 'Layout anwenden'
     case 'bonierdrucker-anlegen':
@@ -123,7 +140,7 @@ function titelFuer(aktion: AuftragAktion, vorlage?: Vorlage): string {
 
 export async function legeAuftragAn(
   db: Db, einstellungen: AuftragEinstellungen, benutzer: string, eingabe: AuftragAnlegen, jetzt: Date,
-): Promise<AuftragEintrag> {
+): Promise<AuftragAngelegt> {
   if (einstellungen.schluessel === '') {
     throw new PortalFehler(409, 'Auf dem Portal ist kein Signaturschlüssel eingerichtet (PORTAL_AUFTRAG_SCHLUESSEL). Ohne ihn lassen sich keine Aufträge anlegen.', 'kein_schluessel')
   }
@@ -151,6 +168,21 @@ export async function legeAuftragAn(
 
   let aktion: AuftragAktion
   let vorlage: Vorlage | undefined
+  let person: string | undefined
+  const einmalig: NonNullable<AuftragAngelegt['einmalig']> = {}
+
+  /** Konto aus der letzten Meldung: nur gemeldete, aktive Konten mit E-Mail (PIN-Konten haben kein Passwort) */
+  const konto = (userId: string) => {
+    if (!mandant.benutzer) {
+      throw new PortalFehler(409, 'Diese Box meldet keine Benutzer. Auf der Box muss PORTAL_BENUTZER_AKTIV=true gesetzt sein.', 'benutzer_aus')
+    }
+    const k = mandant.benutzer.find(u => u.id === userId)
+    if (!k) throw new PortalFehler(404, 'Diesen Benutzer hat die Box nicht gemeldet.', 'benutzer_unbekannt')
+    if (!k.aktiv) throw new PortalFehler(409, 'Der Benutzer ist deaktiviert.', 'benutzer_inaktiv')
+    if (!k.email) throw new PortalFehler(400, 'Das Konto meldet sich nur mit PIN an und hat kein Passwort.', 'pin_konto')
+    return k
+  }
+
   switch (eingabe.art) {
     case 'layout-anwenden': {
       const [zeile] = await db.select().from(portalVorlagen).where(eq(portalVorlagen.id, eingabe.vorlageId)).limit(1)
@@ -177,24 +209,52 @@ export async function legeAuftragAn(
       aktion = { art: 'netz-scannen', bereiche: gelesen.bereiche.map(b => b.netz) }
       break
     }
+    case 'passwort-vorlaeufig': {
+      const k = konto(eingabe.userId)
+      person = `${k.name} (${k.email})`
+      // Selbst eingegebenes Passwort kennt die Person am Portal schon — nur ein erzeugtes wird (einmal) gezeigt
+      const passwort = eingabe.passwort ?? erzeugeVorlaeufigesPasswort()
+      if (!eingabe.passwort) einmalig.passwort = passwort
+      aktion = { art: 'passwort-vorlaeufig', userId: k.id, passwortHash: await bcrypt.hash(passwort, 10), pflicht: eingabe.pflicht }
+      break
+    }
+    case 'passwort-link': {
+      const k = konto(eingabe.userId)
+      person = `${k.name} (${k.email})`
+      aktion = { art: 'passwort-link', userId: k.id }
+      break
+    }
+    case 'geraete-code': {
+      if (mandant.geraeteFreigabe !== true) {
+        throw new PortalFehler(409, 'Bei dieser Box ist die Gerätefreigabe aus (oder sie meldet keine Zugänge) — ein Code ist nicht nötig.', 'freigabe_aus')
+      }
+      const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
+      einmalig.code = code
+      aktion = { art: 'geraete-code', code, name: eingabe.name }
+      break
+    }
   }
 
   const id = randomUUID()
-  const gueltigBis = new Date(jetzt.getTime() + einstellungen.gueltigStunden * 3_600_000)
+  const zugang = ZUGANGS_ARTEN.includes(aktion.art)
+  const gueltigBis = new Date(jetzt.getTime() + (zugang
+    ? Math.min(ZUGANG_GUELTIG_MINUTEN * 60_000, einstellungen.gueltigStunden * 3_600_000)
+    : einstellungen.gueltigStunden * 3_600_000))
   const auftrag: PortalAuftrag = {
     schema: AUFTRAG_SCHEMA, id, boxTokenHash: box.tokenHash, mandantId: eingabe.mandantId,
     erstelltAm: jetzt.toISOString(), gueltigBis: gueltigBis.toISOString(), aktion,
   }
   const inhalt = JSON.stringify(auftrag)
   const signatur = signiereAuftrag(einstellungen.schluessel, inhalt)
-  const titel = titelFuer(aktion, vorlage)
+  const titel = titelFuer(aktion, vorlage, person)
 
   const [zeile] = await db.insert(portalAuftraege).values({
     id, boxId: box.id, mandantId: eingabe.mandantId, art: aktion.art, titel, inhalt, signatur,
     erstelltAm: jetzt, erstelltVon: benutzer, gueltigBis,
   }).returning()
   if (!zeile) throw new Error('Auftrag nicht angelegt')
-  return zuEintrag(zeile, { boxName: box.name, betriebName: box.betriebName, mandantName: mandant.firmenname })
+  const eintrag = zuEintrag(zeile, { boxName: box.name, betriebName: box.betriebName, mandantName: mandant.firmenname })
+  return Object.keys(einmalig).length > 0 ? { ...eintrag, einmalig } : eintrag
 }
 
 // ---------------------------------------------------------------------------

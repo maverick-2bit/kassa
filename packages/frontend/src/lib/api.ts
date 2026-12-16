@@ -1,5 +1,13 @@
 import type { BonProblem } from '@kassa/shared'
 import type {
+  ErstPasswort,
+  PasswortAendernAntwort,
+  PasswortAendernInput,
+  PasswortNeuInput,
+  PasswortVergessenAntwort,
+  UserAngelegt,
+} from '@kassa/shared'
+import type {
   LayoutBericht,
   LayoutExport,
   DienstplanSchichtInput,
@@ -190,12 +198,24 @@ import type {
   ArtikelSynonymeErgebnis,
   NetzScanErgebnis,
   NetzScanVorschlag,
+  GeraeteCodeAntwort,
+  GeraeteCodeInput,
+  GeraeteEinloesenAntwort,
+  GeraeteListe,
 } from '@kassa/shared'
 import { getToken, handleUnauthorized } from './auth.js'
 
 // ---------------------------------------------------------------------------
 // Generischer Fetcher
 // ---------------------------------------------------------------------------
+
+/**
+ * Keine Antwort vom Server: Netz weg, Flugmodus, hängendes WLAN (Zeitlimit). Bewusst KEIN ApiError — Aufrufer
+ * unterscheiden daran „ohne Antwort" (vielleicht doch gebucht) von einer Ablehnung durch den Server.
+ */
+export class VerbindungsFehler extends Error {
+  constructor(message: string) { super(message); this.name = 'VerbindungsFehler' }
+}
 
 export class ApiError extends Error {
   constructor(
@@ -233,7 +253,10 @@ import type {
   EinkaufBestellungUpdate,
 } from '@kassa/shared'
 
-async function request<T>(method: string, path: string, body?: unknown, zusatzHeader?: Record<string, string>): Promise<T> {
+async function request<T>(
+  method: string, path: string, body?: unknown, zusatzHeader?: Record<string, string>,
+  opt: { zeitlimitMs?: number } = {},
+): Promise<T> {
   const token = getToken()
   // Content-Type NUR bei tatsächlichem Body setzen. Sonst wirft Fastify bei
   // body-losen POST/DELETE (Testdruck, Löschen …) FST_ERR_CTP_EMPTY_JSON_BODY
@@ -242,11 +265,24 @@ async function request<T>(method: string, path: string, body?: unknown, zusatzHe
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers['Authorization'] = `Bearer ${token}`
 
-  const res = await fetch(path, {
-    method,
-    headers,
-    ...(body !== undefined && { body: JSON.stringify(body) }),
-  })
+  // Zeitlimit nur, wo es angegeben ist: ein hängendes WLAN lässt fetch sonst minutenlang warten
+  const abbruch = opt.zeitlimitMs ? new AbortController() : null
+  const uhr = abbruch ? setTimeout(() => abbruch.abort(), opt.zeitlimitMs) : null
+  let res: Response
+  try {
+    res = await fetch(path, {
+      method,
+      headers,
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+      ...(abbruch && { signal: abbruch.signal }),
+    })
+  } catch {
+    throw new VerbindungsFehler(abbruch?.signal.aborted
+      ? 'Die Kassa antwortet nicht (Netz zu langsam oder weg). Bitte erneut versuchen.'
+      : 'Keine Verbindung zur Kassa — das geht erst wieder, wenn das Netz zurück ist.')
+  } finally {
+    if (uhr) clearTimeout(uhr)
+  }
 
   if (res.status === 401) {
     handleUnauthorized()
@@ -352,6 +388,15 @@ export const mandantUebergabeApi = {
     for (let i = 0; i < bytes.length; i += 0x8000) binaer += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
     return request<{ name: string; tabellen: number; zeilen: number }>('POST', '/api/mandant-uebergabe/import', { passwort, datei: btoa(binaer) })
   },
+}
+
+/** Gerätefreigabe (Kassen im Internet) — auf Kassen vor Ort meldet die Liste aktiv=false */
+export const geraeteApi = {
+  liste:     () => request<GeraeteListe>('GET', '/api/geraete'),
+  code:      (input: GeraeteCodeInput) => request<GeraeteCodeAntwort>('POST', '/api/geraete/code', input),
+  sperren:   (id: string) => request<{ erfolgreich: boolean }>('POST', `/api/geraete/${id}/sperren`),
+  /** Öffentlich: am neuen Gerät, vor der Anmeldung */
+  einloesen: (code: string) => request<GeraeteEinloesenAntwort>('POST', '/api/geraete/einloesen', { code }),
 }
 
 export const kdsGeraetApi = {
@@ -596,6 +641,15 @@ export const authApi = {
   me:       () =>
     request<{ user: LoginResponse['user']; mandant: LoginResponse['mandant']; kassen: LoginResponse['kassen'] }>(
       'GET', '/api/auth/me'),
+  /** Öffentlich: Link zum Zurücksetzen per Mail — immer dieselbe Antwort, ob es die Adresse gibt oder nicht */
+  passwortVergessen: (email: string) =>
+    request<PasswortVergessenAntwort>('POST', '/api/auth/passwort-vergessen', { email }),
+  /** Öffentlich: neues Passwort mit dem Schlüssel aus dem Link setzen */
+  passwortNeu: (input: PasswortNeuInput) =>
+    request<{ ok: true }>('POST', '/api/auth/passwort-neu', input),
+  /** Eigenes Passwort ändern — liefert einen frischen Token (die bisherigen gelten nicht mehr) */
+  passwortAendern: (input: PasswortAendernInput) =>
+    request<PasswortAendernAntwort>('POST', '/api/auth/passwort-aendern', input),
 }
 
 // ---------------------------------------------------------------------------
@@ -973,7 +1027,9 @@ export const kdsApi = {
 
 export const bonierApi = {
   bonieren: (input: BonierungInput) =>
-    request<BonierungErgebnis>('POST', '/api/bestellung/bonieren', input),
+    // Zeitlimit: hängt das WLAN, soll der Kellner es nach Sekunden erfahren, nicht nach Minuten.
+    // „Nochmal senden" ist sicher — dieselbe bestellId legt keine zweite Bestellung an.
+    request<BonierungErgebnis>('POST', '/api/bestellung/bonieren', input, undefined, { zeitlimitMs: 15_000 }),
 }
 
 /**
@@ -1178,7 +1234,10 @@ export const userApi = {
   list:       () =>
     request<User[]>('GET', '/api/users'),
   create:     (input: UserCreateInput) =>
-    request<User>('POST', '/api/users', input),
+    request<UserAngelegt>('POST', '/api/users', input),
+  /** Neues Erstpasswort (muss bei der nächsten Anmeldung geändert werden) — auf Wunsch per Mail */
+  passwortZuruecksetzen: (id: string, perMail: boolean) =>
+    request<ErstPasswort>('POST', `/api/users/${id}/passwort-zuruecksetzen`, { perMail }),
   update:     (id: string, input: UserUpdateInput) =>
     request<User>('PUT', `/api/users/${id}`, input),
   deactivate: (id: string) =>

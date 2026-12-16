@@ -22,3 +22,6 @@ ops/fernwartung*.local.json
 # Mutationstests (Stryker)
 .stryker-tmp/
 packages/rksv/reports/
+
+# Zentralserver: Daten der Kunden (Geheimnisse, Sicherungen, erzeugte Adressen)
+ops/zentral/kunden/

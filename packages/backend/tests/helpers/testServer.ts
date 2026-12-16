@@ -71,6 +71,7 @@ export async function buildTestServer(db: Db, opts: BuildTestServerOptions = {})
       LOG_LEVEL:         'fatal',
       CORS_ORIGIN:       '*',
       NODE_ENV:          'test',
+      GERAETE_FREIGABE:  false,
       MONITORING_TOKEN:  'test-monitoring-token',
       SETUP_TOKEN:       TEST_SETUP_TOKEN,
       LOGIN_RATE_LIMIT_MAX: 10,

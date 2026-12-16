@@ -8,7 +8,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AUFTRAG_ARTEN, type AuftragAnlegen, type AuftragArt, type AuftragEintrag, type AuftragZiel, type ScanGeraet, type Vorlage } from '@kassa/shared'
+import { AUFTRAG_ARTEN, ZUGANGS_ARTEN, type AuftragAnlegen, type AuftragArt, type AuftragEintrag, type AuftragZiel, type ScanGeraet, type Vorlage } from '@kassa/shared'
 import { api } from '../lib/sitzung'
 import {
   artName, auftragStand, druckerZeilenAus, geaenderteKassen, geraetBeschreibung, laesstSichZuruecknehmen, leseLayoutDatei, portName,
@@ -120,7 +120,7 @@ function AuftragDialog({ ziele, vorlagen, start, onClose }: { ziele: AuftragZiel
       const b = pruefeBereiche(bereiche)
       if (!b.ok) return setEingabeFehler(b.fehler)
       anlegen.mutate({ art, ...basis, bereiche: b.bereiche })
-    } else {
+    } else if (art === 'kassen-benennen') {
       const liste = geaenderteKassen(ziel, kassen)
       if (liste.length === 0) return setEingabeFehler('Keine geänderte Bezeichnung eingetragen.')
       anlegen.mutate({ art, ...basis, kassen: liste })
@@ -140,7 +140,8 @@ function AuftragDialog({ ziele, vorlagen, start, onClose }: { ziele: AuftragZiel
         <div>
           <label htmlFor="auftrag-art" className="mb-1 block text-sm font-medium text-ink">Was soll die Box tun?</label>
           <select id="auftrag-art" className={feld} value={art} onChange={(e) => setArt(e.target.value as AuftragArt)} data-testid="auftrag-art">
-            {AUFTRAG_ARTEN.map(a => <option key={a} value={a}>{artName(a)}</option>)}
+            {/* Zugänge (Passwort, Geräte-Code) gehen über die Benutzerliste auf der Box-Seite */}
+            {AUFTRAG_ARTEN.filter(a => !ZUGANGS_ARTEN.includes(a)).map(a => <option key={a} value={a}>{artName(a)}</option>)}
           </select>
         </div>
 

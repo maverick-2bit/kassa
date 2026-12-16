@@ -27,6 +27,7 @@ import {
   ZeiterfassungError,
 } from '../services/zeiterfassung.service.js'
 import { getClientIp } from '../services/audit.service.js'
+import { GeraetNichtFreigegebenError, sendeGeraetNichtFreigegeben } from '../services/geraete-freigabe.service.js'
 import { PinGesperrtError, sendePinGesperrt } from '../services/pin-bremse.js'
 import { PinLaengeError, sendePinLaengeFehler } from '../services/pin-laenge.js'
 
@@ -55,6 +56,7 @@ export const zeiterfassungRoute: FastifyPluginAsync<ZeiterfassungRouteOptions> =
       const result = await stempeln(opts.db, body.data.kasseId, body.data.pin, {
         ...(body.data.geraetToken ? { geraetToken: body.data.geraetToken } : {}),
         geraetVertrauen: fastify.geraetVertrauen,
+        geraeteFreigabe: fastify.geraeteFreigabe,
         ipAdresse:       getClientIp(request as Parameters<typeof getClientIp>[0]),
         userAgent:       (request.headers['user-agent'] as string | undefined) ?? null,
         log:             request.log,
@@ -63,6 +65,7 @@ export const zeiterfassungRoute: FastifyPluginAsync<ZeiterfassungRouteOptions> =
     } catch (err) {
       if (err instanceof PinGesperrtError) return sendePinGesperrt(reply, err)
       if (err instanceof PinLaengeError) return sendePinLaengeFehler(reply, err)
+      if (err instanceof GeraetNichtFreigegebenError) return sendeGeraetNichtFreigegeben(reply, err)
       if (err instanceof ZeiterfassungError) return reply.status(err.httpStatus).send({ fehler: err.message })
       throw err
     }

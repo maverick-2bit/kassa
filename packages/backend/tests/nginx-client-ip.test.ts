@@ -114,6 +114,16 @@ describe('nginx: Client-IP je Eingang (Grundlage des Rate-Limits je Client)', ()
     })
   }
 
+  it('Zugriffs-Log der Apps am Zentralserver ohne Abfrage-Teil und Referer (?token=…)', () => {
+    for (const app of ['frontend', 'kellner', 'kds']) {
+      const text   = ohneKommentare(lies(`packages/${app}/nginx.conf`))
+      const format = /log_format kassa '(.*)';/.exec(text)?.[1]
+      expect(format, app).toContain('$kassa_pfad')
+      expect(format, app).not.toMatch(/\$request(?!_method)|\$args|\$query_string|\$http_referer/)
+      expect(text.match(/access_log\s[^;]*;/g), app).toEqual(['access_log  /var/log/nginx/access.log kassa;'])
+    }
+  })
+
   it('Caddy leitet jede App auf ihren Caddy-Eingang (8090)', () => {
     const ziele = [...ohneKommentare(lies('ops/caddy/Caddyfile')).matchAll(/reverse_proxy\s+(\S+)/g)].map(m => m[1]!)
     expect(ziele.length).toBe(APPS.length)

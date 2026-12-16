@@ -13,6 +13,11 @@ const ConfigSchema = z.object({
   JWT_SECRET:        z.string().min(32, 'JWT_SECRET muss mindestens 32 Zeichen lang sein'),
   /** JWT-Gültigkeitsdauer als Fastify-JWT-Format, z. B. "8h", "30m" */
   JWT_EXPIRES_IN:    z.string().default('8h'),
+  /**
+   * Gerätefreigabe (STANDARD AUS): Anmelden darf sich nur, wer an einem freigegebenen Gerät sitzt — für Kassen, die
+   * über das Internet erreichbar sind (ops/zentral). Siehe services/geraete-freigabe.service.ts.
+   */
+  GERAETE_FREIGABE:  z.string().optional().default('false').transform(v => v === 'true' || v === '1'),
   PORT:              z.coerce.number().int().min(1).max(65535).default(3000),
   LOG_LEVEL:         z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   CORS_ORIGIN:       z.string().default('http://localhost:5173'),
@@ -101,6 +106,13 @@ const ConfigSchema = z.object({
    * Portal. Ohne diesen Schalter lehnt die Box jeden Scan-Auftrag ab. Der Scan in den Kassa-Einstellungen braucht ihn nicht.
    */
   PORTAL_NETZSCAN_AKTIV: z.string().optional().default('false').transform(v => v === 'true' || v === '1'),
+  /**
+   * Zugänge über das Serviceportal (optional, STANDARD AUS): Die Box meldet ihre Benutzerkonten (Name, E-Mail, Rolle,
+   * Stand des Passworts — nie Passwörter oder PINs) und die freigegebenen Geräte ans Portal und nimmt dessen Aufträge
+   * „vorläufiges Passwort", „Passwort-Link per Mail" und „Geräte-Code" an. Gedacht für Kassen, die der Betreiber
+   * betreut (Auftragsverarbeitung mit dem Kunden). Braucht für die Aufträge zusätzlich PORTAL_AUFTRAEGE_AKTIV.
+   */
+  PORTAL_BENUTZER_AKTIV: z.string().optional().default('false').transform(v => v === 'true' || v === '1'),
   PORTAL_AUFTRAEGE_INTERVALL_SEKUNDEN: z.preprocess(
     v => (typeof v === 'string' && v.trim() === '' ? undefined : v),
     z.coerce.number().int().min(30).max(3600).default(120),

@@ -149,6 +149,18 @@ export {
   GeraetTokenSchema,
   PIN_GESPERRT_CODE,
   PIN_LAENGE_CODE,
+  ErstPasswortSchema,
+  UserAngelegtSchema,
+  PasswortZuruecksetzenInputSchema,
+  KASSA_PASSWORT_MIN_LAENGE,
+  NeuesPasswortSchema,
+  PASSWORT_AENDERN_CODE,
+  PasswortVergessenInputSchema,
+  PasswortVergessenAntwortSchema,
+  PASSWORT_LINK_MINUTEN,
+  PasswortNeuInputSchema,
+  PasswortAendernInputSchema,
+  PasswortAendernAntwortSchema,
 } from './schemas/auth.js'
 export type {
   LoginInput,
@@ -163,6 +175,14 @@ export type {
   AdminUserInput,
   PinLaenge,
   PinInfo,
+  ErstPasswort,
+  UserAngelegt,
+  PasswortZuruecksetzenInput,
+  PasswortVergessenInput,
+  PasswortVergessenAntwort,
+  PasswortNeuInput,
+  PasswortAendernInput,
+  PasswortAendernAntwort,
 } from './schemas/auth.js'
 
 // Setup
@@ -849,11 +869,13 @@ export {
   PortalDruckerSchema,
   PortalKasseSchema,
   PortalBetriebSchema,
+  PortalKassaBenutzerSchema,
+  PortalKassaGeraetSchema,
   PortalFehlerSchema,
   PortalMeldungSchema,
   PortalStatusSchema,
 } from './schemas/portal.js'
-export type { PortalFehler, PortalMeldung, PortalStatus } from './schemas/portal.js'
+export type { PortalFehler, PortalKassaBenutzer, PortalKassaGeraet, PortalMeldung, PortalStatus } from './schemas/portal.js'
 
 // Serviceportal: Verwaltungs-API (Betriebe, Boxen, Übersicht, Anmeldung)
 export {
@@ -1314,6 +1336,10 @@ export {
   AUFTRAG_SCHEMA,
   AUFTRAG_ARTEN,
   AUFTRAG_ART_NAME,
+  ZUGANGS_ARTEN,
+  PasswortVorlaeufigSchema,
+  PasswortLinkSchema,
+  GeraeteCodeSchema,
   AuftragDruckerSchema,
   AuftragKasseSchema,
   LayoutAnwendenSchema,
@@ -1341,6 +1367,7 @@ export type {
   Vorlage,
   AuftragAnlegen,
   AuftragEintrag,
+  AuftragAngelegt,
   AuftraegeAntwort,
   AuftragZiel,
 } from './schemas/portal-auftraege.js'
@@ -1373,3 +1400,23 @@ export type {
   NetzScanErgebnis,
   NetzScanVorschlag,
 } from './schemas/netzscan.js'
+
+// Gerätefreigabe (Kassen im Internet)
+export {
+  GERAET_FREIGABE_CODE,
+  GeraeteArtSchema,
+  GeraeteCodeInputSchema,
+  GeraeteCodeEinloesenSchema,
+} from './schemas/geraete.js'
+export type {
+  GeraeteArt,
+  GeraeteCodeInput,
+  GeraeteCodeAntwort,
+  GeraeteEinloesenAntwort,
+  AppGeraet,
+  GeraeteListe,
+} from './schemas/geraete.js'
+
+// Adressen der Apps unter einer Domain (Caddy davor, Zentralserver)
+export { DOMAIN_APPS, domainAusHost, domainAdresse, belegLink } from './domain-adressen.js'
+export type { DomainApp } from './domain-adressen.js'

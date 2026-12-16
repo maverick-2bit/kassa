@@ -3,9 +3,13 @@ import { z } from 'zod'
 /**
  * Meldung einer Kassa-Box an das Serviceportal (Version 1).
  *
- * NUR technischer Zustand: Erreichbarkeit, Version, Sicherungen, Speicher, Geräte, Fehler. Keine Umsätze, Belege,
- * Kunden-, Artikel- oder Mitarbeiterdaten. Das Schema ist die Grenze: das Backend baut die Meldung genau so und
- * prüft sie vor dem Senden; das Portal prüft sie beim Empfang.
+ * Technischer Zustand: Erreichbarkeit, Version, Sicherungen, Speicher, Geräte, Fehler. Keine Umsätze, Belege,
+ * Kunden- oder Artikeldaten. Das Schema ist die Grenze: das Backend baut die Meldung genau so und prüft sie vor dem
+ * Senden; das Portal prüft sie beim Empfang.
+ *
+ * Einzige Ausnahme mit Personendaten: die Benutzerkonten (Name, E-Mail, Rolle, Stand des Passworts) und die
+ * freigegebenen Geräte — nur, wenn die Box PORTAL_BENUTZER_AKTIV=true hat (Entscheidung 2026-12: der Betreiber muss
+ * Zugänge aus der Ferne retten können). Nie Passwörter, Hashes, PINs oder Geräte-Merkmale.
  */
 
 export const PortalBackupSchema = z.object({
@@ -37,12 +41,47 @@ export const PortalKasseSchema = z.object({
   offeneBonProbleme: z.number().int().nonnegative(),
 })
 
+/** Ein Benutzerkonto der Kassa (nur mit PORTAL_BENUTZER_AKTIV) */
+export const PortalKassaBenutzerSchema = z.object({
+  id:          z.string().guid(),
+  name:        z.string().max(200),
+  /** null = Konto nur mit PIN (Eventpersonal), ohne E-Mail und Passwort */
+  email:       z.string().max(200).nullable(),
+  rolle:       z.string().max(20),
+  aktiv:       z.boolean(),
+  /** Betreiber der Installation (erster Admin) */
+  betreiber:   z.boolean(),
+  /** Hat ein vorläufiges Passwort und muss es bei der nächsten Anmeldung ändern */
+  vorlaeufig:  z.boolean(),
+  hatPin:      z.boolean(),
+  /** Letzte erfolgreiche Anmeldung (Passwort oder PIN) der letzten 90 Tage, sonst null */
+  letzteAnmeldung: z.string().nullable(),
+})
+export type PortalKassaBenutzer = z.infer<typeof PortalKassaBenutzerSchema>
+
+/** Ein freigegebenes Gerät (Browser, Küchenbildschirm) — nur mit PORTAL_BENUTZER_AKTIV */
+export const PortalKassaGeraetSchema = z.object({
+  id:            z.string().guid(),
+  name:          z.string().max(60),
+  art:           z.string().max(10),
+  erstelltAm:    z.string(),
+  zuletztAktiv:  z.string().nullable(),
+  gesperrt:      z.boolean(),
+})
+export type PortalKassaGeraet = z.infer<typeof PortalKassaGeraetSchema>
+
 export const PortalBetriebSchema = z.object({
   id:         z.string().guid(),
   firmenname: z.string().max(200),
   status:     z.string().max(20),
   kassen:     z.array(PortalKasseSchema),
   drucker:    z.array(PortalDruckerSchema),
+  /** Fehlt bei Boxen ohne PORTAL_BENUTZER_AKTIV (und bei älteren Versionen) */
+  benutzer:   z.array(PortalKassaBenutzerSchema).max(500).optional(),
+  /** Nur bei eingeschalteter Gerätefreigabe (Kassa im Internet) */
+  geraete:    z.array(PortalKassaGeraetSchema).max(200).optional(),
+  /** Gerätefreigabe eingeschaltet (GERAETE_FREIGABE) — nur mit PORTAL_BENUTZER_AKTIV gemeldet */
+  geraeteFreigabe: z.boolean().optional(),
 })
 
 export const PortalFehlerSchema = z.object({

@@ -26,8 +26,11 @@ type Zeile = Record<string, unknown>
 export const MANDANT_EXPORT_FORMAT  = 'kassa-mandant'
 export const MANDANT_EXPORT_VERSION = 1
 
-/** Gehören nicht in die Übertragung: Sicherungs-Verzeichnisse (Dateien reisen nicht mit) und Druck-Protokoll. */
-const AUSGENOMMEN = new Set(['db_sicherungen', 'dep_sicherungen', 'druck_log'])
+/**
+ * Gehören nicht in die Übertragung: Sicherungs-Verzeichnisse (Dateien reisen nicht mit), Druck-Protokoll und
+ * Gerätefreigaben (sie gelten nur für DIESE Installation — am Ziel gibt sich das erste Gerät neu frei).
+ */
+const AUSGENOMMEN = new Set(['db_sicherungen', 'dep_sicherungen', 'druck_log', 'app_geraete', 'geraete_codes'])
 
 /**
  * Spalten, die der INSTALLATION gehören und nie mit einem Mandanten reisen — weder hinaus noch herein.

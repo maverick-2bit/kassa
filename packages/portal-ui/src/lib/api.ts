@@ -7,7 +7,7 @@
  */
 
 import type {
-  AlarmeAntwort, AlarmTestErgebnis, AuftraegeAntwort, AuftragAnlegen, AuftragEintrag, AuftragZiel, BetriebAktualisieren, BetriebAnlegen, BoxAktualisieren, BoxDetail, BoxMitToken, PortalAnmeldeAntwort, Uebersicht,
+  AlarmeAntwort, AlarmTestErgebnis, AuftraegeAntwort, AuftragAngelegt, AuftragAnlegen, AuftragEintrag, AuftragZiel, BetriebAktualisieren, BetriebAnlegen, BoxAktualisieren, BoxDetail, BoxMitToken, PortalAnmeldeAntwort, Uebersicht,
   TotpEinrichtenAntwort, Vorlage, VorlageAnlegen,
 } from '@kassa/shared'
 
@@ -91,7 +91,7 @@ export function erstelleClient(opt: ClientOptionen) {
     vorlageLoeschen:   (id: string) => anfrage<void>('DELETE', `/api/vorlagen/${id}`),
     auftragsZiele:     () => anfrage<AuftragZiel[]>('GET', '/api/auftrags-ziele'),
     auftraege:         () => anfrage<AuftraegeAntwort>('GET', '/api/auftraege'),
-    auftragAnlegen:    (eingabe: AuftragAnlegen) => anfrage<AuftragEintrag>('POST', '/api/auftraege', eingabe),
+    auftragAnlegen:    (eingabe: AuftragAnlegen) => anfrage<AuftragAngelegt>('POST', '/api/auftraege', eingabe),
     auftragZuruecknehmen: (id: string) => anfrage<void>('POST', `/api/auftraege/${id}/zuruecknehmen`),
   }
 }

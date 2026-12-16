@@ -241,4 +241,20 @@ describe('Globaler Fehler-Handler (Integration, echtes PostgreSQL)', () => {
       await srvLimit.close()
     }
   })
+
+  it('Anfrage-Zeilen im Log enthalten keine Zugänge aus der Adresse (?token=…)', async () => {
+    const zeilen: string[] = []
+    const srvLog = await buildTestServer(idb.db, {
+      finanzOnlineClient: mockFoClient(),
+      config:    { LOG_LEVEL: 'info', NODE_ENV: 'production' },
+      logStream: { write: z => { zeilen.push(z) } },
+    })
+    try {
+      await srvLog.fastify.inject({ method: 'GET', url: '/sse/events?token=geheimer-zugang' })
+      expect(zeilen.join('')).toContain('"url":"/sse/events"')
+      expect(zeilen.join('')).not.toContain('geheimer-zugang')
+    } finally {
+      await srvLog.close()
+    }
+  })
 })

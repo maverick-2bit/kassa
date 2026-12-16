@@ -6,6 +6,7 @@
  */
 
 import type { FastifyPluginAsync } from 'fastify'
+import type { JwtPayload } from '../auth/jwt.js'
 import { onKasseEvent } from '../sse/event-bus.js'
 
 export const sseRoute: FastifyPluginAsync = async (fastify) => {
@@ -25,9 +26,9 @@ export const sseRoute: FastifyPluginAsync = async (fastify) => {
         return reply.status(401).send({ fehler: 'Token fehlt' })
       }
 
-      let payload: { mandantId: string; typ?: string }
+      let payload: JwtPayload
       try {
-        payload = fastify.jwt.verify<{ mandantId: string; typ?: string }>(token)
+        payload = fastify.jwt.verify<JwtPayload>(token)
       } catch {
         return reply.status(401).send({ fehler: 'Token ungültig' })
       }
@@ -37,6 +38,8 @@ export const sseRoute: FastifyPluginAsync = async (fastify) => {
       if (payload.typ === 'einlass_geraet') {
         return reply.status(403).send({ fehler: 'Geräte-Token gilt nur für den Einlass' })
       }
+
+      if (!await fastify.geraeteFreigabe.erlaubt(payload)) return reply.status(401).send({ fehler: 'Gerät nicht freigegeben' })
 
       const { mandantId } = payload
 
@@ -59,9 +62,13 @@ export const sseRoute: FastifyPluginAsync = async (fastify) => {
         raw.write(`data: ${JSON.stringify(event)}\n\n`)
       })
 
+      // Gerät gesperrt → Strom sofort schließen
+      const abmelden = fastify.geraeteFreigabe.beobachte(payload.geraetId, () => raw.destroy())
+
       const cleanup = () => {
         clearInterval(heartbeat)
         unsubscribe()
+        abmelden()
       }
 
       request.raw.on('close', cleanup)

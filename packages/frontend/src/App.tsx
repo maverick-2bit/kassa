@@ -18,6 +18,7 @@ const lazyPage = <K extends string>(
 
 const SetupPage                 = lazyPage(() => import('./pages/SetupPage'), 'SetupPage')
 const LoginPage                 = lazyPage(() => import('./pages/LoginPage'), 'LoginPage')
+const PasswortNeuPage           = lazyPage(() => import('./pages/PasswortNeuPage'), 'PasswortNeuPage')
 const KassePage                 = lazyPage(() => import('./pages/KassePage'), 'KassePage')
 const ArtikelPage               = lazyPage(() => import('./pages/ArtikelPage'), 'ArtikelPage')
 const BelegePage                = lazyPage(() => import('./pages/BelegePage'), 'BelegePage')
@@ -94,6 +95,7 @@ function AppRoutes() {
       <Routes>
         <Route path="/setup" element={<SetupPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/passwort-neu" element={<PasswortNeuPage />} />
         <Route path="/buchung"      element={<OnlineBuchungPage />} />
         <Route path="/selfcheckout" element={<SelfCheckoutPage />} />
         <Route path="/pruefung/:token" element={<PruefungsansichtPage />} />

@@ -753,12 +753,35 @@ export const users = pgTable('users', {
    * Admin mit einer präparierten Übergabedatei selbst zum Betreiber machen.
    */
   istBetreiber:   boolean('ist_betreiber').notNull().default(false),
+  /**
+   * Das Passwort hat ein Admin vergeben bzw. die Kassa erzeugt (Erstpasswort): Bei der nächsten Anmeldung mit
+   * E-Mail und Passwort muss der Benutzer ein eigenes setzen, vorher geht nichts anderes (auth/plugin.ts).
+   */
+  passwortAendernPflicht: boolean('passwort_aendern_pflicht').notNull().default(false),
+  /** Letzte Passwort-Änderung — Anmeldungen von davor gelten nicht mehr (auth/sitzungs-grenze.ts) */
+  passwortGeaendertAm:    timestamp('passwort_geaendert_am', { withTimezone: true }),
   createdAt:      timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt:      timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   // E-Mail ist je Betrieb eindeutig — dieselbe Adresse darf in mehreren Mandanten vorkommen
   emailIdx:  uniqueIndex('users_mandant_email_idx').on(t.mandantId, t.email),
   emailSucheIdx: index('users_email_suche_idx').on(t.email),
+}))
+
+/**
+ * Einmal-Links aus „Passwort vergessen" (Migration 0092). Gespeichert wird nur der SHA-256 des Schlüssels — wer die
+ * Datenbank liest, kann damit kein Passwort setzen. Kurz gültig, einmal verwendbar; ein neuer Link ersetzt die alten.
+ */
+export const passwortLinks = pgTable('passwort_links', {
+  id:             uuid('id').primaryKey().defaultRandom(),
+  userId:         uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  schluesselHash: varchar('schluessel_hash', { length: 64 }).notNull(),
+  erstelltAt:     timestamp('erstellt_at', { withTimezone: true }).notNull().defaultNow(),
+  gueltigBis:     timestamp('gueltig_bis', { withTimezone: true }).notNull(),
+  verwendetAt:    timestamp('verwendet_at', { withTimezone: true }),
+}, (t) => ({
+  schluesselIdx: uniqueIndex('passwort_links_schluessel_idx').on(t.schluesselHash),
+  userIdx:       index('passwort_links_user_idx').on(t.userId),
 }))
 
 export type User    = typeof users.$inferSelect
@@ -2118,6 +2141,36 @@ export const einlassGeraete = pgTable('einlass_geraete', {
   widerrufenAt:   timestamp('widerrufen_at', { withTimezone: true }),
 }, (t) => ({
   mandantIdx: index('einlass_geraete_mandant_idx').on(t.mandantId),
+}))
+
+// ---------------------------------------------------------------------------
+// Gerätefreigabe — nur für Kassen im Internet (GERAETE_FREIGABE=true, services/geraete-freigabe.service.ts)
+// ---------------------------------------------------------------------------
+
+export const appGeraete = pgTable('app_geraete', {
+  id:             uuid('id').primaryKey().defaultRandom(),
+  mandantId:      uuid('mandant_id').notNull().references(() => mandanten.id),
+  name:           varchar('name', { length: 60 }).notNull(),
+  /** 'app' = Kasse/Kellner-App, 'kds' = Küchenbildschirm */
+  art:            varchar('art', { length: 10 }).notNull().default('app'),
+  erstelltAt:     timestamp('erstellt_at', { withTimezone: true }).notNull().defaultNow(),
+  zuletztAktivAt: timestamp('zuletzt_aktiv_at', { withTimezone: true }),
+  /** Gesetzt = gesperrt: keine Anmeldung mehr, laufende Anmeldungen gelten nicht mehr */
+  widerrufenAt:   timestamp('widerrufen_at', { withTimezone: true }),
+}, (t) => ({
+  mandantIdx: index('app_geraete_mandant_idx').on(t.mandantId),
+}))
+
+/** Offene Einrichtungs-Codes (nur HMAC) — beim Einlösen gelöscht */
+export const geraeteCodes = pgTable('geraete_codes', {
+  id:         uuid('id').primaryKey().defaultRandom(),
+  mandantId:  uuid('mandant_id').notNull().references(() => mandanten.id),
+  name:       varchar('name', { length: 60 }).notNull(),
+  art:        varchar('art', { length: 10 }).notNull().default('app'),
+  codeHash:   varchar('code_hash', { length: 64 }).notNull(),
+  gueltigBis: timestamp('gueltig_bis', { withTimezone: true }).notNull(),
+}, (t) => ({
+  hashUq: uniqueIndex('geraete_codes_hash_uq').on(t.codeHash),
 }))
 
 export const ticketEinlassLog = pgTable('ticket_einlass_log', {

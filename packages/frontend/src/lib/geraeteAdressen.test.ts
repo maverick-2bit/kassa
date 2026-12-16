@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { DOMAIN_APPS } from '@kassa/shared'
 import { GERAETE_PORTS, LAN_HTTPS_PORTS, geraeteBasis, geraeteBasisSicher, geraetePort, lanHttpsPort, type GeraeteApp } from './geraeteAdressen'
 
 // Repo-Wurzel: packages/frontend/src/lib → vier Ebenen hoch
@@ -61,6 +62,23 @@ describe('Port-Tabelle gegen die Quellen der Wahrheit', () => {
   })
 })
 
+describe('Kasse unter einer Domain (Caddy davor)', () => {
+  it('jede App hat ihren eigenen Namen statt eines Ports', () => {
+    expect(geraeteBasis('kellner', 'https:', 'kasse.example.com', false)).toBe('https://kellner.example.com')
+    expect(geraeteBasis('kds', 'https:', 'kasse.cafe.kassa.example.at', false)).toBe('https://kds.cafe.kassa.example.at')
+  })
+
+  it('http im LAN mit demselben Anfang (kasse.fritz.box) bleibt beim Port', () => {
+    expect(geraeteBasis('kellner', 'http:', 'kasse.fritz.box', false)).toBe('http://kasse.fritz.box:8083')
+  })
+
+  it('die Namen stehen so im Caddyfile', () => {
+    const caddy = lies('ops/caddy/Caddyfile')
+    const namen = [...caddy.matchAll(/^([a-z]+)\.\{\$KASSA_DOMAIN\} \{/gm)].map(m => m[1]!)
+    expect(namen.sort()).toEqual([...DOMAIN_APPS].sort())
+  })
+})
+
 describe('HTTPS im LAN (Dienst lan-https)', () => {
   it('Kasse über https://<IP>:8443 offen: gesicherte Apps über ihren https-Port, die übrigen über http', () => {
     expect(geraeteBasis('kellner', 'https:', '192.168.1.50', false)).toBe('https://192.168.1.50:9083')
@@ -70,7 +88,7 @@ describe('HTTPS im LAN (Dienst lan-https)', () => {
     expect(geraeteBasis('kundendisplay', 'https:', '192.168.1.50', false)).toBe('http://192.168.1.50:8081')
   })
 
-  it('unter einem Domainnamen (Proxy-Modus) und über http bleibt alles wie bisher', () => {
+  it('ein fremder Rechnername und http behalten die Ports', () => {
     expect(geraeteBasis('kellner', 'https:', 'kassa.lan', false)).toBe('https://kassa.lan:8083')
     expect(geraeteBasis('kellner', 'http:', '192.168.1.50', false)).toBe('http://192.168.1.50:8083')
   })

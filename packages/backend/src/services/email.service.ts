@@ -889,3 +889,90 @@ export async function sendeTicketEmail(
     ],
   })
 }
+
+// ---------------------------------------------------------------------------
+// Passwort vergessen / Zugangsdaten
+// ---------------------------------------------------------------------------
+
+/** Rahmen der Konto-Mails: schlicht, ohne Bilder — sie sollen nicht wie Werbung aussehen */
+function kontoMailHtml(titel: string, firmenname: string, inhalt: string): string {
+  return `<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><title>${esc(titel)}</title></head>
+<body style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,sans-serif">
+  <div style="max-width:520px;margin:32px auto;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.08)">
+    <div style="background:#1d4ed8;padding:20px 28px">
+      <h1 style="margin:0;color:#fff;font-size:19px">${esc(titel)}</h1>
+      <p style="margin:4px 0 0;color:#bfdbfe;font-size:13px">${esc(firmenname)}</p>
+    </div>
+    <div style="padding:24px 28px;font-size:14px;line-height:1.5;color:#111827">${inhalt}</div>
+  </div>
+</body>
+</html>`
+}
+
+export interface PasswortLinkEmailDaten {
+  firmenname: string
+  name:       string
+  /** Vollständiger Link mit Schlüssel — kommt aus der Konfiguration (basis-url.ts), nie aus der Anfrage */
+  link:       string
+  minuten:    number
+}
+
+/** „Passwort vergessen": Link zum Setzen eines neuen Passworts. */
+export async function sendePasswortLinkEmail(empfaenger: string, daten: PasswortLinkEmailDaten, config: Config): Promise<void> {
+  const inhalt = `
+      <p style="margin:0 0 12px">Hallo ${esc(daten.name)},</p>
+      <p style="margin:0 0 16px">für dein Konto in der Kassa wurde ein neues Passwort angefordert. Über den Knopf legst du es fest:</p>
+      <div style="margin:20px 0;text-align:center">
+        <a href="${esc(daten.link)}" style="background:#1d4ed8;color:#fff;padding:11px 26px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">
+          Neues Passwort festlegen
+        </a>
+      </div>
+      <p style="margin:0 0 12px;color:#4b5563;font-size:13px">Der Link gilt ${daten.minuten} Minuten und nur einmal.</p>
+      <p style="margin:0;color:#4b5563;font-size:13px">Hast du nichts angefordert? Dann diese Mail einfach ignorieren — dein Passwort bleibt, wie es ist.</p>`
+  await erstelleTransporter(config).sendMail({
+    from:    config.SMTP_FROM ?? config.SMTP_USER!,
+    to:      empfaenger,
+    subject: `Neues Passwort für die Kassa – ${daten.firmenname}`,
+    html:    kontoMailHtml('Neues Passwort festlegen', daten.firmenname, inhalt),
+    text:    `Hallo ${daten.name},\n\nfür dein Konto in der Kassa wurde ein neues Passwort angefordert:\n${daten.link}\n\n`
+           + `Der Link gilt ${daten.minuten} Minuten und nur einmal. Hast du nichts angefordert, ignoriere diese Mail.`,
+  })
+}
+
+export interface ZugangEmailDaten {
+  firmenname: string
+  name:       string
+  email:      string
+  passwort:   string
+  /** Anmeldeseite der Kassa (aus der Konfiguration) — null, wenn keine Adresse bekannt ist */
+  anmeldung:  string | null
+}
+
+/** Zugangsdaten mit Erstpasswort (neues Konto bzw. „Passwort zurücksetzen" durch einen Admin). */
+export async function sendeZugangEmail(empfaenger: string, daten: ZugangEmailDaten, config: Config): Promise<void> {
+  const knopf = daten.anmeldung
+    ? `<div style="margin:20px 0;text-align:center">
+        <a href="${esc(daten.anmeldung)}" style="background:#1d4ed8;color:#fff;padding:11px 26px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Zur Anmeldung</a>
+       </div>`
+    : ''
+  const inhalt = `
+      <p style="margin:0 0 12px">Hallo ${esc(daten.name)},</p>
+      <p style="margin:0 0 12px">hier sind deine Zugangsdaten für die Kassa:</p>
+      <table style="margin:0 0 16px;border-collapse:collapse;font-size:14px">
+        <tr><td style="padding:4px 12px 4px 0;color:#6b7280">E-Mail</td><td style="padding:4px 0">${esc(daten.email)}</td></tr>
+        <tr><td style="padding:4px 12px 4px 0;color:#6b7280">Passwort</td><td style="padding:4px 0;font-family:monospace;font-size:15px">${esc(daten.passwort)}</td></tr>
+      </table>
+      ${knopf}
+      <p style="margin:0;color:#4b5563;font-size:13px">Bei der ersten Anmeldung legst du ein eigenes Passwort fest — dieses hier gilt nur bis dahin.</p>`
+  await erstelleTransporter(config).sendMail({
+    from:    config.SMTP_FROM ?? config.SMTP_USER!,
+    to:      empfaenger,
+    subject: `Deine Zugangsdaten für die Kassa – ${daten.firmenname}`,
+    html:    kontoMailHtml('Zugangsdaten', daten.firmenname, inhalt),
+    text:    `Hallo ${daten.name},\n\nE-Mail: ${daten.email}\nPasswort: ${daten.passwort}\n`
+           + (daten.anmeldung ? `Anmeldung: ${daten.anmeldung}\n` : '')
+           + `\nBei der ersten Anmeldung legst du ein eigenes Passwort fest.`,
+  })
+}

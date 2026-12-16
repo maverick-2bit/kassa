@@ -401,6 +401,8 @@ und nicht erst beim Login. Der Stand der FinanzOnline-Anbindung steht in `packag
 
 ## 7. Optional: HTTPS unter einer Domain (Caddy-Proxy)
 
+> Mehrere Kunden auf **einem Server ohne Box vor Ort**: siehe [`ops/zentral/README.md`](zentral/README.md) (Pilot).
+
 Für eine aus dem Internet erreichbare Box. In `.env`:
 
 ```

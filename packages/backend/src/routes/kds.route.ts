@@ -10,6 +10,7 @@
  */
 
 import type { FastifyPluginAsync } from 'fastify'
+import type { JwtPayload } from '../auth/jwt.js'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '../db/client.js'
@@ -85,8 +86,10 @@ const EinloesenBody = z.object({ code: z.string().trim().regex(/^\d{6}$/) })
 
 export const kdsRoute: FastifyPluginAsync<KdsRouteOptions> = async (fastify, opts) => {
 
+  const freigabe = fastify.geraeteFreigabe
+
   /** Langlebiger Geräte-Token — gemeinsame Quelle für QR und Einrichtungs-Code. */
-  const signGeraeteToken = (mandantId: string): string =>
+  const signGeraeteToken = (mandantId: string, geraetId?: string): string =>
     fastify.jwt.sign(
       {
         sub:            'kds-geraet',
@@ -95,6 +98,7 @@ export const kdsRoute: FastifyPluginAsync<KdsRouteOptions> = async (fastify, opt
         name:           'KDS-Bildschirm',
         berechtigungen: [],
         typ:            'kds_geraet',
+        ...(geraetId ? { geraetId } : {}),
       },
       // Fest verbaute Bildschirme, Event-Betrieb: bewusst sehr lange gültig.
       { expiresIn: '3650d' },
@@ -105,6 +109,11 @@ export const kdsRoute: FastifyPluginAsync<KdsRouteOptions> = async (fastify, opt
   // Befund: „muss extra mit AnyDesk den Token holen"). Die Geräte-Seite zeigt
   // einen 6-stelligen Code, das KDS tauscht ihn gegen den Geräte-Token.
   fastify.post('/kds/einrichtungscode', { onRequest: [fastify.requireRolle('admin')] }, async (request, reply) => {
+    // Kassa im Internet: der Code liegt bei der Gerätefreigabe, der Bildschirm ist damit einzeln sperrbar
+    if (freigabe.aktiv) {
+      const neu = await freigabe.codeErzeugen(request.user.mandantId, 'Küchenbildschirm', 'kds')
+      return reply.send({ code: neu.code, gueltigBis: neu.gueltigBis.toISOString() })
+    }
     pruneCodes()
     const { randomInt } = await import('node:crypto')
     let code: string
@@ -118,6 +127,14 @@ export const kdsRoute: FastifyPluginAsync<KdsRouteOptions> = async (fastify, opt
   fastify.post('/kds/einrichtungscode/einloesen', async (request, reply) => {
     const b = EinloesenBody.safeParse(request.body)
     if (!b.success) return reply.status(400).send({ fehler: 'Code muss 6 Ziffern haben' })
+
+    if (freigabe.aktiv) {
+      const e = await freigabe.einloesen(b.data.code, 'kds')
+      if (e.ok) return reply.send({ token: signGeraeteToken(e.mandantId, e.geraetId) })
+      return e.grund === 'zu_viele'
+        ? reply.status(429).send({ fehler: 'Zu viele Fehlversuche — bitte einige Minuten warten und neuen Code erzeugen' })
+        : reply.status(404).send({ fehler: 'Code unbekannt oder abgelaufen — an der Kassa einen neuen erzeugen' })
+    }
 
     const jetzt = Date.now()
     if (jetzt - codeFensterStart > CODE_TTL_MS) { codeFensterStart = jetzt; codeFehlversuche = 0 }
@@ -141,6 +158,8 @@ export const kdsRoute: FastifyPluginAsync<KdsRouteOptions> = async (fastify, opt
   // 'kds_geraet' und wird von authenticate außerhalb von /api/kds abgelehnt —
   // ein abfotografierter QR gibt also nur Küchen-Bons frei, nie die Kassa.
   fastify.post('/kds/geraete-token', { onRequest: [fastify.requireRolle('admin')] }, async (request, reply) => {
+    // Im Internet kein Zehn-Jahres-Zugang im QR-Code, den niemand einzeln sperren kann — dort nur per Code
+    if (freigabe.aktiv) return reply.status(409).send({ fehler: 'Küchenbildschirme werden hier mit dem Einrichtungs-Code verbunden.' })
     return reply.send({ token: signGeraeteToken(request.user.mandantId) })
   })
 
@@ -179,12 +198,13 @@ export const kdsRoute: FastifyPluginAsync<KdsRouteOptions> = async (fastify, opt
       if (!token)   return reply.status(401).send({ fehler: 'Token fehlt' })
       if (!station) return reply.status(400).send({ fehler: 'Station fehlt' })
 
-      let payload: { mandantId: string }
+      let payload: JwtPayload
       try {
-        payload = fastify.jwt.verify<{ mandantId: string }>(token)
+        payload = fastify.jwt.verify<JwtPayload>(token)
       } catch {
         return reply.status(401).send({ fehler: 'Token ungültig' })
       }
+      if (!await freigabe.erlaubt(payload)) return reply.status(401).send({ fehler: 'Gerät nicht freigegeben' })
 
       const { mandantId } = payload
 
@@ -209,9 +229,13 @@ export const kdsRoute: FastifyPluginAsync<KdsRouteOptions> = async (fastify, opt
         raw.write(`data: ${JSON.stringify(event)}\n\n`)
       })
 
+      // Gerät gesperrt → Strom sofort schließen
+      const abmelden = freigabe.beobachte(payload.geraetId, () => raw.destroy())
+
       const cleanup = () => {
         clearInterval(heartbeat)
         unsubscribe()
+        abmelden()
       }
       request.raw.on('close', cleanup)
       request.raw.on('error', cleanup)
