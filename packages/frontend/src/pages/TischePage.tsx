@@ -127,7 +127,7 @@ export function TischePage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Ansicht-Toggle — nur anzeigen wenn Tischplan vorhanden */}
           {hatPlan && (
             <div className="flex rounded-lg border border-line-strong overflow-hidden text-sm">
@@ -416,8 +416,8 @@ function TischKarte({
             G{gruppeNr}
           </span>
         )}
-        <div className="flex items-start justify-between gap-2">
-          <p className={`text-2xl font-bold ${farbe.tischText}`}>{tab.tischNummer}</p>
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <p className={`min-w-0 break-words text-2xl font-bold [overflow-wrap:anywhere] ${farbe.tischText}`}>{tab.tischNummer}</p>
           <span className={`shrink-0 text-xs font-semibold px-1.5 py-0.5 rounded-md ${farbe.badgeBg} ${farbe.badgeText}`}>
             {dauerText(min)}
           </span>

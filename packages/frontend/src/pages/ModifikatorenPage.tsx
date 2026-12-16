@@ -161,14 +161,14 @@ export function ModifikatorenPage() {
   return (
     <div className="h-full flex flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-line bg-panel shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 md:px-6 py-4 border-b border-line bg-panel shrink-0">
         <div>
           <h1 className="text-xl font-bold text-ink">Artikel-Optionen</h1>
           <p className="text-sm text-ink-muted mt-0.5">
             Varianten, Beilagen und Extras — z. B. Größe, Sauce, Garstufe
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Umschalter: Gruppenpflege oder die Artikel, deren Preis an der Option haengt */}
           <div className="flex rounded-lg border border-line overflow-hidden mr-2">
             {([
@@ -225,9 +225,10 @@ export function ModifikatorenPage() {
       ) : gruppen.length === 0 ? (
         <LeereZustand onNeu={() => setGruppeModalOpen(true)} />
       ) : (
-        <div className="flex-1 flex overflow-hidden">
+        // Am Handy untereinander (Liste oben, begrenzt hoch), ab Tablet nebeneinander
+        <div className="flex-1 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
           {/* Linke Spalte: Gruppen-Liste */}
-          <div className="w-64 shrink-0 border-r border-line bg-panel-2 overflow-y-auto flex flex-col">
+          <div className="w-full md:w-64 max-h-64 md:max-h-none shrink-0 border-b md:border-b-0 md:border-r border-line bg-panel-2 overflow-y-auto flex flex-col">
             <div className="px-3 py-2 text-xs font-semibold text-ink-muted uppercase tracking-wide">
               Gruppen
             </div>
@@ -274,7 +275,7 @@ export function ModifikatorenPage() {
           </div>
 
           {/* Rechte Spalte: Detail der gewählten Gruppe */}
-          <div className="flex-1 overflow-y-auto p-6">
+          <div className="flex-1 min-w-0 md:overflow-y-auto p-4 md:p-6">
             {!gewählteGruppe ? (
               <p className="text-ink-subtle text-sm">Keine Gruppe gewählt.</p>
             ) : (

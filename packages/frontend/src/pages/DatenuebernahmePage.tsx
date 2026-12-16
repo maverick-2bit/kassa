@@ -102,7 +102,7 @@ function LieferantenKarte() {
 
   return (
     <Karte nr={1} titel="Lieferanten" hinweis="Datei „Lieferanten.xlsx“ aus dem SelectLine-Export. Adresse, UID, Zahlungsbedingung und Notiz werden mit übernommen.">
-      <input type="file" accept=".xlsx" data-testid="uebernahme-lieferanten-datei" onChange={e => void waehle(e.target.files?.[0])} />
+      <input type="file" accept=".xlsx" className="block w-full max-w-full text-sm" data-testid="uebernahme-lieferanten-datei" onChange={e => void waehle(e.target.files?.[0])} />
       {vorschau && (
         <div className="space-y-2">
           <p className="text-sm">{vorschau.eintraege.length} Lieferanten bereit zur Übernahme.</p>
@@ -150,7 +150,7 @@ function KundenKarte() {
 
   return (
     <Karte nr={2} titel="Kunden" hinweis="Datei „Kunden.xlsx“ (Blatt „Kunden“). Die alte Kundennummer steht danach in den Notizen des Kunden.">
-      <input type="file" accept=".xlsx" data-testid="uebernahme-kunden-datei" onChange={e => void waehle(e.target.files?.[0])} />
+      <input type="file" accept=".xlsx" className="block w-full max-w-full text-sm" data-testid="uebernahme-kunden-datei" onChange={e => void waehle(e.target.files?.[0])} />
       {vorschau && (
         <div className="space-y-2">
           <p className="text-sm">{vorschau.eintraege.length} Kunden bereit zur Übernahme.</p>
@@ -241,7 +241,7 @@ function ArtikelKarte() {
   const anzahl = vorschau ? vorschau.eintraege.filter(a => auchOhnePreis || a.hatVerkaufspreis).length : 0
   return (
     <Karte nr={3} titel="Artikel mit Preisen" hinweis="Datei „Artikel.xlsx“ (Blatt „M10“). Übernommen werden Verkaufspreis brutto, Steuer, EAN, Einkaufspreis, Hersteller, Warengruppe und Lieferant. Die SelectLine-Artikelnummer steht danach als „Artikelnummer beim Lieferanten“ am Artikel.">
-      <input type="file" accept=".xlsx" data-testid="uebernahme-artikel-datei" onChange={e => void waehle(e.target.files?.[0])} />
+      <input type="file" accept=".xlsx" className="block w-full max-w-full text-sm" data-testid="uebernahme-artikel-datei" onChange={e => void waehle(e.target.files?.[0])} />
       {vorschau && (
         <div className="space-y-2">
           <label className="flex items-center gap-2 text-sm">
@@ -321,7 +321,7 @@ function PreislistenKarte() {
   const anzahl = gruppen ? gruppen.filter(g => gewaehlt[g.nummer]).length : 0
   return (
     <Karte nr={4} titel="Sonderpreise (Preislisten)" hinweis="Dieselbe Datei „Artikel.xlsx“ wie bei den Artikeln. Jede Preisgruppe wird eine Preisliste mit Bruttopreisen. Danach weist du die Liste im Kunden zu. Erst nach Schritt 3 möglich.">
-      <input type="file" accept=".xlsx" data-testid="uebernahme-preislisten-datei" onChange={e => void waehle(e.target.files?.[0])} />
+      <input type="file" accept=".xlsx" className="block w-full max-w-full text-sm" data-testid="uebernahme-preislisten-datei" onChange={e => void waehle(e.target.files?.[0])} />
       {gruppen && gruppen.length === 0 && <p className="text-sm text-ink-muted">In dieser Datei gibt es keine Preisgruppen mit Preisen.</p>}
       {gruppen && gruppen.length > 0 && (
         <div className="space-y-2">
