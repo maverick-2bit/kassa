@@ -145,6 +145,32 @@ test('offline verkauft → nach der Rückkehr genau ein Beleg', async ({ page, c
   }
 })
 
+test('offline bonieren → sofort „Keine Verbindung", kein endlos drehender Knopf; online klappt es danach', async ({ page, context, request }) => {
+  // Gerätetest 2026-12-16 (Zentralserver, Flugmodus): Der Bonieren-Knopf drehte endlos — React Query hielt die
+  // Aktion bei navigator.onLine=false still an, statt sie scheitern zu lassen.
+  const artikel = await (await request.post('/api/artikel', {
+    headers: auth,
+    data: { bezeichnung: `Offline-Schnitzel ${Date.now() % 100000}`, preisBruttoCent: 1450, mwstSatz: 'ermaessigt1' },
+  })).json() as { id: string; bezeichnung: string }
+
+  try {
+    await anmelden(page, request, login)
+    await kasseMitServiceWorker(page, artikel.bezeichnung)
+
+    await context.setOffline(true)
+    await inDenKorb(page, artikel.bezeichnung)
+    const knopf = page.getByRole('button', { name: 'Bonieren', exact: true })
+    await knopf.click()
+    await expect(page.getByText(/Keine Verbindung zur Kassa/)).toBeVisible({ timeout: 5_000 })
+    await expect(knopf).toBeEnabled()
+    // Der Warenkorb bleibt — nichts geht verloren
+    await expect(page.getByTitle('Menge eingeben')).toHaveCount(1)
+  } finally {
+    await context.setOffline(false)
+    await request.delete(`/api/artikel/${artikel.id}`, { headers: auth })
+  }
+})
+
 test('beim Nachbuchen abgelehnt → bleibt sichtbar, bis der Kassier ihn verwirft', async ({ page, context, request }) => {
   const artikel = await (await request.post('/api/artikel', {
     headers: auth,

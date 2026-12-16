@@ -25,7 +25,10 @@ const queryClient: QueryClient = new QueryClient({
     // refetchOnWindowFocus: neue Einträge (auch aus anderen Fenstern/Tabs)
     // erscheinen automatisch, sobald man zum Fenster zurückkehrt — ohne Reload.
     queries: { retry: false, refetchOnWindowFocus: true },
-    mutations: { retry: false },
+    // networkMode 'always': Ohne Netz (navigator.onLine=false) hielt React Query jede Aktion still an — der Knopf
+    // drehte endlos (z. B. Bonieren im Flugmodus). So geht sie sofort los: Der Service Worker puffert den Verkauf,
+    // alles andere scheitert sichtbar mit „Keine Verbindung".
+    mutations: { retry: false, networkMode: 'always' },
   },
 })
 

@@ -47,7 +47,7 @@ export class ApiError extends Error {
 /** Anmelde-Aufrufe: ein 401 heißt dort „PIN falsch", nicht „Sitzung abgelaufen". */
 const ANMELDE_PFADE = ['/api/auth/pin-login', '/api/geraete/einloesen']
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, opt: { zeitlimitMs?: number } = {}): Promise<T> {
   const token = getToken()
   // Content-Type NUR bei tatsächlichem Body setzen. Sonst wirft Fastify bei
   // body-losen POST/DELETE FST_ERR_CTP_EMPTY_JSON_BODY → HTTP 400.
@@ -55,11 +55,25 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers['Authorization'] = `Bearer ${token}`
 
-  const res = await fetch(path, {
-    method,
-    headers,
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  })
+  // Zeitlimit nur, wo angegeben (Bonieren): ein hängendes WLAN lässt fetch sonst minutenlang warten.
+  // Bewusst nicht beim Bezahlen — ein abgebrochener, aber gebuchter Beleg würde zum doppelten Kassieren verleiten.
+  const abbruch = new AbortController()
+  const uhr = opt.zeitlimitMs ? setTimeout(() => abbruch.abort(), opt.zeitlimitMs) : null
+  let res: Response
+  try {
+    res = await fetch(path, {
+      method,
+      headers,
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      signal: abbruch.signal,
+    })
+  } catch {
+    throw new Error(abbruch.signal.aborted
+      ? 'Die Kassa antwortet nicht (Netz zu langsam oder weg). Bitte erneut versuchen.'
+      : 'Keine Verbindung zur Kassa — bitte erneut versuchen, sobald das Netz wieder da ist.')
+  } finally {
+    if (uhr) clearTimeout(uhr)
+  }
 
   // Beim PIN-Login bedeutet 401 nur „PIN falsch" — früher löschte schon EIN
   // Tippfehler hier die Kassen-Zuordnung, und das Handy musste den Geräte-QR
@@ -349,7 +363,8 @@ export const kdsAntwortApi = {
 
 export const bonierApi = {
   bonieren: (input: BonierungInput) =>
-    request<BonierungErgebnis>('POST', '/api/bestellung/bonieren', input),
+    // „Nochmal senden" ist sicher: dieselbe bestellId legt keine zweite Bestellung an
+    request<BonierungErgebnis>('POST', '/api/bestellung/bonieren', input, { zeitlimitMs: 15_000 }),
 }
 
 /** Meldungen zu Bons, die der SERVER selbst ausgelöst hat (Direktverkauf-Beleg, Gast-, SB-Bestellung). */
