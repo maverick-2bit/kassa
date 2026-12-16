@@ -114,3 +114,45 @@ function Show-LanHttpsAdressen([string]$EnvDatei) {
   }
   Write-Host ('   Jedes Handy/Tablet einmal einrichten: http://' + $ip + ':9079 öffnen und den Schritten folgen.') -ForegroundColor DarkGray
 }
+
+# Stammzertifikat der Kassa auf DIESEM PC als vertrauenswürdig eintragen (Speicher des Computers),
+# damit Chrome/Edge am Kassen-PC bei https://<IP>:8443 nicht „Nicht sicher" zeigt. Andere Geräte
+# richten es weiter über http://<IP>:9079 ein. Wiederholbar: steht es schon drin, passiert nichts.
+# Die Zertifizierungsstelle (und ihr Schlüssel) liegt ohnehin auf diesem PC — es kommt kein fremder
+# Aussteller dazu. Rückgabe: $true = vertraut, $false = (noch) nicht (nur Hinweis, nie Abbruch).
+function Install-KassaCaZertifikat {
+  param([int]$MaxSekunden = 90, [string]$Url = 'http://127.0.0.1:9079/kassa-ca.crt', [switch]$NurPruefen)
+  $datei = Join-Path ([IO.Path]::GetTempPath()) ('kassa-ca-' + [guid]::NewGuid().ToString('N') + '.crt')
+  $geladen = $false
+  $bis = (Get-Date).AddSeconds($MaxSekunden)
+  try {
+    # Caddy legt die Zertifizierungsstelle beim ersten Start an — kurz warten
+    while (-not $geladen -and (Get-Date) -lt $bis) {
+      try {
+        Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 5 -OutFile $datei
+        $geladen = (Test-Path -LiteralPath $datei) -and ((Get-Item -LiteralPath $datei).Length -gt 0)
+      } catch { Start-Sleep -Seconds 3 }
+    }
+    if (-not $geladen) { Hinweis "Zertifikat der Kassa nicht erreichbar ($Url) — später über http://<IP>:9079 einrichten."; return $false }
+    # Aus der Datei lesen: klappt mit PEM und DER, in Windows PowerShell 5.1 wie in PowerShell 7
+    try { $zert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 ($datei) }
+    catch { Hinweis "Unter $Url liegt kein Zertifikat — nicht eingetragen."; return $false }
+  } finally { Remove-Item -LiteralPath $datei -Force -ErrorAction SilentlyContinue }
+  # Nur das eigene Stammzertifikat der Kassa — nie etwas anderes in den Speicher legen
+  if ($zert.Subject -notmatch 'CN=Kassa LAN Root' -or $zert.Subject -ne $zert.Issuer) {
+    Hinweis ('Unerwartetes Zertifikat (' + $zert.Subject + ') — nicht eingetragen.'); return $false
+  }
+  if ($NurPruefen) { Ok ('Zertifikat geprüft: ' + $zert.Subject + ', gültig bis ' + $zert.NotAfter.ToString('dd.MM.yyyy')); return $true }
+  $speicher = New-Object System.Security.Cryptography.X509Certificates.X509Store ('Root', 'LocalMachine')
+  $speicher.Open('ReadWrite')
+  try {
+    if ($speicher.Certificates.Find('FindByThumbprint', $zert.Thumbprint, $false).Count -gt 0) {
+      Ok 'Zertifikat der Kassa ist auf diesem PC schon vertrauenswürdig.'
+    } else {
+      $speicher.Add($zert)
+      Ok 'Zertifikat der Kassa auf diesem PC als vertrauenswürdig eingetragen (Browser einmal neu starten).'
+    }
+  } finally { $speicher.Close() }
+  return $true
+}
+

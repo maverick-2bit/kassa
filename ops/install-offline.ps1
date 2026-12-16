@@ -428,6 +428,13 @@ if ($gesund) { Ok 'Kassa antwortet' } else {
   Hinweis ("Status prüfen:  cd " + $Ziel + "  und dann:  docker compose ps   bzw.   docker compose logs backend")
 }
 
+# Stammzertifikat der Kassa auf diesem PC vertrauen: sonst zeigt der Browser bei https://<IP>:8443
+# „Nicht sicher". Nie ein Abbruchgrund.
+if ($lanHttpsAktiv) {
+  Schritt 'Zertifikat der Kassa auf diesem PC einrichten'
+  try { [void](Install-KassaCaZertifikat) } catch { Hinweis ('Zertifikat nicht eingetragen: ' + $_.Exception.Message) }
+}
+
 $lanIp = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
   Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.PrefixOrigin -ne 'WellKnown' } |
   Select-Object -First 1 -ExpandProperty IPAddress)
