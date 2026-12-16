@@ -6,15 +6,23 @@
  *   bonierdrucker-anlegen  fehlende Bonierdrucker anlegen; gleichnamige bleiben unverändert
  *   kassen-benennen        Bezeichnung vorhandener Kassen setzen — nie eine Kasse anlegen (RKSV!)
  *   netz-scannen           LAN nach Druckern durchsuchen (nur lesend, nur mit PORTAL_NETZSCAN_AKTIV=true)
+ *   passwort-vorlaeufig    vorläufiges Passwort (nur als bcrypt-Hash) mit Änderungspflicht — nur mit PORTAL_BENUTZER_AKTIV
+ *   passwort-link          Link „Neues Passwort festlegen" an die hinterlegte Adresse — nur mit PORTAL_BENUTZER_AKTIV
+ *   geraete-code           Code für ein neues Gerät hinterlegen (10 Minuten) — nur mit PORTAL_BENUTZER_AKTIV
  *
  * Die Rückmeldung enthält nur Zahlen und feste Sätze — keine Namen aus dem Bestand der Box. Der Netzscan meldet dazu die
  * gefundenen Geräte (Adresse, offene Ports, SNMP-Modell).
  */
 
 import { and, eq } from 'drizzle-orm'
-import type { AuftragAktion, AuftragErgebnis, LayoutBericht, PortalAuftrag } from '@kassa/shared'
+import { PASSWORT_LINK_MINUTEN, type AuftragAktion, type AuftragErgebnis, type LayoutBericht, type PortalAuftrag } from '@kassa/shared'
+import type { Config } from '../config.js'
 import type { Db } from '../db/client.js'
 import { bonierdrucker, kassen, mandanten } from '../db/schema.js'
+import { oeffentlicheBasisUrl } from './basis-url.js'
+import { isEmailAktiv, sendePasswortLinkEmail } from './email.service.js'
+import { GeraeteFreigabe } from './geraete-freigabe.service.js'
+import { legeLinkAnFuer, PasswortError, setzeVorlaeufigenHash } from './passwort.service.js'
 import { erstelleBonierdrucker } from './bonierdrucker.service.js'
 import { wendeLayoutAn } from './layout-import.service.js'
 import { NetzscanFehler, scanneNetz, vorschlagBereiche, type ScanOptionen } from './netzscan/netzscan.service.js'
@@ -73,9 +81,21 @@ async function kassenBenennen(db: Db, mandantId: string, liste: Extract<AuftragA
   }
 }
 
+export interface ZugangsOptionen {
+  /** PORTAL_BENUTZER_AKTIV: ohne diese Freigabe lehnt die Box jeden Zugangs-Auftrag ab */
+  aktiv:            boolean
+  /** GERAETE_FREIGABE der Box — ohne sie braucht kein Gerät einen Code */
+  geraeteFreigabe:  boolean
+  jwtSecret:        string
+  /** Mailversand und Adresse der Kassa (für den Passwort-Link) */
+  mail?:            Pick<Config, 'SMTP_HOST' | 'SMTP_PORT' | 'SMTP_USER' | 'SMTP_PASS' | 'SMTP_FROM' | 'CORS_ORIGIN'>
+}
+
 export interface AusfuehrungsOptionen {
   /** PORTAL_NETZSCAN_AKTIV: ohne diese Freigabe lehnt die Box jeden Netzscan ab */
   netzscanAktiv?: boolean
+  /** Zugänge retten (Passwort, Geräte-Code) */
+  zugang?:        ZugangsOptionen
   /** Für Tests: Zeitgrenzen und Werkzeuge des Scanners */
   scan?:          ScanOptionen
 }
@@ -110,6 +130,63 @@ async function netzScannen(db: Db, mandantId: string, bereiche: string[], opt: A
   }
 }
 
+const ZUGANG_AUS: Ergebnis = {
+  status: 'abgelehnt',
+  zusammenfassung: 'Zugänge über das Portal sind auf dieser Box nicht freigeschaltet (PORTAL_BENUTZER_AKTIV).',
+  zeilen: [],
+}
+
+/** Rückmeldung ohne Namen oder Adressen: die stehen ohnehin in der Meldung der Box */
+async function zugangAusfuehren(
+  db: Db, mandantId: string, aktion: Extract<AuftragAktion, { art: 'passwort-vorlaeufig' | 'passwort-link' | 'geraete-code' }>,
+  opt: ZugangsOptionen | undefined,
+): Promise<Ergebnis> {
+  if (!opt?.aktiv) return ZUGANG_AUS
+  try {
+    switch (aktion.art) {
+      case 'passwort-vorlaeufig':
+        await setzeVorlaeufigenHash(db, mandantId, aktion.userId, aktion.passwortHash, aktion.pflicht)
+        return {
+          status: 'angewendet',
+          zusammenfassung: aktion.pflicht
+            ? 'Vorläufiges Passwort gesetzt. Bei der nächsten Anmeldung wird ein eigenes festgelegt; laufende Anmeldungen sind beendet.'
+            : 'Neues Passwort gesetzt; laufende Anmeldungen sind beendet.',
+          zeilen: [],
+        }
+      case 'passwort-link': {
+        const basis = opt.mail ? oeffentlicheBasisUrl(opt.mail) : null
+        if (!opt.mail || !isEmailAktiv(opt.mail as Config) || !basis) {
+          return { status: 'fehlgeschlagen', zusammenfassung: 'Die Box kann keine Mails verschicken (Mailversand oder Adresse der Kassa fehlt). Bitte ein vorläufiges Passwort vergeben.', zeilen: [] }
+        }
+        const { user, schluessel } = await legeLinkAnFuer(db, mandantId, aktion.userId)
+        const [m] = await db.select({ firmenname: mandanten.firmenname }).from(mandanten).where(eq(mandanten.id, mandantId)).limit(1)
+        await sendePasswortLinkEmail(user.email, {
+          firmenname: m?.firmenname ?? 'Kassa',
+          name:       user.name,
+          link:       `${basis}/passwort-neu?schluessel=${encodeURIComponent(schluessel)}`,
+          minuten:    PASSWORT_LINK_MINUTEN,
+        }, opt.mail as Config)
+        return { status: 'angewendet', zusammenfassung: `Link an die hinterlegte Adresse geschickt (gilt ${PASSWORT_LINK_MINUTEN} Minuten).`, zeilen: [] }
+      }
+      case 'geraete-code': {
+        if (!opt.geraeteFreigabe) {
+          return { status: 'abgelehnt', zusammenfassung: 'Die Gerätefreigabe ist auf dieser Box aus — jedes Gerät darf sich anmelden, ein Code ist nicht nötig.', zeilen: [] }
+        }
+        const freigabe = new GeraeteFreigabe({ db, aktiv: true, jwtSecret: opt.jwtSecret })
+        const { ok, gueltigBis } = await freigabe.codeHinterlegen(mandantId, aktion.code, aktion.name)
+        if (!ok) return { status: 'fehlgeschlagen', zusammenfassung: 'Dieser Code liegt schon offen — bitte einen neuen erzeugen.', zeilen: [] }
+        const bis = gueltigBis.toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna', hour: '2-digit', minute: '2-digit' })
+        return { status: 'angewendet', zusammenfassung: `Geräte-Code hinterlegt, gültig bis ${bis} Uhr.`, zeilen: [] }
+      }
+    }
+  } catch (err) {
+    if (err instanceof PasswortError) {
+      return { status: err.httpStatus === 404 || err.httpStatus === 400 ? 'abgelehnt' : 'fehlgeschlagen', zusammenfassung: err.message.slice(0, 500), zeilen: [] }
+    }
+    throw err
+  }
+}
+
 /** Führt die Aktion aus. Wirft bei unerwarteten Fehlern (der Aufrufer macht daraus „fehlgeschlagen" ohne Einzelheiten). */
 export async function fuehreAuftragAus(db: Db, auftrag: PortalAuftrag, opt: AusfuehrungsOptionen = {}): Promise<Ergebnis> {
   const [mandant] = await db.select({ id: mandanten.id }).from(mandanten).where(eq(mandanten.id, auftrag.mandantId)).limit(1)
@@ -127,6 +204,9 @@ export async function fuehreAuftragAus(db: Db, auftrag: PortalAuftrag, opt: Ausf
     case 'bonierdrucker-anlegen': return bonierdruckerAnlegen(db, mandantId, aktion.drucker)
     case 'kassen-benennen':       return kassenBenennen(db, mandantId, aktion.kassen)
     case 'netz-scannen':          return netzScannen(db, mandantId, aktion.bereiche, opt)
+    case 'passwort-vorlaeufig':
+    case 'passwort-link':
+    case 'geraete-code':          return zugangAusfuehren(db, mandantId, aktion, opt.zugang)
   }
 }
 

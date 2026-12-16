@@ -869,11 +869,13 @@ export {
   PortalDruckerSchema,
   PortalKasseSchema,
   PortalBetriebSchema,
+  PortalKassaBenutzerSchema,
+  PortalKassaGeraetSchema,
   PortalFehlerSchema,
   PortalMeldungSchema,
   PortalStatusSchema,
 } from './schemas/portal.js'
-export type { PortalFehler, PortalMeldung, PortalStatus } from './schemas/portal.js'
+export type { PortalFehler, PortalKassaBenutzer, PortalKassaGeraet, PortalMeldung, PortalStatus } from './schemas/portal.js'
 
 // Serviceportal: Verwaltungs-API (Betriebe, Boxen, Übersicht, Anmeldung)
 export {
@@ -1334,6 +1336,10 @@ export {
   AUFTRAG_SCHEMA,
   AUFTRAG_ARTEN,
   AUFTRAG_ART_NAME,
+  ZUGANGS_ARTEN,
+  PasswortVorlaeufigSchema,
+  PasswortLinkSchema,
+  GeraeteCodeSchema,
   AuftragDruckerSchema,
   AuftragKasseSchema,
   LayoutAnwendenSchema,
@@ -1361,6 +1367,7 @@ export type {
   Vorlage,
   AuftragAnlegen,
   AuftragEintrag,
+  AuftragAngelegt,
   AuftraegeAntwort,
   AuftragZiel,
 } from './schemas/portal-auftraege.js'

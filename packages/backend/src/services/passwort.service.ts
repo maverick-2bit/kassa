@@ -48,9 +48,18 @@ async function speicherePasswort(
   passwort: string,
   pflicht: boolean,
 ): Promise<UserRow> {
+  return speichereHash(tx, userId, await hashPassword(passwort), pflicht)
+}
+
+async function speichereHash(
+  tx: Parameters<Parameters<Db['transaction']>[0]>[0],
+  userId: string,
+  passwordHash: string,
+  pflicht: boolean,
+): Promise<UserRow> {
   const jetzt = new Date()
   const [row] = await tx.update(users).set({
-    passwordHash:           await hashPassword(passwort),
+    passwordHash,
     passwortAendernPflicht: pflicht,
     passwortGeaendertAm:    jetzt,
     updatedAt:              jetzt,
@@ -177,3 +186,44 @@ export async function vergibErstPasswort(db: Db, ziel: UserRow): Promise<{ row: 
   return { row, passwort }
 }
 
+
+// ---------------------------------------------------------------------------
+// Aufträge vom Serviceportal (PORTAL_BENUTZER_AKTIV)
+// ---------------------------------------------------------------------------
+
+/** Konto eines Betriebs, dessen Passwort sich aus der Ferne retten lässt: aktiv, mit E-Mail (kein PIN-Konto). */
+async function rettbaresKonto(db: Db, mandantId: string, userId: string): Promise<UserRow> {
+  const [user] = await db.select().from(users).where(and(eq(users.id, userId), eq(users.mandantId, mandantId))).limit(1)
+  if (!user) throw new PasswortError(404, 'Diesen Benutzer gibt es bei dem Betrieb nicht.')
+  if (!user.aktiv) throw new PasswortError(409, 'Der Benutzer ist deaktiviert.')
+  if (istPinKonto(user.email)) throw new PasswortError(400, 'Das Konto meldet sich nur mit PIN an und hat kein Passwort.')
+  return user
+}
+
+/**
+ * Passwort vom Serviceportal — es kommt nur als bcrypt-Hash. Wie „Passwort zurücksetzen" in der Benutzerverwaltung:
+ * laufende Anmeldungen enden; mit `pflicht` muss die Person es bei der nächsten Anmeldung ändern.
+ */
+export async function setzeVorlaeufigenHash(db: Db, mandantId: string, userId: string, passwortHash: string, pflicht = true): Promise<UserRow> {
+  await rettbaresKonto(db, mandantId, userId)
+  return db.transaction(async (tx) => {
+    const row = await speichereHash(tx, userId, passwortHash, pflicht)
+    setzeSitzungsGrenze(userId, row.passwortGeaendertAm ?? new Date())
+    return row
+  })
+}
+
+/** Link „Neues Passwort festlegen" für genau dieses Konto (frühere Links des Kontos gelten nicht mehr). */
+export async function legeLinkAnFuer(db: Db, mandantId: string, userId: string, jetzt = new Date()): Promise<PasswortLink> {
+  const user = await rettbaresKonto(db, mandantId, userId)
+  const schluessel = randomBytes(32).toString('base64url')
+  await db.transaction(async (tx) => {
+    await tx.delete(passwortLinks).where(eq(passwortLinks.userId, user.id))
+    await tx.insert(passwortLinks).values({
+      userId:         user.id,
+      schluesselHash: sha256(schluessel),
+      gueltigBis:     new Date(jetzt.getTime() + PASSWORT_LINK_MINUTEN * 60_000),
+    })
+  })
+  return { user: { id: user.id, mandantId: user.mandantId, email: user.email, name: user.name }, schluessel }
+}

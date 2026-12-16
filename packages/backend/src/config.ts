@@ -106,6 +106,13 @@ const ConfigSchema = z.object({
    * Portal. Ohne diesen Schalter lehnt die Box jeden Scan-Auftrag ab. Der Scan in den Kassa-Einstellungen braucht ihn nicht.
    */
   PORTAL_NETZSCAN_AKTIV: z.string().optional().default('false').transform(v => v === 'true' || v === '1'),
+  /**
+   * Zugänge über das Serviceportal (optional, STANDARD AUS): Die Box meldet ihre Benutzerkonten (Name, E-Mail, Rolle,
+   * Stand des Passworts — nie Passwörter oder PINs) und die freigegebenen Geräte ans Portal und nimmt dessen Aufträge
+   * „vorläufiges Passwort", „Passwort-Link per Mail" und „Geräte-Code" an. Gedacht für Kassen, die der Betreiber
+   * betreut (Auftragsverarbeitung mit dem Kunden). Braucht für die Aufträge zusätzlich PORTAL_AUFTRAEGE_AKTIV.
+   */
+  PORTAL_BENUTZER_AKTIV: z.string().optional().default('false').transform(v => v === 'true' || v === '1'),
   PORTAL_AUFTRAEGE_INTERVALL_SEKUNDEN: z.preprocess(
     v => (typeof v === 'string' && v.trim() === '' ? undefined : v),
     z.coerce.number().int().min(30).max(3600).default(120),

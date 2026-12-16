@@ -59,6 +59,9 @@ services:
       # Serviceportal (leer = aus)
       PORTAL_URL:        ${PORTAL_URL:-}
       PORTAL_TOKEN:      ${PORTAL_TOKEN:-}
+      PORTAL_AUFTRAEGE_AKTIV:     ${PORTAL_AUFTRAEGE_AKTIV:-false}
+      PORTAL_AUFTRAG_OEFFENTLICH: ${PORTAL_AUFTRAG_OEFFENTLICH:-}
+      PORTAL_BENUTZER_AKTIV:      ${PORTAL_BENUTZER_AKTIV:-false}
       # E-Mail-Belege (leer = aus)
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}

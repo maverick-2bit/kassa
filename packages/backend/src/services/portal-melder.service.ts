@@ -1,7 +1,8 @@
 /**
  * Portal-Melder: schickt den technischen Zustand dieser Box regelmäßig an das Serviceportal.
  *
- * - nur technischer Zustand (siehe PortalMeldungSchema) — keine Umsätze, Belege, Kunden- oder Mitarbeiterdaten
+ * - technischer Zustand (siehe PortalMeldungSchema) — keine Umsätze, Belege oder Kundendaten; Benutzerkonten und
+ *   freigegebene Geräte nur mit PORTAL_BENUTZER_AKTIV (nie Passwörter, PINs oder Geräte-Merkmale)
  * - die Box ruft von sich aus nach außen (HTTPS POST); es wird kein Port geöffnet
  * - ohne PORTAL_URL + PORTAL_TOKEN passiert nichts
  * - jede Meldung wird vor dem Senden gegen das Schema geprüft: was nicht im Schema steht, verlässt die Box nicht
@@ -9,11 +10,11 @@
  */
 
 import { createRequire } from 'node:module'
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
 import { PortalMeldungSchema, type PortalMeldung, type PortalStatus } from '@kassa/shared'
 import type { Db } from '../db/client.js'
 import type { Config } from '../config.js'
-import { bonProbleme, kassen, mandanten } from '../db/schema.js'
+import { appGeraete, auditLogs, bonProbleme, kassen, mandanten, users } from '../db/schema.js'
 import { holeBackupStatus, holeSpeicherStatus } from './monitoring.service.js'
 import { holeDruckerKeepAliveStatus } from './drucker-keepalive.service.js'
 import { entnehmeFehler, gibFehlerZurueck } from './fehler-sammler.js'
@@ -31,7 +32,64 @@ type Logger = {
 }
 
 type PortalConfig = Pick<Config, 'PORTAL_URL' | 'PORTAL_TOKEN' | 'PORTAL_INTERVALL_SEKUNDEN'> &
-  Partial<Pick<Config, 'DB_BACKUP_DIR' | 'DB_BACKUP_MAX_AGE_STUNDEN' | 'DEP_BACKUP_MAX_AGE_STUNDEN'>>
+  Partial<Pick<Config, 'DB_BACKUP_DIR' | 'DB_BACKUP_MAX_AGE_STUNDEN' | 'DEP_BACKUP_MAX_AGE_STUNDEN' | 'PORTAL_BENUTZER_AKTIV' | 'GERAETE_FREIGABE'>>
+
+/** So weit zurück sucht die Meldung die letzte Anmeldung je Benutzer im Audit-Log */
+const ANMELDUNG_TAGE = 90
+
+/** Benutzerkonten und freigegebene Geräte je Betrieb — nur mit PORTAL_BENUTZER_AKTIV. */
+async function zugaengeJeBetrieb(db: Db, betriebIds: string[], geraeteFreigabe: boolean, jetzt: Date) {
+  const konten = betriebIds.length === 0 ? [] : await db
+    .select({
+      id: users.id, mandantId: users.mandantId, name: users.name, email: users.email, rolle: users.rolle,
+      aktiv: users.aktiv, betreiber: users.istBetreiber, vorlaeufig: users.passwortAendernPflicht,
+      hatPin: sql<boolean>`${users.pinHash} IS NOT NULL`,
+    })
+    .from(users)
+    .where(inArray(users.mandantId, betriebIds))
+    .orderBy(users.name)
+    .limit(500 * Math.max(1, betriebIds.length))
+  const anmeldungen = betriebIds.length === 0 ? [] : await db
+    .select({ userId: auditLogs.userId, zuletzt: sql<Date>`max(${auditLogs.createdAt})` })
+    .from(auditLogs)
+    .where(and(
+      inArray(auditLogs.mandantId, betriebIds),
+      gt(auditLogs.createdAt, new Date(jetzt.getTime() - ANMELDUNG_TAGE * 86_400_000)),
+      inArray(auditLogs.aktion, ['login.erfolg', 'pin_login.erfolg']),
+    ))
+    .groupBy(auditLogs.userId)
+  const letzte = new Map(anmeldungen.map(a => [a.userId, a.zuletzt]))
+  const geraete = geraeteFreigabe && betriebIds.length > 0
+    ? await db.select().from(appGeraete).where(inArray(appGeraete.mandantId, betriebIds)).orderBy(appGeraete.erstelltAt)
+    : []
+  const alsText = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null)
+
+  return (betriebId: string) => ({
+    benutzer: konten.filter(k => k.mandantId === betriebId).slice(0, 500).map(k => ({
+      id:         k.id,
+      name:       k.name.slice(0, 200),
+      // PIN-Konten tragen eine Platzhalter-Adresse — die gehört nicht ins Portal
+      email:      k.email.endsWith('@pin.kellner.lokal') ? null : k.email.slice(0, 200),
+      rolle:      k.rolle,
+      aktiv:      k.aktiv,
+      betreiber:  k.betreiber === true,
+      vorlaeufig: k.vorlaeufig === true,
+      hatPin:     k.hatPin === true,
+      letzteAnmeldung: alsText(letzte.get(k.id)),
+    })),
+    ...(geraeteFreigabe ? {
+      geraete: geraete.filter(g => g.mandantId === betriebId).slice(-200).map(g => ({
+        id:           g.id,
+        name:         g.name.slice(0, 60),
+        art:          g.art,
+        erstelltAm:   g.erstelltAt.toISOString(),
+        zuletztAktiv: alsText(g.zuletztAktivAt),
+        gesperrt:     g.widerrufenAt !== null,
+      })),
+    } : {}),
+    geraeteFreigabe,
+  })
+}
 
 export function portalAktiv(config: Pick<Config, 'PORTAL_URL' | 'PORTAL_TOKEN'>): boolean {
   return !!config.PORTAL_URL && !!config.PORTAL_TOKEN
@@ -106,6 +164,9 @@ export async function baueMeldung(
     .where(and(isNull(bonProbleme.erledigtAt)))
     .groupBy(bonProbleme.kasseId)
   const offeneJeKasse = new Map(offene.map(o => [o.kasseId, o.n]))
+  const zugaenge = config.PORTAL_BENUTZER_AKTIV
+    ? await zugaengeJeBetrieb(db, betriebeRows.map(b => b.id), config.GERAETE_FREIGABE === true, jetzt)
+    : null
 
   const betriebe = betriebeRows.map(b => ({
     id:         b.id,
@@ -130,6 +191,7 @@ export async function baueMeldung(
       geprueftAm: d.geprueftAm,
       fehler:     d.fehler ? d.fehler.slice(0, 200) : null,
     })),
+    ...(zugaenge ? zugaenge(b.id) : {}),
   }))
 
   const meldung: PortalMeldung = {

@@ -15,8 +15,13 @@ import { MAX_SCAN_GERAETE, ScanBereicheSchema, ScanGeraetSchema, type ScanGeraet
  * Bereich) und braucht auf der Box ZUSÄTZLICH PORTAL_NETZSCAN_AKTIV=true. Er ist die einzige Art, deren Ergebnis mehr als
  * Zahlen enthält: die gefundenen Geräte (Adresse, offene Ports, Modell) — nichts aus dem Bestand der Kassa.
  *
+ * Zugänge retten (`passwort-vorlaeufig`, `passwort-link`, `geraete-code`) braucht auf der Box ZUSÄTZLICH
+ * PORTAL_BENUTZER_AKTIV=true. Das Passwort reist dabei nie im Klartext: das Portal schickt nur den bcrypt-Hash eines
+ * vorläufigen Passworts, das die Person bei der nächsten Anmeldung ändern muss. Der Geräte-Code ist sechsstellig, gilt
+ * zehn Minuten ab Ausführung und erlaubt nur die Anmeldung auf einem Gerät — Passwort oder PIN braucht es trotzdem.
+ *
  * Bewusst NICHT dabei: Kassen anlegen (eigene Signatureinheit, Startbeleg, FinanzOnline — nicht aus der Ferne), Löschen,
- * Preise oder Benutzer einzeln ändern, Zugangsdaten. Das Layout wird nur hinzugefügt und zugeordnet, nie gelöscht.
+ * Preise ändern, Benutzer anlegen oder Rechte ändern. Das Layout wird nur hinzugefügt und zugeordnet, nie gelöscht.
  */
 
 export const AUFTRAG_SCHEMA = 1
@@ -66,22 +71,59 @@ export const NetzScannenSchema = z.object({
   bereiche: ScanBereicheSchema,
 })
 
+/** bcrypt-Hash (Kosten 10–12) — nur so kommt ein Passwort zur Box */
+const BcryptHashSchema = z.string().regex(/^\$2[aby]\$1[0-2]\$[./A-Za-z0-9]{53}$/, 'Kein bcrypt-Hash')
+
+/** Passwort setzen (meist vorläufig: Änderungspflicht bei der nächsten Anmeldung); laufende Anmeldungen enden. */
+export const PasswortVorlaeufigSchema = z.object({
+  art:          z.literal('passwort-vorlaeufig'),
+  userId:       z.string().guid(),
+  passwortHash: BcryptHashSchema,
+  /** true = die Person muss es bei der nächsten Anmeldung ändern */
+  pflicht:      z.boolean().default(true),
+})
+
+/** Link „Neues Passwort festlegen" an die hinterlegte E-Mail-Adresse schicken (braucht den Mailversand der Box). */
+export const PasswortLinkSchema = z.object({
+  art:    z.literal('passwort-link'),
+  userId: z.string().guid(),
+})
+
+/** Geräte-Code für ein neues Gerät hinterlegen (Notweg, wenn kein freigegebenes Gerät mehr da ist). */
+export const GeraeteCodeSchema = z.object({
+  art:  z.literal('geraete-code'),
+  code: z.string().regex(/^\d{6}$/),
+  name: z.string().trim().min(1).max(60),
+})
+
 export const AuftragAktionSchema = z.discriminatedUnion('art', [
   LayoutAnwendenSchema,
   BonierdruckerAnlegenSchema,
   KassenBenennenSchema,
   NetzScannenSchema,
+  PasswortVorlaeufigSchema,
+  PasswortLinkSchema,
+  GeraeteCodeSchema,
 ])
 export type AuftragAktion = z.infer<typeof AuftragAktionSchema>
 export type AuftragArt = AuftragAktion['art']
 
-export const AUFTRAG_ARTEN = ['layout-anwenden', 'bonierdrucker-anlegen', 'kassen-benennen', 'netz-scannen'] as const
+export const AUFTRAG_ARTEN = [
+  'layout-anwenden', 'bonierdrucker-anlegen', 'kassen-benennen', 'netz-scannen',
+  'passwort-vorlaeufig', 'passwort-link', 'geraete-code',
+] as const
+
+/** Arten, die Zugänge betreffen: auf der Box nur mit PORTAL_BENUTZER_AKTIV, kurze Gültigkeit */
+export const ZUGANGS_ARTEN: readonly AuftragArt[] = ['passwort-vorlaeufig', 'passwort-link', 'geraete-code']
 
 export const AUFTRAG_ART_NAME: Record<AuftragArt, string> = {
   'layout-anwenden':       'Layout anwenden',
   'bonierdrucker-anlegen': 'Bonierdrucker anlegen',
   'kassen-benennen':       'Kassen benennen',
   'netz-scannen':          'Netz nach Druckern durchsuchen',
+  'passwort-vorlaeufig':   'Passwort setzen',
+  'passwort-link':         'Passwort-Link per Mail',
+  'geraete-code':          'Geräte-Code',
 }
 
 // ---------------------------------------------------------------------------
@@ -156,6 +198,15 @@ export const AuftragAnlegenSchema = z.discriminatedUnion('art', [
   z.object({ art: z.literal('bonierdrucker-anlegen'), boxId: z.string().guid(), mandantId: z.string().guid(), drucker: z.array(AuftragDruckerSchema).min(1).max(20) }),
   z.object({ art: z.literal('kassen-benennen'),       boxId: z.string().guid(), mandantId: z.string().guid(), kassen: z.array(AuftragKasseSchema).min(1).max(20) }),
   z.object({ art: z.literal('netz-scannen'),          boxId: z.string().guid(), mandantId: z.string().guid(), bereiche: ScanBereicheSchema }),
+  // Passwort und Code erzeugt das Portal selbst und zeigt sie genau einmal (AuftragAngelegt.einmalig)
+  z.object({
+    art: z.literal('passwort-vorlaeufig'), boxId: z.string().guid(), mandantId: z.string().guid(), userId: z.string().guid(),
+    /** Leer = das Portal erzeugt eines */
+    passwort: z.string().min(8, 'Mindestens 8 Zeichen').max(200).optional(),
+    pflicht:  z.boolean().default(true),
+  }),
+  z.object({ art: z.literal('passwort-link'),         boxId: z.string().guid(), mandantId: z.string().guid(), userId: z.string().guid() }),
+  z.object({ art: z.literal('geraete-code'),          boxId: z.string().guid(), mandantId: z.string().guid(), name: z.string().trim().min(1, 'Name erforderlich').max(60) }),
 ])
 export type AuftragAnlegen = z.infer<typeof AuftragAnlegenSchema>
 
@@ -179,6 +230,19 @@ export interface AuftragEintrag {
   zeilen:      string[]
   /** Nur beim Netzscan: die gefundenen Geräte */
   geraete:     ScanGeraet[]
+}
+
+/**
+ * Antwort auf „Auftrag anlegen" — bei Zugangs-Aufträgen mit dem, was das Portal NUR JETZT zeigt: das Passwort speichert
+ * es nirgends (im Auftrag steht nur sein Hash); der Code steht im signierten Auftrag, gilt aber nur kurz und einmal.
+ */
+export interface AuftragAngelegt extends AuftragEintrag {
+  einmalig?: {
+    /** Vorläufiges Passwort (passwort-vorlaeufig) */
+    passwort?: string
+    /** Geräte-Code (geraete-code) */
+    code?:     string
+  }
 }
 
 export interface AuftraegeAntwort {

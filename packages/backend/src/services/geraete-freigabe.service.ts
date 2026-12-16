@@ -193,6 +193,19 @@ export class GeraeteFreigabe {
     throw new Error('Kein freier Geräte-Code gefunden')
   }
 
+  /**
+   * Einen vom Serviceportal erzeugten Code hinterlegen (Portal-Auftrag „geraete-code"). Gilt wie ein hier erzeugter:
+   * zehn Minuten ab jetzt, einmal. false = derselbe Code liegt schon offen (ein zweiter Auftrag mit demselben Code).
+   */
+  async codeHinterlegen(mandantId: string, code: string, name: string): Promise<{ ok: boolean; gueltigBis: Date }> {
+    await this.db.delete(geraeteCodes).where(lt(geraeteCodes.gueltigBis, new Date(this.jetzt())))
+    const gueltigBis = new Date(this.jetzt() + CODE_GUELTIG_MS)
+    const neu = await this.db.insert(geraeteCodes)
+      .values({ mandantId, name, art: 'app', codeHash: this.hash(code), gueltigBis })
+      .onConflictDoNothing().returning({ id: geraeteCodes.id })
+    return { ok: neu.length > 0, gueltigBis }
+  }
+
   /** Code einlösen: verbraucht ihn und gibt das Gerät frei — beides oder keines. */
   async einloesen(code: string, art: GeraeteArt): Promise<EinloeseErgebnis> {
     const zeit = this.jetzt()

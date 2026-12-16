@@ -4,8 +4,9 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import bcrypt from 'bcryptjs'
 import type { FastifyInstance } from 'fastify'
-import type { AuftraegeAntwort, AuftragEintrag, AuftragZiel, PortalAuftrag, PortalMeldung, Vorlage } from '@kassa/shared'
+import type { AuftraegeAntwort, AuftragAngelegt, AuftragEintrag, AuftragZiel, PortalAuftrag, PortalMeldung, Vorlage } from '@kassa/shared'
 import { PortalAuftragSchema } from '@kassa/shared'
 import { portalBenutzer } from '../../src/db/schema.js'
 import { loadConfig } from '../../src/config.js'
@@ -230,6 +231,65 @@ describe('Aufträge (Integration, echtes PostgreSQL)', () => {
     const extra = (await post('/api/vorlagen', { name: 'Zum Löschen', layout })).json() as Vorlage
     expect((await server.inject({ method: 'DELETE', url: `/api/vorlagen/${extra.id}`, headers: kopf() })).statusCode).toBe(204)
     expect((await server.inject({ method: 'DELETE', url: `/api/vorlagen/${extra.id}`, headers: kopf() })).statusCode).toBe(404)
+  })
+
+  it('Zugänge: nur mit gemeldeten Benutzern; Passwort reist nur als Hash, Klartext genau einmal in der Antwort', async () => {
+    const z = await legeBoxAn(idb.db, (await legeBetriebAn(idb.db, { name: 'Zugänge' })).id, 'Z', { jetzt: uhr, offlineNachSekunden: 600 })
+    const zBox = (await findeBoxPerToken(idb.db, z.token))!
+    const zAuftrag = (extra: Record<string, unknown>) => post('/api/auftraege', { boxId: z.box.id, mandantId: G(1), ...extra })
+
+    // Box meldet keine Benutzer (ohne PORTAL_BENUTZER_AKTIV)
+    await verarbeiteMeldung(idb.db, zBox, meldung(), uhr)
+    const aus = await zAuftrag({ art: 'passwort-vorlaeufig', userId: G(20) })
+    expect(aus.statusCode).toBe(409)
+    expect(aus.json().code).toBe('benutzer_aus')
+    expect((await zAuftrag({ art: 'geraete-code', name: 'Laptop' })).statusCode).toBe(409)
+
+    const m = meldung()
+    m.betriebe[0]!.benutzer = [
+      { id: G(20), name: 'Anna Admin', email: 'anna@post.at', rolle: 'admin', aktiv: true, betreiber: true, vorlaeufig: false, hatPin: false, letzteAnmeldung: null },
+      { id: G(21), name: 'Pia Pin', email: null, rolle: 'kellner', aktiv: true, betreiber: false, vorlaeufig: false, hatPin: true, letzteAnmeldung: null },
+      { id: G(22), name: 'Otto Alt', email: 'otto@post.at', rolle: 'kellner', aktiv: false, betreiber: false, vorlaeufig: false, hatPin: false, letzteAnmeldung: null },
+    ]
+    m.betriebe[0]!.geraete = []
+    m.betriebe[0]!.geraeteFreigabe = true
+    await verarbeiteMeldung(idb.db, zBox, m, uhr)
+
+    expect((await zAuftrag({ art: 'passwort-vorlaeufig', userId: G(21) })).statusCode).toBe(400)
+    expect((await zAuftrag({ art: 'passwort-vorlaeufig', userId: G(22) })).statusCode).toBe(409)
+    expect((await zAuftrag({ art: 'passwort-vorlaeufig', userId: G(29) })).statusCode).toBe(404)
+    expect((await zAuftrag({ art: 'passwort-vorlaeufig', userId: G(20), passwort: 'kurz' })).statusCode).toBe(400)
+
+    // Erzeugtes Passwort: einmal in der Antwort, im Auftrag nur der Hash, nirgends sonst
+    const erzeugt = await zAuftrag({ art: 'passwort-vorlaeufig', userId: G(20) })
+    expect(erzeugt.statusCode).toBe(201)
+    const e = erzeugt.json() as AuftragAngelegt
+    const pw = e.einmalig!.passwort!
+    expect(pw).toMatch(/^[A-Za-z2-9]{4}-[A-Za-z2-9]{4}-[A-Za-z2-9]{4}$/)
+    expect(e.titel).toBe('Vorläufiges Passwort für Anna Admin (anna@post.at)')
+    expect(new Date(e.gueltigBis).getTime() - uhr.getTime()).toBe(30 * 60_000)
+
+    // Selbst festgelegt, ohne Pflicht: kein Einmal-Wert
+    const selbst = (await zAuftrag({ art: 'passwort-vorlaeufig', userId: G(20), passwort: 'Mein-Eigenes-9', pflicht: false })).json() as AuftragAngelegt
+    expect(selbst.einmalig).toBeUndefined()
+    expect(selbst.titel).toBe('Neues Passwort für Anna Admin (anna@post.at)')
+
+    const code = (await zAuftrag({ art: 'geraete-code', name: 'Laptop Chef' })).json() as AuftragAngelegt
+    expect(code.einmalig!.code).toMatch(/^\d{6}$/)
+    expect(code.titel).not.toContain(code.einmalig!.code!)
+
+    const abgeholt = ((await get('/api/box/auftraege', boxKopf(z.token))).json() as { auftraege: { id: string; inhalt: string }[] }).auftraege
+    const inhalt = (id: string) => PortalAuftragSchema.parse(JSON.parse(abgeholt.find(a => a.id === id)!.inhalt)) as PortalAuftrag
+    const a1 = inhalt(e.id).aktion
+    expect(a1).toMatchObject({ art: 'passwort-vorlaeufig', userId: G(20), pflicht: true })
+    if (a1.art !== 'passwort-vorlaeufig') throw new Error('Art')
+    expect(await bcrypt.compare(pw, a1.passwortHash)).toBe(true)
+    expect(JSON.stringify(abgeholt)).not.toContain(pw)
+    expect(JSON.stringify(abgeholt)).not.toContain('Mein-Eigenes-9')
+    expect(inhalt(selbst.id).aktion).toMatchObject({ pflicht: false })
+    expect(inhalt(code.id).aktion).toMatchObject({ art: 'geraete-code', code: code.einmalig!.code, name: 'Laptop Chef' })
+    // Die Liste zeigt keine Einmal-Werte
+    expect(JSON.stringify((await get('/api/auftraege')).json())).not.toContain(pw)
   })
 
   it('die Verwaltungs-Routen verlangen eine Sitzung', async () => {
