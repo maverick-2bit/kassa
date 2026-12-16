@@ -489,6 +489,8 @@ export const ROUTEN_RECHTE: ReadonlyArray<readonly [Zugriff, readonly RoutenSchl
     ),
     [
       'GET /api/auth/me',
+      // Nur das EIGENE Passwort (Token-Subjekt); fragt nach dem bisherigen, außer direkt nach einem Erstpasswort
+      'POST /api/auth/passwort-aendern',
       'GET /api/drucker',
       'GET /api/mandanten/stammdaten',
       'GET /api/mandanten/tagesbeginn',
@@ -506,6 +508,9 @@ export const OEFFENTLICHE_ROUTEN: ReadonlyArray<readonly [grund: string, routen:
       // Einrichtungs-Code am neuen Gerät: eigenes Limit je IP und für die ganze Kassa (geraete-freigabe.service.ts)
       'POST /api/geraete/einloesen',
       'POST /api/auth/pin-login',
+      // Passwort vergessen: eigenes Limit je IP und je E-Mail, immer dieselbe Antwort; der Link gilt einmal und kurz
+      'POST /api/auth/passwort-vergessen',
+      'POST /api/auth/passwort-neu',
       'GET /api/health',
       'GET /api/kassen/auswahl',
       'POST /api/setup',

@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { GERAET_FREIGABE_CODE, LoginInputSchema, PIN_LAENGE_CODE, type LoginInput } from '@kassa/shared'
+import { GERAET_FREIGABE_CODE, LoginInputSchema, PASSWORT_LINK_MINUTEN, PasswortVergessenInputSchema, PIN_LAENGE_CODE, type LoginInput } from '@kassa/shared'
 import { ApiError, authApi, setupApi } from '../lib/api'
 import { gemerktePinLaenge, getAuth, getGeraetToken, merkePinLaenge, setAuth } from '../lib/auth'
 import { getKasseIdentity } from '../lib/kasse'
@@ -335,6 +335,8 @@ function PasswortLoginForm({ bisherMandantId, onWeiter }: { bisherMandantId: str
     defaultValues: { email: '', passwort: '' },
   })
 
+  const [vergessen, setVergessen] = useState(false)
+
   const mutation = useMutation({
     mutationFn: authApi.login,
     onSuccess: async (data) => {
@@ -344,7 +346,8 @@ function PasswortLoginForm({ bisherMandantId, onWeiter }: { bisherMandantId: str
       // mehreren Kassen — sonst bleibt keine aktive Kasse gesetzt und Seiten crashen.
       sichereKasseNachAnmeldung(data)
       const kasseId = getKasseIdentity()?.kasseId
-      const pfad = kasseId ? await leseStartseitePfad(kasseId) : '/tische'
+      // Erstpasswort: die Startseite fragt der Server erst nach der Änderung ab — die Pflicht-Seite kommt ohnehin davor
+      const pfad = data.user.passwortAendern ? '/kasse' : kasseId ? await leseStartseitePfad(kasseId) : '/tische'
       onWeiter(pfad, data.mandant.id !== bisherMandantId)
     },
     onError: (err, eingabe) => {
@@ -387,6 +390,8 @@ function PasswortLoginForm({ bisherMandantId, onWeiter }: { bisherMandantId: str
     )
   }
 
+  if (vergessen) return <PasswortVergessenForm onZurueck={() => setVergessen(false)} />
+
   return (
     <form
       onSubmit={handleSubmit((data) => anmelden(data))}
@@ -421,6 +426,13 @@ function PasswortLoginForm({ bisherMandantId, onWeiter }: { bisherMandantId: str
       <div className="pt-2 border-t border-line">
         <Button type="submit" loading={mutation.isPending} className="w-full">Einloggen</Button>
       </div>
+      {eingerichtet && (
+        <p className="text-center text-xs">
+          <button type="button" onClick={() => setVergessen(true)} className="text-brand-600 hover:underline" data-testid="passwort-vergessen">
+            Passwort vergessen?
+          </button>
+        </p>
+      )}
       {!eingerichtet && (
         <p className="text-center text-xs text-ink-muted pt-1">
           Noch keine Kasse?{' '}
@@ -429,6 +441,64 @@ function PasswortLoginForm({ bisherMandantId, onWeiter }: { bisherMandantId: str
           </button>
         </p>
       )}
+    </form>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Passwort vergessen
+// ---------------------------------------------------------------------------
+
+function PasswortVergessenForm({ onZurueck }: { onZurueck: () => void }) {
+  const [email, setEmail] = useState('')
+  const [pruefung, setPruefung] = useState<string | null>(null)
+  const mutation = useMutation({ mutationFn: authApi.passwortVergessen })
+  const absenden = () => {
+    const geprueft = PasswortVergessenInputSchema.safeParse({ email })
+    setPruefung(geprueft.success ? null : 'Ungültige E-Mail-Adresse')
+    if (geprueft.success) mutation.mutate(geprueft.data.email)
+  }
+
+  if (mutation.data) {
+    return (
+      <div className="rounded-xl bg-panel shadow-sm border border-line p-6 space-y-4" data-testid="passwort-vergessen-antwort">
+        {mutation.data.mailAktiv ? (
+          <p className="text-sm text-ink">
+            Wenn es zu <span className="font-medium">{email.trim()}</span> ein Konto gibt, ist jetzt eine Mail mit einem
+            Link unterwegs. Der Link gilt {PASSWORT_LINK_MINUTEN} Minuten. Keine Mail da? Auch im Spam-Ordner nachsehen.
+          </p>
+        ) : (
+          <p className="text-sm text-ink">
+            Diese Kassa kann keine Mails verschicken. Bitte den Administrator fragen — er kann das Passwort in der
+            Benutzerverwaltung zurücksetzen.
+          </p>
+        )}
+        <Button variant="secondary" className="w-full" onClick={onZurueck}>Zurück zur Anmeldung</Button>
+      </div>
+    )
+  }
+
+  return (
+    <form
+      onSubmit={(e) => { e.preventDefault(); absenden() }}
+      className="rounded-xl bg-panel shadow-sm border border-line p-6 space-y-4"
+      noValidate
+    >
+      <p className="text-sm text-ink-muted">
+        Gib die E-Mail-Adresse deines Kontos ein. Du bekommst einen Link, mit dem du ein neues Passwort festlegst.
+      </p>
+      <Field label="E-Mail" htmlFor="vergessen-email" required error={pruefung ?? undefined}>
+        <Input id="vergessen-email" type="email" autoComplete="email" autoFocus invalid={!!pruefung} value={email} onChange={e => setEmail(e.target.value)} />
+      </Field>
+      {mutation.error && (
+        <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          {mutation.error instanceof Error ? mutation.error.message : 'Anfrage fehlgeschlagen'}
+        </div>
+      )}
+      <div className="pt-2 border-t border-line space-y-2">
+        <Button type="submit" loading={mutation.isPending} disabled={!email.trim()} className="w-full">Link schicken</Button>
+        <Button type="button" variant="secondary" className="w-full" onClick={onZurueck}>Zurück</Button>
+      </div>
     </form>
   )
 }

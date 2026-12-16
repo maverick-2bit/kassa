@@ -105,6 +105,12 @@ export const UserSchema = z.object({
    * Reine Anzeige — jede Route prüft den Stand serverseitig in der Datenbank.
    */
   istBetreiber:   z.boolean().default(false),
+  /**
+   * Muss vor allem anderen ein eigenes Passwort setzen (Erstpasswort bzw. von einem Admin vergeben). In der
+   * Anmeldung nur nach E-Mail + Passwort gesetzt — die PIN-Anmeldung kennt das Passwort nicht. In der
+   * Benutzerverwaltung: das Konto wartet noch auf die Änderung.
+   */
+  passwortAendern: z.boolean().default(false),
   createdAt:      z.string(),
 })
 export type User = z.infer<typeof UserSchema>
@@ -196,19 +202,40 @@ export const UserCreateInputSchema = z.object({
   berechtigungen: z.array(BerechtigungSchema),
   kassenIds:      z.array(z.string().guid()),
   pin:            PinSchema.optional(),
+  /** Mit E-Mail, aber ohne Passwort erzeugt die Kassa ein Erstpasswort — auf Wunsch geht es gleich per Mail hinaus */
+  zugangPerMail:  z.boolean().optional(),
 }).superRefine((u, ctx) => {
-  const hatZugang = !!u.email && !!u.passwort
-  if (!hatZugang && (u.email || u.passwort)) {
-    ctx.addIssue({ code: 'custom', path: ['email'], message: 'E-Mail und Passwort nur gemeinsam angeben' })
+  // Mit E-Mail hat das Konto einen Zugang: das Passwort gibt der Admin vor, oder die Kassa erzeugt ein Erstpasswort
+  const hatZugang = !!u.email
+  if (u.passwort && !u.email) {
+    ctx.addIssue({ code: 'custom', path: ['email'], message: 'Zum Passwort gehört eine E-Mail-Adresse' })
   }
   if (!hatZugang && !u.pin) {
-    ctx.addIssue({ code: 'custom', path: ['pin'], message: 'Ohne E-Mail/Passwort ist ein PIN erforderlich' })
+    ctx.addIssue({ code: 'custom', path: ['pin'], message: 'Ohne E-Mail ist ein PIN erforderlich' })
   }
   if (!hatZugang && u.rolle !== 'kellner') {
-    ctx.addIssue({ code: 'custom', path: ['rolle'], message: 'Administratoren brauchen E-Mail und Passwort' })
+    ctx.addIssue({ code: 'custom', path: ['rolle'], message: 'Administratoren brauchen eine E-Mail-Adresse' })
   }
 })
 export type UserCreateInput = z.infer<typeof UserCreateInputSchema>
+
+/**
+ * Antwort auf das Anlegen bzw. „Passwort zurücksetzen" in der Benutzerverwaltung. `erstPasswort` steht nur drin, wenn
+ * die Kassa es erzeugt hat — es wird genau dieses eine Mal angezeigt. `perMail`: die Zugangsdaten sind verschickt.
+ */
+export const ErstPasswortSchema = z.object({
+  erstPasswort: z.string(),
+  perMail:      z.boolean(),
+  /** Grund, warum die Mail nicht hinausging (kein Versand eingerichtet, Mailserver lehnte ab) */
+  mailFehler:   z.string().optional(),
+})
+export type ErstPasswort = z.infer<typeof ErstPasswortSchema>
+
+export const UserAngelegtSchema = UserSchema.extend({ zugang: ErstPasswortSchema.optional() })
+export type UserAngelegt = z.infer<typeof UserAngelegtSchema>
+
+export const PasswortZuruecksetzenInputSchema = z.object({ perMail: z.boolean().default(false) })
+export type PasswortZuruecksetzenInput = z.infer<typeof PasswortZuruecksetzenInputSchema>
 
 export const UserUpdateInputSchema = z.object({
   name:           z.string().trim().min(1).max(100).optional(),
@@ -220,6 +247,55 @@ export const UserUpdateInputSchema = z.object({
   aktiv:          z.boolean().optional(),
 })
 export type UserUpdateInput = z.infer<typeof UserUpdateInputSchema>
+
+// ---------------------------------------------------------------------------
+// Passwort vergessen / ändern
+// ---------------------------------------------------------------------------
+
+/** Mindestlänge für selbst gewählte Passwörter (wie in der Benutzerverwaltung) */
+export const KASSA_PASSWORT_MIN_LAENGE = 8
+
+export const NeuesPasswortSchema = z.string()
+  .min(KASSA_PASSWORT_MIN_LAENGE, `Passwort muss mindestens ${KASSA_PASSWORT_MIN_LAENGE} Zeichen lang sein`)
+  .max(200, 'Passwort ist zu lang')
+
+/**
+ * Fehlercode (HTTP 403): Diese Anmeldung muss zuerst ein eigenes Passwort setzen — bis dahin lehnt der Server alles
+ * außer `/api/auth/me` und `/api/auth/passwort-aendern` ab.
+ */
+export const PASSWORT_AENDERN_CODE = 'passwort_aendern'
+
+export const PasswortVergessenInputSchema = z.object({
+  email: z.string().trim().email('Ungültige E-Mail-Adresse'),
+})
+export type PasswortVergessenInput = z.infer<typeof PasswortVergessenInputSchema>
+
+/**
+ * Immer dieselbe Antwort, ob es die Adresse gibt oder nicht. `mailAktiv` sagt nur, ob diese Kassa überhaupt Mails
+ * verschicken kann — sonst hilft nur der Administrator.
+ */
+export const PasswortVergessenAntwortSchema = z.object({ mailAktiv: z.boolean() })
+export type PasswortVergessenAntwort = z.infer<typeof PasswortVergessenAntwortSchema>
+
+/** Gültigkeit des Links aus „Passwort vergessen" */
+export const PASSWORT_LINK_MINUTEN = 30
+
+export const PasswortNeuInputSchema = z.object({
+  schluessel: z.string().regex(/^[A-Za-z0-9_-]{32,64}$/, 'Der Link ist unvollständig'),
+  passwort:   NeuesPasswortSchema,
+})
+export type PasswortNeuInput = z.infer<typeof PasswortNeuInputSchema>
+
+export const PasswortAendernInputSchema = z.object({
+  /** Bei einer Änderungspflicht (Erstpasswort) nicht nötig — das wurde gerade bei der Anmeldung geprüft */
+  altesPasswort: z.string().max(200).optional(),
+  neuesPasswort: NeuesPasswortSchema,
+})
+export type PasswortAendernInput = z.infer<typeof PasswortAendernInputSchema>
+
+/** Neuer Anmelde-Token: die bisherigen gelten nach der Änderung nicht mehr */
+export const PasswortAendernAntwortSchema = z.object({ token: z.string(), user: UserSchema })
+export type PasswortAendernAntwort = z.infer<typeof PasswortAendernAntwortSchema>
 
 // ---------------------------------------------------------------------------
 // Admin-User-Eingabe (im Setup — unverändert)

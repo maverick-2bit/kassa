@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Berechtigung, MandantPinLaenge, PinLaenge, User, UserCreateInput, UserUpdateInput } from '@kassa/shared'
+import type { Berechtigung, ErstPasswort, MandantPinLaenge, PinLaenge, User, UserCreateInput, UserUpdateInput } from '@kassa/shared'
 import {
   ALLE_BERECHTIGUNGEN,
   BERECHTIGUNG_LABELS,
@@ -26,6 +26,9 @@ export function UserVerwaltungPage() {
   const [editUser, setEditUser]               = useState<User | null>(null)
   const [pinUser, setPinUser]                 = useState<User | null>(null)
   const [fehler, setFehler]                   = useState<string | null>(null)
+  /** Gerade vergebenes Erstpasswort — wird genau einmal angezeigt, der Server speichert es nur als Hash */
+  const [zugang, setZugang]                   = useState<{ name: string; email: string; zugang: ErstPasswort } | null>(null)
+  const [resetUser, setResetUser]             = useState<User | null>(null)
 
   const usersQuery = useQuery({
     queryKey: ['users'],
@@ -50,7 +53,21 @@ export function UserVerwaltungPage() {
 
   const erstelleMutation = useMutation({
     mutationFn: userApi.create,
-    onSuccess: () => { neuLaden(); setNeuerUserOffen(false) },
+    onSuccess: (data) => {
+      neuLaden()
+      setNeuerUserOffen(false)
+      if (data.zugang) setZugang({ name: data.name, email: data.email, zugang: data.zugang })
+    },
+    onError: (err) => setFehler(err instanceof Error ? err.message : String(err)),
+  })
+
+  const resetMutation = useMutation({
+    mutationFn: ({ user, perMail }: { user: User; perMail: boolean }) => userApi.passwortZuruecksetzen(user.id, perMail),
+    onSuccess: (data, { user }) => {
+      neuLaden()
+      setResetUser(null)
+      setZugang({ name: user.name, email: user.email, zugang: data })
+    },
     onError: (err) => setFehler(err instanceof Error ? err.message : String(err)),
   })
 
@@ -166,6 +183,15 @@ export function UserVerwaltungPage() {
                     <span className={`text-xs ${u.aktiv ? 'text-green-600' : 'text-ink-subtle'}`}>
                       {u.aktiv ? 'Aktiv' : 'Inaktiv'}
                     </span>
+                    {u.aktiv && u.passwortAendern && (
+                      <span
+                        title="Hat ein vorläufiges Passwort und legt bei der nächsten Anmeldung ein eigenes fest"
+                        data-testid="passwort-vorlaeufig"
+                        className="ml-1.5 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800"
+                      >
+                        vorläufiges Passwort
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex gap-2 justify-end">
@@ -176,6 +202,15 @@ export function UserVerwaltungPage() {
                       >
                         Bearbeiten
                       </button>
+                      {u.id !== auth.user.id && u.aktiv && !u.email.endsWith('@pin.kellner.lokal') && (
+                        <button
+                          type="button"
+                          onClick={() => { setFehler(null); setResetUser(u) }}
+                          className="text-xs text-ink-muted hover:text-brand-600"
+                        >
+                          Passwort zurücksetzen
+                        </button>
+                      )}
                       {u.id !== auth.user.id && u.aktiv && (
                         <button
                           type="button"
@@ -234,6 +269,29 @@ export function UserVerwaltungPage() {
         )}
       </Modal>
 
+      {/* Passwort zurücksetzen */}
+      <Modal
+        open={!!resetUser}
+        onClose={() => setResetUser(null)}
+        title={`Passwort von ${resetUser?.name} zurücksetzen`}
+        size="sm"
+      >
+        {resetUser && (
+          <ZuruecksetzenFormular
+            user={resetUser}
+            loading={resetMutation.isPending}
+            fehler={fehler}
+            onSubmit={(perMail) => { setFehler(null); resetMutation.mutate({ user: resetUser, perMail }) }}
+            onAbbrechen={() => setResetUser(null)}
+          />
+        )}
+      </Modal>
+
+      {/* Erstpasswort einmal anzeigen */}
+      <Modal open={!!zugang} onClose={() => setZugang(null)} title="Zugangsdaten" size="sm">
+        {zugang && <ZugangAnzeige {...zugang} onFertig={() => setZugang(null)} />}
+      </Modal>
+
       {/* PIN setzen */}
       <Modal
         open={!!pinUser}
@@ -280,6 +338,7 @@ function UserFormular({
   const [name,      setName]      = useState(initialUser?.name ?? '')
   const [email,     setEmail]     = useState(initialUser?.email ?? '')
   const [passwort,  setPasswort]  = useState('')
+  const [perMail,   setPerMail]   = useState(false)
   const [rolle,     setRolle]     = useState<'admin' | 'kellner'>(initialUser?.rolle ?? 'kellner')
   /**
    * Eventpersonal: Kellner ohne E-Mail/Passwort anlegen — Zugang läuft dann
@@ -313,10 +372,13 @@ function UserFormular({
       return
     }
     if (istNeu && !email.trim()) return
-    if (istNeu && passwort.length < 8) return
+    // Leer = die Kassa erzeugt ein vorläufiges Passwort, das bei der ersten Anmeldung geändert werden muss
+    if (istNeu && passwort.length > 0 && passwort.length < 8) return
 
     if (istNeu) {
-      onSubmit({ name, email, passwort, rolle, berechtigungen, kassenIds } as UserCreateInput)
+      onSubmit((passwort
+        ? { name, email, passwort, rolle, berechtigungen, kassenIds }
+        : { name, email, rolle, berechtigungen, kassenIds, zugangPerMail: perMail }) as UserCreateInput)
     } else {
       const input: UserUpdateInput = { name, berechtigungen, kassenIds }
       if (email !== initialUser?.email) input.email = email
@@ -367,9 +429,27 @@ function UserFormular({
       ) : (
         <label className="block">
           <span className="text-xs font-medium text-ink-muted">
-            Passwort {istNeu ? '* (min. 8 Zeichen)' : '(leer lassen = unverändert)'}
+            Passwort {istNeu
+              ? '(leer lassen = die Kassa erzeugt ein vorläufiges, das bei der ersten Anmeldung geändert wird)'
+              : '(leer lassen = unverändert; ein neues hier gilt als vorläufig)'}
           </span>
-          <Input type="password" value={passwort} onChange={e => setPasswort(e.target.value)} className="mt-0.5" />
+          <Input type="password" autoComplete="new-password" value={passwort} onChange={e => setPasswort(e.target.value)} className="mt-0.5" />
+          {passwort.length > 0 && passwort.length < 8 && (
+            <span className="mt-0.5 block text-xs text-red-600">Mindestens 8 Zeichen</span>
+          )}
+        </label>
+      )}
+
+      {istNeu && !pinOnly && !passwort && (
+        <label className="flex items-center gap-2 text-sm text-ink">
+          <input
+            type="checkbox"
+            checked={perMail}
+            onChange={e => setPerMail(e.target.checked)}
+            className="h-4 w-4 rounded border-line-strong"
+            data-testid="zugang-per-mail"
+          />
+          Zugangsdaten per Mail an die Person schicken
         </label>
       )}
 
@@ -437,6 +517,74 @@ function UserFormular({
           {istNeu ? 'Anlegen' : 'Speichern'}
         </Button>
       </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Passwort zurücksetzen / Zugangsdaten
+// ---------------------------------------------------------------------------
+
+function ZuruecksetzenFormular({ user, loading, fehler, onSubmit, onAbbrechen }: {
+  user:        User
+  loading:     boolean
+  fehler:      string | null
+  onSubmit:    (perMail: boolean) => void
+  onAbbrechen: () => void
+}) {
+  const [perMail, setPerMail] = useState(true)
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-ink">
+        Die Kassa erzeugt ein vorläufiges Passwort für <span className="font-medium">{user.name}</span>. Bei der nächsten
+        Anmeldung legt {user.name} ein eigenes fest. Laufende Anmeldungen dieses Kontos enden sofort.
+      </p>
+      <label className="flex items-center gap-2 text-sm text-ink">
+        <input type="checkbox" checked={perMail} onChange={e => setPerMail(e.target.checked)} className="h-4 w-4 rounded border-line-strong" />
+        Per Mail an {user.email} schicken
+      </label>
+      {fehler && <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700">{fehler}</div>}
+      <div className="flex gap-2 pt-1">
+        <Button variant="secondary" onClick={onAbbrechen} className="flex-1">Abbrechen</Button>
+        <Button onClick={() => onSubmit(perMail)} loading={loading} className="flex-1" data-testid="passwort-zuruecksetzen-ok">
+          Zurücksetzen
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** Das vorläufige Passwort — nur jetzt sichtbar; danach kennt es niemand mehr (gespeichert ist nur der Hash) */
+function ZugangAnzeige({ name, email, zugang, onFertig }: { name: string; email: string; zugang: ErstPasswort; onFertig: () => void }) {
+  const [kopiert, setKopiert] = useState(false)
+  const kopieren = () => {
+    void navigator.clipboard?.writeText(zugang.erstPasswort).then(() => setKopiert(true), () => setKopiert(false))
+  }
+  return (
+    <div className="space-y-4" data-testid="zugang-anzeige">
+      {zugang.perMail && (
+        <p className="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+          Die Zugangsdaten sind per Mail an {email} unterwegs.
+        </p>
+      )}
+      {zugang.mailFehler && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          Keine Mail verschickt: {zugang.mailFehler} Bitte das Passwort selbst weitergeben.
+        </p>
+      )}
+      <div>
+        <p className="text-sm text-ink">Vorläufiges Passwort für {name} ({email}):</p>
+        <div className="mt-2 flex items-center gap-2">
+          <code className="flex-1 rounded-md border border-line bg-panel-2 px-3 py-2 text-center font-mono text-lg tracking-wider select-all" data-testid="erst-passwort">
+            {zugang.erstPasswort}
+          </code>
+          <Button variant="secondary" size="sm" onClick={kopieren}>{kopiert ? 'Kopiert ✓' : 'Kopieren'}</Button>
+        </div>
+        <p className="mt-2 text-xs text-ink-muted">
+          Es wird nur jetzt angezeigt. Bei der ersten Anmeldung legt {name} ein eigenes Passwort fest.
+        </p>
+      </div>
+      <Button className="w-full" onClick={onFertig}>Fertig</Button>
     </div>
   )
 }

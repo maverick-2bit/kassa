@@ -21,6 +21,13 @@ export interface JwtPayload {
   typ?:           'kds_geraet' | 'einlass_geraet'
   /** Freigegebenes Gerät (app_geraete) — nur mit GERAETE_FREIGABE=true gesetzt und dann Pflicht */
   geraetId?:      string
+  /**
+   * Anmeldung mit einem Erstpasswort (bzw. einem vom Admin vergebenen): erst ein eigenes Passwort setzen, bis dahin
+   * gilt der Token nur für /api/auth/me und /api/auth/passwort-aendern (auth/plugin.ts)
+   */
+  pwPflicht?:     true
+  /** Ausgestellt um (Sekunden) — setzt @fastify/jwt selbst; die Sitzungsgrenze vergleicht damit */
+  iat?:           number
 }
 
 declare module '@fastify/jwt' {

@@ -4,15 +4,31 @@
  *   POST /api/auth/pin-login   PIN → JWT (unter der PIN-Bremse, siehe services/pin-bremse.ts)
  *   GET  /api/auth/pin-info    PIN-Länge des Betriebs (öffentlich, vor dem Login)
  *   GET  /api/auth/me          Aktueller User (für Frontend-Refresh)
+ *   POST /api/auth/passwort-vergessen   Link zum Zurücksetzen per Mail (öffentlich, immer dieselbe Antwort)
+ *   POST /api/auth/passwort-neu         Passwort über den Link setzen (öffentlich)
+ *   POST /api/auth/passwort-aendern     Eigenes Passwort ändern (auch die Pflicht nach einem Erstpasswort)
  */
 
 import type { FastifyPluginAsync } from 'fastify'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { LoginInputSchema, PinLoginInputSchema } from '@kassa/shared'
+import {
+  LoginInputSchema,
+  PASSWORT_LINK_MINUTEN,
+  PasswortAendernInputSchema,
+  PasswortNeuInputSchema,
+  PasswortVergessenInputSchema,
+  PinLoginInputSchema,
+  type PasswortAendernAntwort,
+  type PasswortVergessenAntwort,
+} from '@kassa/shared'
+import type { Config } from '../config.js'
 import type { Db } from '../db/client.js'
 import { kassen, mandanten, users } from '../db/schema.js'
 import { AuthError, login, loginWithPin, userZuDto, type LoginDeps } from '../services/auth.service.js'
+import { oeffentlicheBasisUrl } from '../services/basis-url.js'
+import { isEmailAktiv, sendePasswortLinkEmail } from '../services/email.service.js'
+import { aendereEigenesPasswort, legeLinksAn, PasswortError, setzePasswortMitLink } from '../services/passwort.service.js'
 import { logAudit, getClientIp } from '../services/audit.service.js'
 import { GeraetNichtFreigegebenError, sendeGeraetNichtFreigegeben } from '../services/geraete-freigabe.service.js'
 import { PinGesperrtError, sendePinGesperrt } from '../services/pin-bremse.js'
@@ -22,6 +38,8 @@ import { ipSchluessel } from '../auth/rate-limit.js'
 
 export interface AuthRouteOptions {
   db: Db
+  /** Für „Passwort vergessen" (Mailversand, Adresse im Link) — ohne: kein Versand, Hinweis auf den Administrator */
+  config?: Pick<Config, 'SMTP_HOST' | 'SMTP_PORT' | 'SMTP_USER' | 'SMTP_PASS' | 'SMTP_FROM' | 'CORS_ORIGIN'>
   /** Anmeldungen je Minute und Client-IP; Standard 10 (nur der E2E-Lauf stellt das hoch, siehe config.ts) */
   loginRateLimitMax?: number
 }
@@ -55,6 +73,23 @@ function fehlschlagRegistrieren(email: string): void {
 
 function lockoutLoeschen(email: string): void {
   LOCKOUT_MAP.delete(email)
+}
+
+// ---------------------------------------------------------------------------
+// „Passwort vergessen": höchstens LINKS_JE_EMAIL Mails je Adresse im Zeitfenster — sonst ließe sich ein Postfach
+// über die öffentliche Route zuschütten. Darüber hinaus: dieselbe Antwort, aber keine Mail.
+// ---------------------------------------------------------------------------
+
+const LINK_ANFRAGEN = new Map<string, number[]>()
+const LINKS_JE_EMAIL = 3
+const LINK_FENSTER_MS = 15 * 60 * 1000
+
+function linkErlaubt(email: string, jetzt = Date.now()): boolean {
+  const zeiten = (LINK_ANFRAGEN.get(email) ?? []).filter(t => jetzt - t < LINK_FENSTER_MS)
+  if (zeiten.length >= LINKS_JE_EMAIL) { LINK_ANFRAGEN.set(email, zeiten); return false }
+  if (LINK_ANFRAGEN.size >= 10_000) LINK_ANFRAGEN.clear()
+  LINK_ANFRAGEN.set(email, [...zeiten, jetzt])
+  return true
 }
 
 // ---------------------------------------------------------------------------
@@ -225,7 +260,8 @@ export const authRoute: FastifyPluginAsync<AuthRouteOptions> = async (fastify, o
       .where(and(eq(kassen.mandantId, user.mandantId), eq(kassen.status, 'aktiv')))
 
     // Tagesbeginn-Historie (Geschäftstag) — wie beim Login, als letzte Abfrage
-    const dto = await userZuDto(user, opts.db)
+    // Die Änderungspflicht hängt an DIESER Anmeldung (E-Mail + Passwort), nicht am Konto
+    const dto = await userZuDto(user, opts.db, request.user.pwPflicht === true)
     const tagesRegel = await ladeTagesRegel(opts.db, user.mandantId)
 
     return reply.send({
@@ -233,5 +269,96 @@ export const authRoute: FastifyPluginAsync<AuthRouteOptions> = async (fastify, o
       mandant: mandant ? { ...mandant, pinLaenge: alsPinLaenge(mandant.pinLaenge), tagesRegel } : mandant,
       kassen:  kassenListe,
     })
+  })
+
+  // ---------------------------------------------------------------------------
+  // Passwort vergessen / ändern
+  // ---------------------------------------------------------------------------
+
+  /** Öffentlich: eigenes, knappes Limit je IP (Mailversand) — nur Testläufe mit hochgestelltem Login-Limit lockern es */
+  const linkRateLimitMax = (opts.loginRateLimitMax ?? 0) > 10 ? opts.loginRateLimitMax! : 5
+  const linkRateLimit = {
+    config: { rateLimit: { max: linkRateLimitMax, timeWindow: '1 minute', keyGenerator: ipSchluessel } },
+  }
+
+  fastify.post('/auth/passwort-vergessen', linkRateLimit, async (request, reply) => {
+    const parsed = PasswortVergessenInputSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ fehler: parsed.error.issues })
+
+    // Ohne Mailversand oder ohne bekannte Adresse der Kassa gibt es keinen Link — dann hilft nur der Administrator.
+    // Das verrät nichts über Konten: es ist eine Einstellung der ganzen Installation.
+    const basis = opts.config ? oeffentlicheBasisUrl(opts.config) : null
+    if (!opts.config || !isEmailAktiv(opts.config as Config) || !basis) {
+      return reply.send({ mailAktiv: false } satisfies PasswortVergessenAntwort)
+    }
+
+    const email = parsed.data.email.toLowerCase()
+    const ip    = getClientIp(request as Parameters<typeof getClientIp>[0])
+    const ua    = (request.headers['user-agent'] as string | undefined) ?? null
+    const config = opts.config as Config
+
+    if (linkErlaubt(email)) {
+      const links = await legeLinksAn(opts.db, email)
+      for (const { user, schluessel } of links) {
+        const [m] = await opts.db.select({ firmenname: mandanten.firmenname })
+          .from(mandanten).where(eq(mandanten.id, user.mandantId)).limit(1)
+        await logAudit(opts.db, {
+          mandantId: user.mandantId, userId: user.id, aktion: 'passwort.link_angefordert', ipAdresse: ip, userAgent: ua,
+        }, fastify.log)
+        // Ohne Warten: die Antwort soll nicht verraten, ob eine Mail hinausging
+        void sendePasswortLinkEmail(user.email, {
+          firmenname: m?.firmenname ?? 'Kassa',
+          name:       user.name,
+          link:       `${basis}/passwort-neu?schluessel=${encodeURIComponent(schluessel)}`,
+          minuten:    PASSWORT_LINK_MINUTEN,
+        }, config).catch((err: unknown) => fastify.log.warn({ err, userId: user.id }, 'Mail „Passwort vergessen" nicht versendet'))
+      }
+    }
+    return reply.send({ mailAktiv: true } satisfies PasswortVergessenAntwort)
+  })
+
+  fastify.post('/auth/passwort-neu', loginRateLimit, async (request, reply) => {
+    const parsed = PasswortNeuInputSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ fehler: parsed.error.issues })
+    try {
+      const user = await setzePasswortMitLink(opts.db, parsed.data.schluessel, parsed.data.passwort)
+      lockoutLoeschen(user.email)
+      await logAudit(opts.db, {
+        mandantId: user.mandantId, userId: user.id, aktion: 'passwort.per_link_gesetzt',
+        ipAdresse: getClientIp(request as Parameters<typeof getClientIp>[0]),
+        userAgent: (request.headers['user-agent'] as string | undefined) ?? null,
+      }, fastify.log)
+      return reply.send({ ok: true })
+    } catch (err) {
+      if (err instanceof PasswortError) return reply.status(err.httpStatus).send({ fehler: err.message })
+      throw err
+    }
+  })
+
+  fastify.post('/auth/passwort-aendern', { onRequest: [fastify.authenticate] }, async (request, reply) => {
+    // Geräte-Tokens (KDS, Einlass) haben kein Passwort — sie kommen hier gar nicht erst durch authenticate
+    const parsed = PasswortAendernInputSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ fehler: parsed.error.issues })
+    try {
+      const row = await aendereEigenesPasswort(
+        opts.db, request.user.sub, request.user.mandantId, parsed.data, request.user.pwPflicht === true,
+      )
+      lockoutLoeschen(row.email)
+      await logAudit(opts.db, {
+        mandantId: row.mandantId, userId: row.id, aktion: 'passwort.geaendert',
+        ipAdresse: getClientIp(request as Parameters<typeof getClientIp>[0]),
+        userAgent: (request.headers['user-agent'] as string | undefined) ?? null,
+      }, fastify.log)
+      // Die bisherigen Anmeldungen gelten nicht mehr — diese bekommt einen frischen Token, ohne Änderungspflicht
+      const { iat: _iat, exp: _exp, pwPflicht: _pflicht, ...payload } = request.user as typeof request.user & { exp?: number }
+      const antwort: PasswortAendernAntwort = {
+        token: fastify.jwt.sign(payload),
+        user:  await userZuDto(row, opts.db, false),
+      }
+      return reply.send(antwort)
+    } catch (err) {
+      if (err instanceof PasswortError) return reply.status(err.httpStatus).send({ fehler: err.message })
+      throw err
+    }
   })
 }

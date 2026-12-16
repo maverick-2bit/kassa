@@ -631,6 +631,13 @@
       "when": 1793923200000,
       "tag": "0091_geraetefreigabe",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1794009600000,
+      "tag": "0092_passwort_zuruecksetzen",
+      "breakpoints": true
     }
   ]
 }

@@ -149,6 +149,18 @@ export {
   GeraetTokenSchema,
   PIN_GESPERRT_CODE,
   PIN_LAENGE_CODE,
+  ErstPasswortSchema,
+  UserAngelegtSchema,
+  PasswortZuruecksetzenInputSchema,
+  KASSA_PASSWORT_MIN_LAENGE,
+  NeuesPasswortSchema,
+  PASSWORT_AENDERN_CODE,
+  PasswortVergessenInputSchema,
+  PasswortVergessenAntwortSchema,
+  PASSWORT_LINK_MINUTEN,
+  PasswortNeuInputSchema,
+  PasswortAendernInputSchema,
+  PasswortAendernAntwortSchema,
 } from './schemas/auth.js'
 export type {
   LoginInput,
@@ -163,6 +175,14 @@ export type {
   AdminUserInput,
   PinLaenge,
   PinInfo,
+  ErstPasswort,
+  UserAngelegt,
+  PasswortZuruecksetzenInput,
+  PasswortVergessenInput,
+  PasswortVergessenAntwort,
+  PasswortNeuInput,
+  PasswortAendernInput,
+  PasswortAendernAntwort,
 } from './schemas/auth.js'
 
 // Setup

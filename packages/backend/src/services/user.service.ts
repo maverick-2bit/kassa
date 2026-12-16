@@ -5,7 +5,9 @@ import type { Berechtigung, User as PublicUser, UserCreateInput, UserUpdateInput
 import type { Db } from '../db/client.js'
 import { istAktiverBetreiber } from '../auth/betreiber.js'
 import { kassen, mandanten, userKassen, users } from '../db/schema.js'
+import { setzeSitzungsGrenze } from '../auth/sitzungs-grenze.js'
 import { hashPassword, userZuDto } from './auth.service.js'
+import { erzeugeErstPasswort, vergibErstPasswort } from './passwort.service.js'
 import { alsPinLaenge } from './pin-laenge.js'
 
 const BCRYPT_COST = 10
@@ -95,7 +97,7 @@ async function pruefePinEindeutig(
  *
  * Fragt die Datenbank nur, wenn das Zielkonto Betreiber ist — der Normalfall kostet nichts.
  */
-async function pruefeBetreiberKonto(
+export async function pruefeBetreiberKonto(
   db:          Db,
   ziel:        typeof users.$inferSelect,
   anfragerId:  string | undefined,
@@ -143,14 +145,16 @@ export async function createUser(
   input: UserCreateInput,
   mandantId: string,
   deps: UserServiceDeps,
-): Promise<PublicUser> {
+): Promise<{ user: PublicUser; erstPasswort?: string }> {
   // PIN-only-Kellner (Eventpersonal): ohne E-Mail/Passwort bekommt das Konto
   // eine nicht erratbare interne Platzhalter-Adresse und ein Zufallspasswort —
   // der E-Mail-Login ist damit faktisch unmöglich, der Zugang läuft NUR über
   // den PIN am Handy. Platzhalter statt nullable-Spalte: die E-Mail ist überall
   // NOT NULL + eindeutig verdrahtet, und ihr Wert ist für den Betrieb unsichtbar.
   const email = (input.email ?? `${randomBytes(9).toString('hex')}@pin.kellner.lokal`).toLowerCase()
-  const passwort = input.passwort ?? randomBytes(24).toString('hex')
+  // Mit E-Mail, aber ohne Passwort: die Kassa erzeugt ein Erstpasswort, das bei der ersten Anmeldung zu ändern ist
+  const erstPasswort = input.email && !input.passwort ? erzeugeErstPasswort() : undefined
+  const passwort = input.passwort ?? erstPasswort ?? randomBytes(24).toString('hex')
 
   await pruefeEmailFrei(deps.db, mandantId, email)
 
@@ -181,6 +185,7 @@ export async function createUser(
         rolle:          input.rolle,
         berechtigungen,
         aktiv:          true,
+        passwortAendernPflicht: erstPasswort !== undefined,
       })
       .returning()
     if (!neu) throw new UserError(500, 'User konnte nicht angelegt werden')
@@ -189,7 +194,8 @@ export async function createUser(
     return neu
   })
 
-  return userZuDto(row, deps.db)
+  const user = await userZuDto(row, deps.db)
+  return erstPasswort ? { user, erstPasswort } : { user }
 }
 
 export async function updateUser(
@@ -218,7 +224,14 @@ export async function updateUser(
 
   if (input.name      !== undefined) updates.name           = input.name
   if (input.email     !== undefined) updates.email          = input.email.toLowerCase()
-  if (input.passwort  !== undefined) updates.passwordHash   = await hashPassword(input.passwort)
+  // Vergibt ein Admin einem ANDEREN Konto ein Passwort, muss dieses es bei der nächsten Anmeldung ändern — und seine
+  // laufenden Anmeldungen enden. Das eigene Passwort ändert man über „Passwort ändern" (passwort.service.ts).
+  const fremdesPasswort = input.passwort !== undefined && id !== anfragerId
+  if (input.passwort  !== undefined) {
+    updates.passwordHash          = await hashPassword(input.passwort)
+    updates.passwortAendernPflicht = fremdesPasswort
+    updates.passwortGeaendertAm    = new Date()
+  }
   if (input.aktiv     !== undefined) updates.aktiv          = input.aktiv
   if (input.berechtigungen !== undefined) {
     updates.berechtigungen = existing.rolle === 'admin' ? [] : input.berechtigungen
@@ -250,8 +263,33 @@ export async function updateUser(
     if (kassenIds !== undefined) await setzeKassenZuordnung(tx, id, kassenIds)
     return geaendert
   })
+  if (fremdesPasswort) setzeSitzungsGrenze(id, row.passwortGeaendertAm ?? new Date())
 
   return userZuDto(row, deps.db)
+}
+
+/**
+ * „Passwort zurücksetzen" in der Benutzerverwaltung: neues Erstpasswort, Änderungspflicht, laufende Anmeldungen enden.
+ * Das eigene Konto setzt man so nicht zurück (dafür gibt es „Passwort ändern"), Betreiber-Konten nur ein Betreiber.
+ */
+export async function setzePasswortZurueck(
+  id: string,
+  mandantId: string,
+  anfragerId: string,
+  deps: UserServiceDeps,
+): Promise<{ user: PublicUser; passwort: string }> {
+  if (id === anfragerId) throw new UserError(400, 'Das eigene Passwort bitte über „Passwort ändern" setzen')
+  const [ziel] = await deps.db
+    .select()
+    .from(users)
+    .where(and(eq(users.id, id), eq(users.mandantId, mandantId)))
+    .limit(1)
+  if (!ziel) throw new UserError(404, 'Benutzer nicht gefunden')
+  if (!ziel.aktiv) throw new UserError(409, 'Der Benutzer ist deaktiviert')
+  await pruefeBetreiberKonto(deps.db, ziel, anfragerId, mandantId, false)
+
+  const { row, passwort } = await vergibErstPasswort(deps.db, ziel)
+  return { user: await userZuDto(row, deps.db), passwort }
 }
 
 export async function deactivateUser(

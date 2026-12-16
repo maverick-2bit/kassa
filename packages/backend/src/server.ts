@@ -266,7 +266,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     // Offene Routen (kein Login nötig)
     await api.register(healthRoute,  { db:   deps.db })
     await api.register(systemRoute,  { db:   deps.db, config: deps.config })
-    await api.register(authRoute,    { db:   deps.db, loginRateLimitMax: deps.config.LOGIN_RATE_LIMIT_MAX })
+    await api.register(authRoute,    { db:   deps.db, config: deps.config, loginRateLimitMax: deps.config.LOGIN_RATE_LIMIT_MAX })
     await api.register(geraeteRoute, { db:   deps.db })
     await api.register(setupRoute,   {
       deps:         deps.setupDeps,
@@ -281,7 +281,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     await api.register(bonierRoute,  { deps: { db: deps.db } })
     await api.register(bonProblemeRoute, { db: deps.db })
     await api.register(tischTabRoute, { deps: { db: deps.db, belegDeps: deps.belegDeps } })
-    await api.register(userRoute,     { db:   deps.db })
+    await api.register(userRoute,     { db:   deps.db, config: deps.config })
     await api.register(zvtRoute,      { deps: { db: deps.db } })
     await api.register(berichtRoute,  { deps: { db: deps.db } })
     await api.register(kategorieRoute,   { db:   deps.db })

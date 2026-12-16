@@ -5,13 +5,17 @@
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import fastifyJwt from '@fastify/jwt'
-import { GERAET_FREIGABE_CODE, type Berechtigung, type Rolle } from '@kassa/shared'
+import { GERAET_FREIGABE_CODE, PASSWORT_AENDERN_CODE, type Berechtigung, type Rolle } from '@kassa/shared'
 import type { Config } from '../config.js'
 import type { Db } from '../db/client.js'
 import { GeraeteFreigabe } from '../services/geraete-freigabe.service.js'
 import { erstelleGeraetVertrauen } from './geraet-vertrauen.js'
+import { sitzungGilt } from './sitzungs-grenze.js'
 import { alsWaechter } from './waechter.js'
 import './jwt.js'
+
+/** Was eine Anmeldung mit Erstpasswort darf, bevor ein eigenes Passwort gesetzt ist */
+const NUR_MIT_PFLICHT = new Set(['GET /api/auth/me', 'POST /api/auth/passwort-aendern'])
 
 export async function registerAuth(fastify: FastifyInstance, config: Config, db: Db): Promise<void> {
   await fastify.register(fastifyJwt, {
@@ -37,6 +41,16 @@ export async function registerAuth(fastify: FastifyInstance, config: Config, db:
     if (!await freigabe.erlaubt(request.user)) {
       // 401: die Oberfläche meldet ab und zeigt die Anmeldung — dort fragt sie nach dem Einrichtungs-Code
       void reply.status(401).send({ fehler: 'Dieses Gerät ist nicht (mehr) freigegeben', code: GERAET_FREIGABE_CODE })
+      return false
+    }
+    // Passwort seither geändert → diese Anmeldung gilt nicht mehr (Geräte-Tokens haben kein Passwort)
+    if (!request.user.typ && !sitzungGilt(request.user.sub, request.user.iat)) {
+      void reply.status(401).send({ fehler: 'Das Passwort wurde geändert — bitte neu anmelden' })
+      return false
+    }
+    // Erstpasswort: bis zur Änderung nur die Änderung selbst und das eigene Konto
+    if (request.user.pwPflicht && !NUR_MIT_PFLICHT.has(`${request.method} ${request.url.split('?')[0]}`)) {
+      void reply.status(403).send({ fehler: 'Bitte zuerst ein eigenes Passwort festlegen', code: PASSWORT_AENDERN_CODE })
       return false
     }
     return true

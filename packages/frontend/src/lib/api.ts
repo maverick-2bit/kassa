@@ -1,5 +1,13 @@
 import type { BonProblem } from '@kassa/shared'
 import type {
+  ErstPasswort,
+  PasswortAendernAntwort,
+  PasswortAendernInput,
+  PasswortNeuInput,
+  PasswortVergessenAntwort,
+  UserAngelegt,
+} from '@kassa/shared'
+import type {
   LayoutBericht,
   LayoutExport,
   DienstplanSchichtInput,
@@ -609,6 +617,15 @@ export const authApi = {
   me:       () =>
     request<{ user: LoginResponse['user']; mandant: LoginResponse['mandant']; kassen: LoginResponse['kassen'] }>(
       'GET', '/api/auth/me'),
+  /** Öffentlich: Link zum Zurücksetzen per Mail — immer dieselbe Antwort, ob es die Adresse gibt oder nicht */
+  passwortVergessen: (email: string) =>
+    request<PasswortVergessenAntwort>('POST', '/api/auth/passwort-vergessen', { email }),
+  /** Öffentlich: neues Passwort mit dem Schlüssel aus dem Link setzen */
+  passwortNeu: (input: PasswortNeuInput) =>
+    request<{ ok: true }>('POST', '/api/auth/passwort-neu', input),
+  /** Eigenes Passwort ändern — liefert einen frischen Token (die bisherigen gelten nicht mehr) */
+  passwortAendern: (input: PasswortAendernInput) =>
+    request<PasswortAendernAntwort>('POST', '/api/auth/passwort-aendern', input),
 }
 
 // ---------------------------------------------------------------------------
@@ -1191,7 +1208,10 @@ export const userApi = {
   list:       () =>
     request<User[]>('GET', '/api/users'),
   create:     (input: UserCreateInput) =>
-    request<User>('POST', '/api/users', input),
+    request<UserAngelegt>('POST', '/api/users', input),
+  /** Neues Erstpasswort (muss bei der nächsten Anmeldung geändert werden) — auf Wunsch per Mail */
+  passwortZuruecksetzen: (id: string, perMail: boolean) =>
+    request<ErstPasswort>('POST', `/api/users/${id}/passwort-zuruecksetzen`, { perMail }),
   update:     (id: string, input: UserUpdateInput) =>
     request<User>('PUT', `/api/users/${id}`, input),
   deactivate: (id: string) =>

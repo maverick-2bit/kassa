@@ -81,9 +81,14 @@ async function ladeKassenFuerUser(
     ))
 }
 
+/**
+ * @param passwortAendern Für die Anmeldung: muss diese Sitzung zuerst ein eigenes Passwort setzen? Ohne Angabe (z. B.
+ *                        Benutzerverwaltung) zählt, ob das Konto noch auf die Änderung wartet.
+ */
 export async function userZuDto(
   row: typeof users.$inferSelect,
   db: Db,
+  passwortAendern: boolean = row.passwortAendernPflicht === true,
 ): Promise<PublicUser> {
   const berechtigungen = row.rolle === 'admin'
     ? ALLE_BERECHTIGUNGEN
@@ -113,6 +118,7 @@ export async function userZuDto(
     pinLaenge:      alsPinLaenge(row.pinLaenge),
     aktiv:          row.aktiv,
     istBetreiber:   row.istBetreiber === true,
+    passwortAendern,
     createdAt:      row.createdAt.toISOString(),
   }
 }
@@ -123,7 +129,7 @@ export async function userZuDto(
 
 export interface LoginDeps {
   db:        Db
-  signToken: (payload: { sub: string; mandantId: string; rolle: Rolle; name: string; berechtigungen: Berechtigung[]; geraetId?: string }) => string
+  signToken: (payload: { sub: string; mandantId: string; rolle: Rolle; name: string; berechtigungen: Berechtigung[]; geraetId?: string; pwPflicht?: true }) => string
   /** Geräte-Merkmal der PIN-Bremse (jede erfolgreiche Anmeldung stellt es aus/verlängert es) */
   geraetVertrauen: GeraetVertrauenSigner
   /** Gerätefreigabe (Kassen im Internet) — ausgeschaltet lässt sie jedes Gerät zu */
@@ -141,10 +147,12 @@ export interface PinLoginKontext {
  * @param geraetId Gerät aus dem vorgelegten Merkmal — bleibt beim Verlängern
  *                 erhalten (sonst gäbe jede Anmeldung einen frischen Topf)
  */
-async function buildLoginResponse(
+export async function buildLoginResponse(
   user: typeof users.$inferSelect,
   deps: LoginDeps,
   geraetId?: string,
+  /** Mit E-Mail + Passwort angemeldet? Nur dann greift die Pflicht, ein eigenes Passwort zu setzen (PIN kennt es nicht) */
+  mitPasswort = false,
 ): Promise<LoginResponse> {
   const [mandant] = await deps.db
     .select({
@@ -174,6 +182,7 @@ async function buildLoginResponse(
     ? ALLE_BERECHTIGUNGEN
     : (user.berechtigungen as Berechtigung[]) ?? []
 
+  const pwPflicht = mitPasswort && user.passwortAendernPflicht === true
   const token = deps.signToken({
     sub:            user.id,
     mandantId:      user.mandantId,
@@ -182,9 +191,11 @@ async function buildLoginResponse(
     berechtigungen,
     // Mit Gerätefreigabe hängt die Anmeldung am Gerät: gesperrt = sofort ungültig (auth/plugin.ts)
     ...(deps.geraeteFreigabe.aktiv && geraetId ? { geraetId } : {}),
+    // Erstpasswort: der Token taugt nur zum Ändern (auth/plugin.ts)
+    ...(pwPflicht ? { pwPflicht: true as const } : {}),
   })
 
-  const dto = await userZuDto(user, deps.db)
+  const dto = await userZuDto(user, deps.db, pwPflicht)
   // Als LETZTE Abfrage: Tagesbeginn-Historie fürs Frontend („heute" = Geschäftstag)
   const tagesRegel = await ladeTagesRegel(deps.db, user.mandantId)
 
@@ -240,7 +251,7 @@ export async function login(
   const user = aktive[0]!
   const vertrauen = deps.geraetVertrauen.pruefen(input.geraetToken, user.mandantId)
   const geraetId  = await deps.geraeteFreigabe.fuerAnmeldung(user.mandantId, vertrauen, { erstesGeraet: user.rolle === 'admin' })
-  return buildLoginResponse(user, deps, geraetId)
+  return buildLoginResponse(user, deps, geraetId, true)
 }
 
 /**

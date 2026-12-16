@@ -114,6 +114,23 @@ export function updateMandantPinLaenge(laenge: PinLaenge): void {
   }))
 }
 
+/**
+ * Nach „Passwort ändern": frischer Token und Benutzer ohne Änderungspflicht. Die bisherigen Tokens dieses Kontos
+ * gelten am Server nicht mehr — auch die gemerkte Sitzung für den Mandanten-Wechsel bekommt den neuen.
+ */
+export function nachPasswortAenderung(token: string, user: LoginResponse['user']): void {
+  const auth = getAuth()
+  if (!auth) return
+  const login: LoginResponse = { token, user, mandant: auth.mandant, kassen: auth.kassen }
+  merkeAnmeldung(login, null, getKasseIdentity()?.kasseId ?? null)
+  schreibeSitzung(login)
+}
+
+/** Meldet sich dieses Konto nur mit PIN an (Eventpersonal ohne E-Mail)? Dann gibt es kein Passwort zu ändern. */
+export function istPinKonto(email: string): boolean {
+  return email.endsWith('@pin.kellner.lokal')
+}
+
 /** Abmelden (und bei abgelaufenem Token): die Sitzung endet — und mit ihr alle gemerkten Sitzungen anderer Mandanten. */
 export function clearAuth(): void {
   localStorage.removeItem(KEY_TOKEN)

@@ -2,7 +2,8 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useNavigate, useLocation, Link } from 'react-router-dom'
 import { getTheme, toggleTheme, type ThemeMode } from '../lib/theme'
 import { useQueries } from '@tanstack/react-query'
-import { clearAuth, getAuth, hasBerechtigung, hasModul } from '../lib/auth'
+import { clearAuth, getAuth, hasBerechtigung, hasModul, istPinKonto } from '../lib/auth'
+import { PasswortAendernDialog, PasswortPflichtSeite } from './PasswortAendern'
 import { getKasseIdentity } from '../lib/kasse'
 import { KASSEN_ANSICHT } from '../lib/kassenWechsel'
 import { setKassenLeistenAusgeblendet, useKassenLeistenAusgeblendet } from '../lib/kassenLeisten'
@@ -56,6 +57,13 @@ async function vollbildBeenden(): Promise<void> {
 }
 
 export function Layout() {
+  // Erstpasswort: zuerst ein eigenes festlegen — vorher lehnt der Server alles andere ab, deshalb wird die übrige
+  // Oberfläche (Kopfleiste, Hinweise, Seite) gar nicht erst aufgebaut
+  if (getAuth()?.user.passwortAendern) return <PasswortPflichtSeite />
+  return <LayoutInhalt />
+}
+
+function LayoutInhalt() {
   const location = useLocation()
   // Kassier-Ansichten (Kasse, offener Tisch; KASSEN_ANSICHT in lib/kassenWechsel.ts) füllen ab lg genau den
   // Bildschirm: Kopfleiste und Statuszeile stehen fest, dazwischen teilt die Seite die Höhe selbst auf —
@@ -255,6 +263,7 @@ function Header({ eingeklappt, onUmschalten, vollbild, onVollbild }: {
   const location = useLocation()
   const auth     = getAuth()
   const [offen, setOffen] = useState<string | null>(null)
+  const [passwortOffen, setPasswortOffen] = useState(false)
   const navRef = useRef<HTMLElement>(null)
   // Mehrere Kassen an diesem Gerät: Schnellumschalter statt der festen Kassen-Angabe (eingeklappte Kopfleiste)
   const umschaltKassen = useUmschaltKassen()
@@ -357,9 +366,22 @@ function Header({ eingeklappt, onUmschalten, vollbild, onVollbild }: {
               </Link>
             </UpdateHinweis>
             <div className="text-right text-xs">
-              <p className="font-medium text-white">{auth.user.name}</p>
+              {istPinKonto(auth.user.email)
+                ? <p className="font-medium text-white">{auth.user.name}</p>
+                : (
+                  <button
+                    type="button"
+                    onClick={() => setPasswortOffen(true)}
+                    className="font-medium text-white hover:underline"
+                    title="Passwort ändern"
+                    data-testid="kopf-benutzer"
+                  >
+                    {auth.user.name}
+                  </button>
+                )}
               <MandantenUmschalter />
             </div>
+            <PasswortAendernDialog open={passwortOffen} onClose={() => setPasswortOffen(false)} />
             <HilfeKnopf />
             <button
               type="button"

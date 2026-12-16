@@ -753,12 +753,35 @@ export const users = pgTable('users', {
    * Admin mit einer präparierten Übergabedatei selbst zum Betreiber machen.
    */
   istBetreiber:   boolean('ist_betreiber').notNull().default(false),
+  /**
+   * Das Passwort hat ein Admin vergeben bzw. die Kassa erzeugt (Erstpasswort): Bei der nächsten Anmeldung mit
+   * E-Mail und Passwort muss der Benutzer ein eigenes setzen, vorher geht nichts anderes (auth/plugin.ts).
+   */
+  passwortAendernPflicht: boolean('passwort_aendern_pflicht').notNull().default(false),
+  /** Letzte Passwort-Änderung — Anmeldungen von davor gelten nicht mehr (auth/sitzungs-grenze.ts) */
+  passwortGeaendertAm:    timestamp('passwort_geaendert_am', { withTimezone: true }),
   createdAt:      timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt:      timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   // E-Mail ist je Betrieb eindeutig — dieselbe Adresse darf in mehreren Mandanten vorkommen
   emailIdx:  uniqueIndex('users_mandant_email_idx').on(t.mandantId, t.email),
   emailSucheIdx: index('users_email_suche_idx').on(t.email),
+}))
+
+/**
+ * Einmal-Links aus „Passwort vergessen" (Migration 0092). Gespeichert wird nur der SHA-256 des Schlüssels — wer die
+ * Datenbank liest, kann damit kein Passwort setzen. Kurz gültig, einmal verwendbar; ein neuer Link ersetzt die alten.
+ */
+export const passwortLinks = pgTable('passwort_links', {
+  id:             uuid('id').primaryKey().defaultRandom(),
+  userId:         uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  schluesselHash: varchar('schluessel_hash', { length: 64 }).notNull(),
+  erstelltAt:     timestamp('erstellt_at', { withTimezone: true }).notNull().defaultNow(),
+  gueltigBis:     timestamp('gueltig_bis', { withTimezone: true }).notNull(),
+  verwendetAt:    timestamp('verwendet_at', { withTimezone: true }),
+}, (t) => ({
+  schluesselIdx: uniqueIndex('passwort_links_schluessel_idx').on(t.schluesselHash),
+  userIdx:       index('passwort_links_user_idx').on(t.userId),
 }))
 
 export type User    = typeof users.$inferSelect

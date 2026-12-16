@@ -22,6 +22,8 @@ const ERLAUBT = [
   'POST /api/auth/login',                  // Anmeldung: Limit je IP, Sperre je E-Mail, Gerätefreigabe
   'POST /api/auth/pin-login',              // nur freigegebene Geräte, PIN-Bremse
   'GET /api/auth/pin-info',                // Ziffernzahl der PINs
+  'POST /api/auth/passwort-vergessen',     // Link per Mail: Limit je IP und je E-Mail, immer dieselbe Antwort
+  'POST /api/auth/passwort-neu',           // nur mit dem Einmal-Link aus der Mail (kurz gültig)
   'POST /api/geraete/einloesen',           // Einrichtungs-Code, Limit je IP und insgesamt
   'GET /api/health',                       // Version, Update-Hinweis der Apps
   'GET /api/kassen/auswahl',               // Kassenwahl am neuen Handy (Mandanten-ID aus dem QR-Code)
