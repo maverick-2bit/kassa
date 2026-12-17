@@ -17,6 +17,8 @@ import type { Config } from '../config.js'
 import { portalAuftraegeErledigt } from '../db/schema.js'
 import { logAudit } from './audit.service.js'
 import { fuehreAuftragAus, type ZugangsOptionen } from './portal-auftrag-ausfuehrung.js'
+import type { BelegServiceDeps } from './beleg.service.js'
+import type { RksvOptionen } from './portal-rksv-ausfuehrung.js'
 import type { ScanOptionen } from './netzscan/netzscan.service.js'
 import { pruefeAuftrag, type RohAuftrag } from './portal-auftrag-pruefung.js'
 import { portalAktiv } from './portal-melder.service.js'
@@ -29,7 +31,7 @@ type Logger = {
 
 export type AuftraegeConfig = Pick<Config, 'PORTAL_URL' | 'PORTAL_TOKEN' | 'PORTAL_AUFTRAEGE_AKTIV' | 'PORTAL_AUFTRAG_OEFFENTLICH'>
   & Partial<Pick<Config, 'PORTAL_NETZSCAN_AKTIV' | 'PORTAL_BENUTZER_AKTIV' | 'GERAETE_FREIGABE' | 'JWT_SECRET'
-    | 'SMTP_HOST' | 'SMTP_PORT' | 'SMTP_USER' | 'SMTP_PASS' | 'SMTP_FROM' | 'CORS_ORIGIN'>>
+    | 'SMTP_HOST' | 'SMTP_PORT' | 'SMTP_USER' | 'SMTP_PASS' | 'SMTP_FROM' | 'CORS_ORIGIN' | 'PORTAL_RKSV_AKTIV' | 'DEP_BACKUP_DIR'>>
 
 const TIMEOUT_MS = 30_000
 
@@ -51,6 +53,10 @@ export interface AbrufOptionen {
   jetzt?:   () => Date
   /** Für Tests: Werkzeuge und Zeitgrenzen des Netzscans */
   scan?:    ScanOptionen
+  /** Für Sonderbelege (Signatureinheit der Kassen) */
+  belegDeps?: BelegServiceDeps
+  /** Für Tests: Druck ersetzen */
+  drucken?:   RksvOptionen['drucken']
 }
 
 export async function holeUndFuehreAus(db: Db, config: AuftraegeConfig, log?: Logger, opt: AbrufOptionen = {}): Promise<AbrufErgebnis> {
@@ -116,6 +122,17 @@ export async function holeUndFuehreAus(db: Db, config: AuftraegeConfig, log?: Lo
             } as NonNullable<ZugangsOptionen['mail']>,
           },
           ...(opt.scan ? { scan: opt.scan } : {}),
+          rksv: {
+            aktiv:     config.PORTAL_RKSV_AKTIV !== false,
+            archiv:    {
+              DEP_BACKUP_DIR: config.DEP_BACKUP_DIR ?? './dep-backups', PORTAL_URL: config.PORTAL_URL, PORTAL_TOKEN: config.PORTAL_TOKEN,
+              PORTAL_RKSV_AKTIV: config.PORTAL_RKSV_AKTIV !== false,
+            },
+            auftragId: roh.id,
+            fetchFn,
+            ...(opt.belegDeps ? { belegDeps: opt.belegDeps } : {}),
+            ...(opt.drucken ? { drucken: opt.drucken } : {}),
+          },
         })
       } catch (err) {
         log?.error({ err }, `Portal-Auftrag ${roh.id} fehlgeschlagen`)

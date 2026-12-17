@@ -638,6 +638,13 @@
       "when": 1794009600000,
       "tag": "0092_passwort_zuruecksetzen",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1794096000000,
+      "tag": "0093_sonderbeleg_archiv",
+      "breakpoints": true
     }
   ]
 }

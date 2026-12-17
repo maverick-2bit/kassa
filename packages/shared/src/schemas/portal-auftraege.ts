@@ -20,6 +20,10 @@ import { MAX_SCAN_GERAETE, ScanBereicheSchema, ScanGeraetSchema, type ScanGeraet
  * vorläufigen Passworts, das die Person bei der nächsten Anmeldung ändern muss. Der Geräte-Code ist sechsstellig, gilt
  * zehn Minuten ab Ausführung und erlaubt nur die Anmeldung auf einem Gerät — Passwort oder PIN braucht es trotzdem.
  *
+ * RKSV (`sonderbeleg`, `dep-export`) braucht auf der Box ZUSÄTZLICH PORTAL_RKSV_AKTIV (Standard an): Die Box erstellt einen
+ * Null-, Monats- oder Jahresbeleg mit ihrer Signatureinheit und druckt ihn auf Wunsch; ein DEP-Export wird auf der Box
+ * gesichert und gepackt ins Archiv des Portals geladen. Belege und Exporte reisen über die Archiv-Routen, nicht im Ergebnis.
+ *
  * Bewusst NICHT dabei: Kassen anlegen (eigene Signatureinheit, Startbeleg, FinanzOnline — nicht aus der Ferne), Löschen,
  * Preise ändern, Benutzer anlegen oder Rechte ändern. Das Layout wird nur hinzugefügt und zugeordnet, nie gelöscht.
  */
@@ -96,6 +100,26 @@ export const GeraeteCodeSchema = z.object({
   name: z.string().trim().min(1).max(60),
 })
 
+/** Sonderbelege, die das Portal auslösen darf (Startbeleg und Schlussbeleg bleiben an der Kassa) */
+export const SONDERBELEG_ARTEN = ['Nullbeleg', 'Monatsbeleg', 'Jahresbeleg'] as const
+export type SonderbelegArt = typeof SONDERBELEG_ARTEN[number]
+
+/** Null-, Monats- oder Jahresbeleg an einer Kasse erstellen (signiert) und auf Wunsch am Bondrucker drucken. */
+export const SonderbelegSchema = z.object({
+  art:      z.literal('sonderbeleg'),
+  /** Kassen-ID der Kasse (z. B. „K-001"), nicht die technische UUID */
+  kassenId: z.string().trim().min(1).max(40),
+  beleg:    z.enum(SONDERBELEG_ARTEN),
+  drucken:  z.boolean().default(true),
+})
+
+/** DEP7-Export einer Kasse: auf der Box sichern und (hochladen=true) gepackt ins Archiv des Portals laden. */
+export const DepExportSchema = z.object({
+  art:       z.literal('dep-export'),
+  kassenId:  z.string().trim().min(1).max(40),
+  hochladen: z.boolean().default(true),
+})
+
 export const AuftragAktionSchema = z.discriminatedUnion('art', [
   LayoutAnwendenSchema,
   BonierdruckerAnlegenSchema,
@@ -104,6 +128,8 @@ export const AuftragAktionSchema = z.discriminatedUnion('art', [
   PasswortVorlaeufigSchema,
   PasswortLinkSchema,
   GeraeteCodeSchema,
+  SonderbelegSchema,
+  DepExportSchema,
 ])
 export type AuftragAktion = z.infer<typeof AuftragAktionSchema>
 export type AuftragArt = AuftragAktion['art']
@@ -111,10 +137,14 @@ export type AuftragArt = AuftragAktion['art']
 export const AUFTRAG_ARTEN = [
   'layout-anwenden', 'bonierdrucker-anlegen', 'kassen-benennen', 'netz-scannen',
   'passwort-vorlaeufig', 'passwort-link', 'geraete-code',
+  'sonderbeleg', 'dep-export',
 ] as const
 
 /** Arten, die Zugänge betreffen: auf der Box nur mit PORTAL_BENUTZER_AKTIV, kurze Gültigkeit */
 export const ZUGANGS_ARTEN: readonly AuftragArt[] = ['passwort-vorlaeufig', 'passwort-link', 'geraete-code']
+
+/** RKSV-Arten: auf der Box nur mit PORTAL_RKSV_AKTIV (Standard an) */
+export const RKSV_ARTEN: readonly AuftragArt[] = ['sonderbeleg', 'dep-export']
 
 export const AUFTRAG_ART_NAME: Record<AuftragArt, string> = {
   'layout-anwenden':       'Layout anwenden',
@@ -124,6 +154,8 @@ export const AUFTRAG_ART_NAME: Record<AuftragArt, string> = {
   'passwort-vorlaeufig':   'Passwort setzen',
   'passwort-link':         'Passwort-Link per Mail',
   'geraete-code':          'Geräte-Code',
+  'sonderbeleg':           'Sonderbeleg',
+  'dep-export':            'DEP-Export',
 }
 
 // ---------------------------------------------------------------------------
@@ -207,6 +239,14 @@ export const AuftragAnlegenSchema = z.discriminatedUnion('art', [
   }),
   z.object({ art: z.literal('passwort-link'),         boxId: z.string().guid(), mandantId: z.string().guid(), userId: z.string().guid() }),
   z.object({ art: z.literal('geraete-code'),          boxId: z.string().guid(), mandantId: z.string().guid(), name: z.string().trim().min(1, 'Name erforderlich').max(60) }),
+  z.object({
+    art: z.literal('sonderbeleg'), boxId: z.string().guid(), mandantId: z.string().guid(),
+    kassenId: z.string().trim().min(1).max(40), beleg: z.enum(SONDERBELEG_ARTEN), drucken: z.boolean().default(true),
+  }),
+  z.object({
+    art: z.literal('dep-export'), boxId: z.string().guid(), mandantId: z.string().guid(),
+    kassenId: z.string().trim().min(1).max(40), hochladen: z.boolean().default(true),
+  }),
 ])
 export type AuftragAnlegen = z.infer<typeof AuftragAnlegenSchema>
 

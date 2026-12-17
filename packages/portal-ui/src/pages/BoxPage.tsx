@@ -13,6 +13,7 @@ import { datum, datumZeit, gb, laufzeit, vorZeit } from '../lib/zeit'
 import { BoxUmbenennenDialog } from '../components/BetriebDialoge'
 import { TokenAnzeige } from '../components/TokenAnzeige'
 import { ZugaengeKarte } from '../components/Zugaenge'
+import { RksvKarte } from '../components/Rksv'
 import { Dialog, Fehlermeldung, Karte, Knopf, StatusPlakette } from '../components/ui'
 
 type Dialoge = { art: 'umbenennen' } | { art: 'token'; ergebnis: BoxMitToken } | { art: 'tokenFrage' } | { art: 'deaktivierenFrage' }
@@ -165,6 +166,9 @@ export function BoxPage() {
                   ))}
                 </Tabelle>
               )}
+              <div className="mt-4 border-t border-line pt-4">
+                <RksvKarte boxId={id} betrieb={b} />
+              </div>
               <div className="mt-4 border-t border-line pt-4">
                 <ZugaengeKarte boxId={id} betrieb={b} jetzt={jetzt} />
               </div>
