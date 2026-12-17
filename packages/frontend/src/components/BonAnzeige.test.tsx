@@ -30,12 +30,15 @@ describe('BonAnzeige: digitaler Beleg', () => {
     const h = zeige('https:', 'kasse.berta.example.at')
     expect(h).toContain('Beleg mitnehmen')
     expect(h).toContain('Abfotografieren statt scannen')
+    // Der Link-Code braucht keinen Prüfcode-Hinweis
+    expect(h).not.toContain('RKSV-Prüfcode')
   })
 
   it('im LAN unverändert: abfotografieren, kein Link', () => {
     for (const [p, host] of [['http:', '192.168.1.50'], ['http:', 'kasse.fritz.box'], ['https:', '192.168.1.50']] as const) {
       const h = zeige(p, host)
       expect(h).toContain('bitte abfotografieren')
+      expect(h).toContain('RKSV-Prüfcode')
       expect(h).not.toContain('mitnehmen')
     }
   })

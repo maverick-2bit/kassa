@@ -743,6 +743,11 @@ export function TabPage() {
                   <p className="text-sm font-bold">
                     {mitnehmen ? 'Beleg mitnehmen: QR-Code scannen' : 'Digitaler Beleg — bitte abfotografieren'}
                   </p>
+                  {!mitnehmen && (
+                    <p className="text-center text-xs text-gray-500">
+                      Der QR-Code ist der RKSV-Prüfcode des Belegs (für die App „BMF Belegcheck“) — kein Link zum Beleg.
+                    </p>
+                  )}
                   {gastLink && (
                     <button type="button" onClick={() => setAbfotografieren(a => !a)} className="py-1 text-sm text-gray-600 underline">
                       {abfotografieren ? 'Zum Scannen anzeigen' : 'Abfotografieren statt scannen'}

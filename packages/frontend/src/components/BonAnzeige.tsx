@@ -168,6 +168,11 @@ export function BonAnzeige({ beleg, codeAufgeklappt = false, belegModus, onAkzep
               ? 'Beleg mitnehmen: QR-Code mit dem Handy scannen'
               : 'Digitaler Beleg — bitte abfotografieren, oder per E-Mail erhalten'}
           </p>
+          {!mitnehmen && (
+            <p className="max-w-xs text-center text-[11px] text-ink-muted" data-testid="pruefcode-hinweis">
+              Der QR-Code ist der RKSV-Prüfcode des Belegs (für die App „BMF Belegcheck“) — kein Link zum Beleg.
+            </p>
+          )}
           {gastLink && (
             <button type="button" onClick={() => setAbfotografieren(a => !a)} className="text-xs text-brand-600 hover:underline">
               {abfotografieren ? 'Zum Scannen anzeigen' : 'Abfotografieren statt scannen'}
