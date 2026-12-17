@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { Fragment, useState, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { BonierUmleitung, TabPosition, TischTabErstellenInput, TischTabResponse } from '@kassa/shared'
@@ -409,36 +409,36 @@ function TischKarte({
       <button
         type="button"
         onClick={onClick}
-        className={`group w-full rounded-xl border-2 p-4 text-left transition hover:shadow-md ${farbe.border} ${farbe.bg}`}
+        className={`group w-full rounded-xl border-2 px-2.5 pt-2 pb-10 text-left transition hover:shadow-md ${farbe.border} ${farbe.bg}`}
       >
         {gruppeNr !== undefined && (
-          <span className={`absolute top-2 right-2 text-[10px] font-bold rounded-full px-1.5 py-0.5 leading-none ${farbe.badgeBg} ${farbe.badgeText}`}>
+          <span className={`absolute -top-2 left-2 text-[10px] font-bold rounded-full px-1.5 py-0.5 leading-none ${farbe.badgeBg} ${farbe.badgeText}`}>
             G{gruppeNr}
           </span>
         )}
         <div className="flex min-w-0 items-start justify-between gap-2">
-          <p className={`min-w-0 break-words text-2xl font-bold [overflow-wrap:anywhere] ${farbe.tischText}`}>{tab.tischNummer}</p>
-          <span className={`shrink-0 text-xs font-semibold px-1.5 py-0.5 rounded-md ${farbe.badgeBg} ${farbe.badgeText}`}>
+          <p className={`min-w-0 break-words text-xl font-bold leading-tight [overflow-wrap:anywhere] ${farbe.tischText}`}>{tab.tischNummer}</p>
+          <span className={`shrink-0 text-[11px] font-semibold px-1 py-0.5 rounded-md ${farbe.badgeBg} ${farbe.badgeText}`}>
             {dauerText(min)}
           </span>
         </div>
         <p className={`mt-0.5 text-xs font-medium truncate ${farbe.kellnerText}`}>{tab.kellner}</p>
-        <p className="mt-2 text-sm font-semibold text-ink">
+        <p className="mt-1 text-sm font-semibold leading-tight text-ink">
           {formatPreis(tab.summeGesamtCent)}
         </p>
-        <p className="text-xs text-ink-muted">
+        <p className="text-[11px] leading-tight text-ink-muted">
           {tab.positionen.reduce((n, p) => n + p.menge, 0)} Pos.
         </p>
       </button>
 
       {/* Direkt-Aktionen aus der Übersicht (ohne den Tab zu öffnen) */}
-      <div className="absolute bottom-2 right-2 flex gap-1.5">
+      <div className="absolute bottom-1.5 right-1.5 flex gap-1">
         <button
           type="button"
           onClick={onSplit}
           title="Tisch teilen (Artikel umbuchen / Rechnung teilen)"
           aria-label={`Tisch ${tab.tischNummer} teilen`}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg
                      border border-line-strong bg-panel/80 text-base text-ink-muted shadow-sm backdrop-blur
                      hover:border-brand-400 hover:text-brand-600"
         >
@@ -449,7 +449,7 @@ function TischKarte({
           onClick={onUmbuchen}
           title="Tisch umbuchen"
           aria-label={`Tisch ${tab.tischNummer} umbuchen`}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg
                      border border-line-strong bg-panel/80 text-base text-ink-muted shadow-sm backdrop-blur
                      hover:border-brand-400 hover:text-brand-600"
         >
@@ -491,13 +491,15 @@ function TischListeGruppiert({
     gruppen.set(tab.tischNummer, liste)
   }
 
+  // EIN Raster für alle Tische (vorher eines je Tisch — dann stand jeder Tisch allein in seiner Zeile). Ein Tisch mit
+  // mehreren Gruppen bekommt eine Kopfzeile über die ganze Breite, seine Gruppen folgen im selben Raster.
   return (
-    <div className="space-y-4">
+    <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2">
       {[...gruppen.entries()].map(([tischNummer, gruppe]) => (
-        <div key={tischNummer}>
+        <Fragment key={tischNummer}>
           {/* Tisch-Header wenn mehrere Gruppen */}
           {gruppe.length > 1 && (
-            <div className="flex items-center gap-2 mb-2">
+            <div className="col-span-full mt-1 flex items-center gap-2">
               <span className="text-sm font-semibold text-ink">Tisch {tischNummer}</span>
               <span className="text-xs text-ink-subtle">{gruppe.length} Gruppen</span>
               <span className="flex-1 h-px bg-panel-2" />
@@ -517,32 +519,30 @@ function TischListeGruppiert({
               </button>
             </div>
           )}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-            {gruppe.map((tab, i) => (
-              <TischKarte
-                key={tab.id}
-                tab={tab}
-                gruppeNr={gruppe.length > 1 ? i + 1 : undefined}
-                onClick={() => onTabClick(tab.id)}
-                onUmbuchen={() => onUmbuchen(tab)}
-                onSplit={() => onSplit(tab)}
-              />
-            ))}
-            {/* „+ Neue Gruppe" als Ghost-Karte wenn mehrere Gruppen vorhanden */}
-            {gruppe.length > 1 && (
-              <button
-                type="button"
-                onClick={() => onNeueGruppe(tischNummer)}
-                className="rounded-xl border-2 border-dashed border-orange-300 p-4 text-center
-                           text-orange-500 hover:border-orange-500 hover:bg-orange-50 transition
-                           flex flex-col items-center justify-center gap-1 min-h-[100px]"
-              >
-                <span className="text-2xl">+</span>
-                <span className="text-xs font-medium">Neue Gruppe</span>
-              </button>
-            )}
-          </div>
-        </div>
+          {gruppe.map((tab, i) => (
+            <TischKarte
+              key={tab.id}
+              tab={tab}
+              gruppeNr={gruppe.length > 1 ? i + 1 : undefined}
+              onClick={() => onTabClick(tab.id)}
+              onUmbuchen={() => onUmbuchen(tab)}
+              onSplit={() => onSplit(tab)}
+            />
+          ))}
+          {/* „+ Neue Gruppe" als Ghost-Karte wenn mehrere Gruppen vorhanden */}
+          {gruppe.length > 1 && (
+            <button
+              type="button"
+              onClick={() => onNeueGruppe(tischNummer)}
+              className="rounded-xl border-2 border-dashed border-orange-300 p-2 text-center
+                         text-orange-500 hover:border-orange-500 hover:bg-orange-50 transition
+                         flex flex-col items-center justify-center gap-1 min-h-[80px]"
+            >
+              <span className="text-2xl">+</span>
+              <span className="text-xs font-medium">Neue Gruppe</span>
+            </button>
+          )}
+        </Fragment>
       ))}
     </div>
   )

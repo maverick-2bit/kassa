@@ -129,7 +129,7 @@ export function ArtikelAnordnungEditor({
               style={{ gridRow: zeile, gridColumn: spalte, backgroundColor: hex, color: schriftAuf(hex) }}
             >
               <BoxSymbol />
-              <span className="line-clamp-2 text-xs font-semibold leading-tight">{g.name}</span>
+              <span className="line-clamp-3 text-xs font-semibold leading-tight">{g.name}</span>
             </div>
           )
         })}
@@ -281,7 +281,7 @@ function Kachel({
         </div>
       )}
       <div className="min-w-0 flex-1 p-2">
-        <p className="line-clamp-2 min-h-[2rem] text-xs font-medium leading-tight text-ink">{a.bezeichnung}</p>
+        <p className="line-clamp-3 min-h-[2rem] text-xs font-medium leading-tight text-ink">{a.bezeichnung}</p>
         <p className="mt-1 text-xs font-semibold text-brand-600">{formatPreis(a.preisBruttoCent)}</p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-0.5 border-t border-line bg-panel-2/60 px-1 py-0.5">
