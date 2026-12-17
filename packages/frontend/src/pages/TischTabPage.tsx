@@ -755,14 +755,15 @@ export function TischTabPage() {
 
           {/* Kopfzeile */}
           <div className="mb-4 flex flex-wrap items-center gap-3">
+            {/* Am Handy/Tablet steht „← Tische" in der Fußleiste unten */}
             <button
               type="button"
               onClick={() => zurUebersicht()}
-              className="text-sm text-ink-muted hover:text-ink"
+              className="hidden lg:inline text-sm text-ink-muted hover:text-ink"
             >
               ← Tische
             </button>
-            <div className="h-4 w-px bg-line-strong" />
+            <div className="hidden lg:block h-4 w-px bg-line-strong" />
             <h1 className="text-lg font-semibold text-ink">
               Tisch {tab.tischNummer}
             </h1>
@@ -1116,15 +1117,18 @@ export function TischTabPage() {
 
             {/* Warenkorb-Aktion: „Parken" bucht die neuen Positionen auf den Tisch
                 (boniert Küche/Drucker wo zugeordnet, speichert immer) */}
+            {/* Am Handy/Tablet steht der Knopf stattdessen fest am unteren Bildschirmrand (Leiste unten) */}
             {korb.length > 0 && (
-              <Button
-                variant="secondary"
-                onClick={handleParken}
-                loading={parkenMutation.isPending}
-                className="w-full text-xs"
-              >
-                Parken
-              </Button>
+              <div className="hidden lg:block">
+                <Button
+                  variant="secondary"
+                  onClick={handleParken}
+                  loading={parkenMutation.isPending}
+                  className="w-full text-xs"
+                >
+                  Parken
+                </Button>
+              </div>
             )}
 
             {/* Rabatt auf den ganzen Tisch (vor der Zahlung) */}
@@ -1325,6 +1329,26 @@ export function TischTabPage() {
           setFehler('Kartenzahlung abgebrochen — kein Beleg erstellt')
         }}
       />
+
+      {/* Handy/Tablet (eine Spalte): Fußleiste fest am unteren Rand mit „← Tische" und „Parken" — bei langen
+          Bestellungen wanderte „Parken" sonst mit der Liste aus dem Bild. Der Platzhalter hält das Seitenende frei. */}
+      <div className="h-20 lg:hidden" aria-hidden />
+      <div
+        data-testid="tisch-fussleiste"
+        className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-line bg-panel/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_12px_rgba(0,0,0,0.08)] backdrop-blur lg:hidden"
+      >
+        <Button variant="secondary" onClick={() => zurUebersicht()} className="shrink-0">
+          ← Tische
+        </Button>
+        <Button
+          onClick={handleParken}
+          loading={parkenMutation.isPending}
+          disabled={korb.length === 0}
+          className="min-w-0 flex-1"
+        >
+          {korb.length > 0 ? `Parken (${korb.reduce((n, p) => n + p.menge, 0)} · ${formatPreis(korbSummeCent)})` : 'Parken'}
+        </Button>
+      </div>
     </div>
   )
 }
