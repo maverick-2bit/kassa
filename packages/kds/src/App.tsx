@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import { getTheme, toggleTheme, type ThemeMode } from './theme'
 import type { KdsBon, KdsStation, KdsSseEvent } from './types'
 import { STATION_LABELS, STATION_FARBEN } from './types'
+import { nachEingang } from './reihenfolge'
 import { fetchBons, ladeKassen, nachrichtSenden, sbAbgeholt, sbBestellungen, codeEinloesen, type KdsKasse, type SbBestellungEintrag } from './api'
 import { domainAusHost } from '@kassa/shared'
 import { useKdsSse } from './hooks/useKdsSse'
@@ -493,7 +494,8 @@ export default function App() {
             gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4)
             osc.start(); osc.stop(ctx.currentTime + 0.4)
           } catch { /* AudioContext nicht verfügbar */ }
-          return [event.bon, ...prev]
+          // Hinten anfügen: Bons werden chronologisch abgearbeitet — der älteste steht links oben, der neue zuletzt
+          return [...prev, event.bon]
         })
         break
 
@@ -767,7 +769,7 @@ export default function App() {
             </div>
           ) : (
             <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 auto-rows-max">
-              {bons.map(bon => (
+              {nachEingang(bons).map(bon => (
                 <BonKarte
                   key={bon.id}
                   bon={bon}
