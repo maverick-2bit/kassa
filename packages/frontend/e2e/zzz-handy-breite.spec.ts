@@ -109,6 +109,14 @@ test('Handy-Breite: keine Seite scrollt seitlich', async ({ page, request }) => 
       await page.waitForURL(/\/tische\/.+/)
       await page.waitForTimeout(1500)
       await pruefe(breite, 'offener Tisch')
+      // Fußleiste: „← Tische" und „Parken" fest am unteren Bildschirmrand, auch ohne Scrollen
+      const leiste = page.getByTestId('tisch-fussleiste')
+      await expect(leiste).toBeVisible()
+      const box = await leiste.boundingBox()
+      expect(Math.round((box?.y ?? 0) + (box?.height ?? 0))).toBe(800)
+      await expect(leiste.getByRole('button', { name: '← Tische' })).toBeVisible()
+      await expect(leiste.getByRole('button', { name: /^Parken/ })).toBeDisabled()
+      await page.screenshot({ path: `test-results/tisch-fussleiste-${breite}.png` })
     }
   }
   console.log(fehler.length === 0 ? 'Alle Seiten passen.' : `Zu breit:\n${fehler.join('\n')}`)
