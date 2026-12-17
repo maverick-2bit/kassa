@@ -4,11 +4,11 @@
  */
 
 import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
 import type { BelegResponse } from '@kassa/shared'
 import { MWST_LABELS, belegLink } from '@kassa/shared'
-import { druckerApi, emailApi } from '../lib/api'
+import { druckerApi, emailApi, mandantApi } from '../lib/api'
 import { formatPreis, formatDatum } from '../lib/format'
 import { druckeRechnung } from '../lib/rechnung'
 import { getAuth } from '../lib/auth'
@@ -34,6 +34,18 @@ export function BonAnzeige({ beleg, codeAufgeklappt = false, belegModus, onAkzep
   const mitnehmen = abfotografieren ? null : gastLink
 
   const istDigital = belegModus === 'digital' && beleg.belegTyp === 'Barzahlungsbeleg'
+  const mitDigitalem = (belegModus === 'digital' || belegModus === 'beides') && beleg.belegTyp === 'Barzahlungsbeleg'
+  // Foto-Beleg (abfotografieren statt Link): Das Foto ist der Beleg des Gastes — also mit vollem Rechnungskopf
+  // (Firma, Anschrift aus „Beleg-Kopftext", UID) wie auf dem gedruckten Bon
+  const fotoBeleg  = mitDigitalem && !mitnehmen
+  const auth       = getAuth()
+  const stammdaten = useQuery({
+    queryKey:  ['mandant-stammdaten'],
+    queryFn:   mandantApi.getStammdaten,
+    enabled:   fotoBeleg && auth !== null,
+    staleTime: 5 * 60_000,
+  })
+  const kopftext = stammdaten.data?.belegKopftext?.trim() || null
 
   // „Nicht akzeptiert" → Rechnung auf den Kassa-Bondrucker drucken (Ausweich, erzwungen)
   const nichtAkzeptiertMutation = useMutation({
@@ -54,6 +66,15 @@ export function BonAnzeige({ beleg, codeAufgeklappt = false, belegModus, onAkzep
 
   return (
     <div className="space-y-5">
+      {/* Rechnungskopf für den Foto-Beleg */}
+      {fotoBeleg && auth && (
+        <div data-testid="foto-beleg-kopf" className="border-b border-dashed border-line-strong pb-3 text-center">
+          <p className="text-lg font-bold text-ink">{auth.mandant.firmenname}</p>
+          {kopftext && <p className="whitespace-pre-line text-xs text-ink-muted">{kopftext}</p>}
+          <p className="text-xs text-ink-muted">UID: {auth.mandant.uid}</p>
+        </div>
+      )}
+
       {/* Kopf */}
       <div className="flex items-start justify-between text-sm">
         <div>
@@ -153,13 +174,14 @@ export function BonAnzeige({ beleg, codeAufgeklappt = false, belegModus, onAkzep
 
       {/* Digitaler Beleg = Foto-Beleg: vollständiger Beleg am Bildschirm inkl. RKSV-QR,
           der Gast fotografiert ihn ab (kein Netz nötig — nichts verlässt den Laden) */}
-      {(belegModus === 'digital' || belegModus === 'beides') && beleg.belegTyp === 'Barzahlungsbeleg' && (
+      {mitDigitalem && (
         <div className="border-t border-line pt-4 flex flex-col items-center gap-2">
-          {(() => { const auth = getAuth(); return auth ? (
+          {/* Beim Link-Code reicht eine Zeile — beim Foto-Beleg steht der volle Kopf oben */}
+          {auth && !fotoBeleg && (
             <p className="text-xs text-ink-muted text-center">
               <span className="font-semibold text-ink">{auth.mandant.firmenname}</span> · UID {auth.mandant.uid}
             </p>
-          ) : null })()}
+          )}
           <div className="rounded-lg bg-white p-2 border border-line">
             <QRCodeSVG value={mitnehmen ?? beleg.maschinenlesbareCode} size={148} level="M" includeMargin />
           </div>
