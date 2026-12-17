@@ -238,7 +238,7 @@ function GutscheinDetailModal({ gs, onClose, onBonDruck, bonDruckLaeuft }: Gutsc
         ) : buchungen.length === 0 ? (
           <p className="text-sm text-ink-subtle py-4 text-center">Keine Buchungen vorhanden.</p>
         ) : (
-          <div className="rounded-lg border border-line overflow-hidden">
+          <div className="rounded-lg border border-line overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-line bg-panel-2 text-xs font-semibold text-ink-muted uppercase tracking-wider">
@@ -441,7 +441,7 @@ export function GutscheinPage() {
           {liste.length === 0 ? 'Keine Gutscheine vorhanden.' : 'Kein Gutschein entspricht dem Filter.'}
         </div>
       ) : (
-        <div className="bg-panel border border-line rounded-xl overflow-hidden">
+        <div className="bg-panel border border-line rounded-xl overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line bg-panel-2 text-xs font-semibold text-ink-muted uppercase tracking-wider">

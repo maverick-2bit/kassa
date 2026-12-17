@@ -1817,7 +1817,7 @@ function DbBackupInhalt() {
             <span className="group-open:rotate-90 transition-transform inline-block">›</span>
             Verlauf ({liste.length} Backups)
           </summary>
-          <div className="mt-3 rounded-lg border border-line overflow-hidden">
+          <div className="mt-3 rounded-lg border border-line overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="bg-panel-2 text-left text-ink-muted border-b border-line">
                 <tr>

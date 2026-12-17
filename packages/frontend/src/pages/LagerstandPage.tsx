@@ -351,7 +351,7 @@ export function LagerstandPage() {
             : 'Kein Artikel entspricht dem Filter.'}
         </div>
       ) : (
-        <div className="bg-panel border border-line rounded-xl overflow-hidden">
+        <div className="bg-panel border border-line rounded-xl overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line bg-panel-2 text-xs font-semibold text-ink-muted uppercase tracking-wider">

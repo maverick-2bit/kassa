@@ -108,7 +108,7 @@ export function UserVerwaltungPage() {
       {usersQuery.isLoading && <p className="text-sm text-ink-muted">Wird geladen…</p>}
 
       {usersQuery.data && (
-        <div className="rounded-lg border border-line overflow-hidden">
+        <div className="rounded-lg border border-line overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-panel-2 border-b border-line">
               <tr>

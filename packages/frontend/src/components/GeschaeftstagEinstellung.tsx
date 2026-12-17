@@ -186,7 +186,7 @@ function Inhalt({
 
       {/* Historie */}
       {regel.length > 0 && (
-        <div className="rounded-lg border border-line bg-panel overflow-hidden">
+        <div className="rounded-lg border border-line bg-panel overflow-x-auto">
           <div className="px-4 py-3 bg-panel-2 border-b border-line">
             <h3 className="text-sm font-semibold text-ink">Wechsel des Tagesbeginns</h3>
           </div>

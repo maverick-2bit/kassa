@@ -64,7 +64,7 @@ function InventurListe({ onOpen }: { onOpen: (id: string) => void }) {
           Noch keine Inventur. Lege eine an, um den aktuellen Bestand zu zählen.
         </p>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-line bg-panel">
+        <div className="overflow-x-auto rounded-lg border border-line bg-panel">
           <table className="w-full text-sm">
             <thead className="bg-panel-2 text-left text-xs uppercase tracking-wide text-ink-muted">
               <tr>
@@ -209,7 +209,7 @@ function InventurDetailView({ id, onBack }: { id: string; onBack: () => void }) 
         </div>
       )}
 
-      <div className="overflow-hidden rounded-lg border border-line bg-panel">
+      <div className="overflow-x-auto rounded-lg border border-line bg-panel">
         <table className="w-full text-sm">
           <thead className="bg-panel-2 text-left text-xs uppercase tracking-wide text-ink-muted">
             <tr>

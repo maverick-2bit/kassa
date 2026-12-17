@@ -71,7 +71,7 @@ export function KundenPage() {
       )}
 
       {/* Tabelle */}
-      <div className="rounded-lg bg-panel shadow-sm border border-line overflow-hidden">
+      <div className="rounded-lg bg-panel shadow-sm border border-line overflow-x-auto">
         {isLoading ? (
           <p className="text-sm text-ink-subtle text-center py-10">Lade…</p>
         ) : kunden.length === 0 ? (
@@ -431,7 +431,7 @@ function VerlaufTab({ belege }: { belege: KundeBelegVorschau[] }) {
       </div>
 
       {/* Tabelle */}
-      <div className="rounded-lg border border-line overflow-hidden">
+      <div className="rounded-lg border border-line overflow-x-auto">
         <div className="overflow-x-auto max-h-80 overflow-y-auto">
           <table className="w-full text-sm">
             <thead className="bg-panel-2 text-left text-xs uppercase tracking-wide text-ink-muted border-b border-line sticky top-0">
@@ -568,7 +568,7 @@ function LiferscheineTab({ kunde }: { kunde: Kunde }) {
       </div>
 
       {/* Liste */}
-      <div className="border border-line rounded-lg overflow-hidden">
+      <div className="border border-line rounded-lg overflow-x-auto">
         {isLoading ? (
           <p className="text-sm text-ink-subtle text-center py-10">Lade…</p>
         ) : lieferscheine.length === 0 ? (
@@ -726,7 +726,7 @@ function OffenePostenTab({ kunde }: { kunde: Kunde }) {
       ) : posten.length === 0 ? (
         <p className="text-sm text-ink-subtle text-center py-6">Keine Offenen Posten vorhanden.</p>
       ) : (
-        <div className="border border-line rounded-lg overflow-hidden">
+        <div className="border border-line rounded-lg overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-panel-2 border-b border-line text-xs font-semibold text-ink-muted uppercase tracking-wider">
