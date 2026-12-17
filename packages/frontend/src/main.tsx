@@ -14,6 +14,12 @@ import './index.css'
 // Theme (hell/dunkel) vor dem ersten Render setzen — kein Hell-Blitz
 initTheme()
 
+// Zoomen ist in der Kassa abgeschaltet (index.html, index.css) — nur nicht beim Beleg, den ein Gast per QR-Code öffnet
+if (window.location.pathname.startsWith('/beleg/')) {
+  document.documentElement.classList.add('zoom-erlaubt')
+  document.querySelector('meta[name="viewport"]')?.setAttribute('content', 'width=device-width, initial-scale=1.0')
+}
+
 // Den gerade angemeldeten Mandanten in die Konten-Liste des Geräts aufnehmen (Anmeldungen aus der Zeit davor)
 sichereAktivesKonto()
 

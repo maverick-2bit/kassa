@@ -1,6 +1,10 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
 
+/* Personal-Apps: kein Zoomen am Handy oder Touch-Bildschirm (Spreizen, Doppeltipp). Wischen und Scrollen bleiben.
+   Ergänzt user-scalable=no im Viewport — das übergeht iOS, touch-action nicht. Elemente mit touch-none bleiben so. */
+html { touch-action: pan-x pan-y; }
+
 /* ---------------------------------------------------------------------------
  * Kellner-App (Handy). Gleiche semantische Tokens + Marke wie das Haupt-
  * Frontend. Dark Mode folgt der Systemeinstellung des Geräts
