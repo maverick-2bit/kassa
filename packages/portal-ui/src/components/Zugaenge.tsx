@@ -215,7 +215,7 @@ function FrageDialog({ frage, laeuft, fehler, onAbbrechen, onJa }: {
 }
 
 const STATUS_TEXT: Record<string, string> = {
-  offen:          'Wartet, bis die Kassa den Auftrag abholt (meist innerhalb von 2 Minuten) …',
+  offen:          'Wartet, bis die Kassa den Auftrag abholt (meist innerhalb einer halben Minute, bei älteren Kassen bis zu 2 Minuten) …',
   abgeholt:       'Die Kassa hat den Auftrag abgeholt …',
   angewendet:     'Erledigt',
   fehlgeschlagen: 'Fehlgeschlagen',
@@ -226,6 +226,7 @@ const STATUS_TEXT: Record<string, string> = {
 function ErgebnisDialog({ auftrag, onFertig }: { auftrag: AuftragAngelegt; onFertig: () => void }) {
   const [kopiert, setKopiert] = useState(false)
   const geheim = auftrag.einmalig?.passwort ?? auftrag.einmalig?.code ?? null
+  const istCode = !auftrag.einmalig?.passwort && !!auftrag.einmalig?.code
   const stand = useQuery({
     queryKey: ['auftraege'],
     queryFn:  api.auftraege,
@@ -236,6 +237,14 @@ function ErgebnisDialog({ auftrag, onFertig }: { auftrag: AuftragAngelegt; onFer
   })
   const aktuell = stand.data?.auftraege.find(x => x.id === auftrag.id) ?? auftrag
   const fertig = !(aktuell.status === 'offen' || aktuell.status === 'abgeholt')
+  // Ein Geräte-Code gilt erst, wenn die Kassa ihn übernommen hat — vorher eingegeben, lehnt sie ihn als unbekannt ab.
+  // Darum erscheint er erst dann (das Portal kennt ihn nur in diesem Fenster).
+  const codeBereit = istCode && aktuell.status === 'angewendet'
+  const schliessen = () => {
+    if (istCode && !codeBereit && !fertig
+      && !window.confirm('Die Kassa hat den Code noch nicht übernommen. Schließt du jetzt, siehst du ihn nicht mehr und brauchst einen neuen. Trotzdem schließen?')) return
+    onFertig()
+  }
 
   const kopieren = async () => {
     if (!geheim) return
@@ -243,14 +252,19 @@ function ErgebnisDialog({ auftrag, onFertig }: { auftrag: AuftragAngelegt; onFer
   }
 
   return (
-    <Dialog titel={auftrag.titel} onClose={onFertig}>
+    <Dialog titel={auftrag.titel} onClose={schliessen}>
       <div className="space-y-4" data-testid="zugang-ergebnis">
-        {geheim && (
+        {istCode && !codeBereit && !fertig && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-300" data-testid="zugang-code-wartet">
+            Der Code erscheint hier, sobald die Kassa ihn übernommen hat — erst dann gilt er. Dieses Fenster bitte offen lassen.
+          </p>
+        )}
+        {geheim && (!istCode || codeBereit) && (
           <div>
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-300">
               {auftrag.einmalig?.passwort
                 ? 'Das Passwort wird nur jetzt angezeigt — das Portal speichert es nicht. Gib es der Person auf sicherem Weg weiter.'
-                : 'Den Code am neuen Gerät eingeben, sobald die Kassa den Auftrag abgeholt hat.'}
+                : 'Die Kassa hat den Code übernommen: Jetzt am neuen Gerät eingeben. Er gilt 10 Minuten und nur einmal.'}
             </p>
             <div className="mt-2 flex items-center gap-2">
               <code className="flex-1 select-all rounded-md border border-line bg-panel-2 px-3 py-2 text-center font-mono text-lg tracking-wider" data-testid="zugang-geheim">
@@ -267,7 +281,7 @@ function ErgebnisDialog({ auftrag, onFertig }: { auftrag: AuftragAngelegt; onFer
           {aktuell.zusammenfassung && <p className="mt-1 text-ink-muted">{aktuell.zusammenfassung}</p>}
         </div>
         <div className="flex justify-end">
-          <Knopf onClick={onFertig}>Fertig</Knopf>
+          <Knopf onClick={schliessen}>Fertig</Knopf>
         </div>
       </div>
     </Dialog>

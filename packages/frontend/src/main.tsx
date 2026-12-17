@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App } from './App'
 import { offlineManager } from './lib/offline'
 import { sichereAktivesKonto } from './lib/kontoWechsel'
+import { getAuth, getGeraetToken } from './lib/auth'
+import { bitteUmDauerhaftenSpeicher } from './lib/dauerhafterSpeicher'
 import { initTheme } from './lib/theme'
 import { seeStatusNachAktion } from './lib/seeStatus'
 import '@fontsource-variable/inter'
@@ -14,6 +16,10 @@ initTheme()
 
 // Den gerade angemeldeten Mandanten in die Konten-Liste des Geräts aufnehmen (Anmeldungen aus der Zeit davor)
 sichereAktivesKonto()
+
+// Angemeldet oder freigegeben: den Browser bitten, die Daten zu behalten (Geräte-Merkmal, Offline-Verkäufe). Auch für
+// Geräte, die seit Wochen angemeldet sind und deshalb nie durch die Anmeldung kommen.
+if (getAuth() || getGeraetToken()) void bitteUmDauerhaftenSpeicher()
 
 // Service Worker + Offline-Manager initialisieren
 offlineManager.init().catch(console.warn)

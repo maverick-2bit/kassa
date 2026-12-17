@@ -172,7 +172,7 @@ export function RksvKarte({ boxId, betrieb }: { boxId: string; betrieb: Betrieb 
                   : 'Die Kassa sichert das Datenerfassungsprotokoll (DEP7) bei sich — wie „DEP sichern" an der Kassa.'}
               </p>
             )}
-            <p className="text-xs text-ink-muted">Die Kassa holt den Auftrag beim nächsten Abruf ab (meist innerhalb von 2 Minuten).</p>
+            <p className="text-xs text-ink-muted">Die Kassa holt den Auftrag beim nächsten Abruf ab (meist innerhalb einer halben Minute, bei älteren Kassen bis zu 2 Minuten).</p>
             {anlegen.isError && <Fehlermeldung>{anlegen.error instanceof Error ? anlegen.error.message : 'Fehlgeschlagen'}</Fehlermeldung>}
             <div className="flex justify-end gap-2">
               <Knopf variante="sekundaer" onClick={() => setFrage(null)}>Abbrechen</Knopf>
@@ -201,7 +201,7 @@ export function RksvKarte({ boxId, betrieb }: { boxId: string; betrieb: Betrieb 
 }
 
 const STATUS_TEXT: Record<string, string> = {
-  offen:          'Wartet, bis die Kassa den Auftrag abholt (meist innerhalb von 2 Minuten) …',
+  offen:          'Wartet, bis die Kassa den Auftrag abholt (meist innerhalb einer halben Minute, bei älteren Kassen bis zu 2 Minuten) …',
   abgeholt:       'Die Kassa arbeitet am Auftrag …',
   angewendet:     'Erledigt',
   fehlgeschlagen: 'Fehlgeschlagen',

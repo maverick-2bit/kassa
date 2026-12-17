@@ -88,7 +88,7 @@ describe('Konfiguration der Aufträge', () => {
     const c = loadConfig(basis as never)
     expect(c.PORTAL_AUFTRAEGE_AKTIV).toBe(false)
     expect(c.PORTAL_AUFTRAG_OEFFENTLICH).toBeUndefined()
-    expect(c.PORTAL_AUFTRAEGE_INTERVALL_SEKUNDEN).toBe(120)
+    expect(c.PORTAL_AUFTRAEGE_INTERVALL_SEKUNDEN).toBe(30)
   })
   it('lehnt einen offensichtlich kaputten Schlüssel ab', () => {
     expect(() => loadConfig({ ...basis, PORTAL_AUFTRAG_OEFFENTLICH: 'zu kurz!' } as never)).toThrow(/PORTAL_AUFTRAG_OEFFENTLICH/)

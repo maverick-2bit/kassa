@@ -53,7 +53,7 @@ services:
       # Aufträge vom Portal (Standard AUS): Layout/Bonierdrucker/Kassen-Bezeichnung nur mit Signatur des Portals, siehe .env.example
       PORTAL_AUFTRAEGE_AKTIV:      ${PORTAL_AUFTRAEGE_AKTIV:-false}
       PORTAL_AUFTRAG_OEFFENTLICH:  ${PORTAL_AUFTRAG_OEFFENTLICH:-}
-      PORTAL_AUFTRAEGE_INTERVALL_SEKUNDEN: ${PORTAL_AUFTRAEGE_INTERVALL_SEKUNDEN:-120}
+      PORTAL_AUFTRAEGE_INTERVALL_SEKUNDEN: ${PORTAL_AUFTRAEGE_INTERVALL_SEKUNDEN:-30}
       # Netzscan per Portal-Auftrag (Standard AUS): Drucker im LAN suchen, nur private Netze, siehe .env.example
       PORTAL_NETZSCAN_AKTIV:       ${PORTAL_NETZSCAN_AKTIV:-false}
       # Benutzer/Geräte ans Portal melden und Passwort-/Geräte-Code-Aufträge annehmen (Standard AUS), siehe .env.example
