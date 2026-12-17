@@ -7,7 +7,7 @@
  */
 
 import type {
-  AlarmeAntwort, AlarmTestErgebnis, AuftraegeAntwort, AuftragAngelegt, AuftragAnlegen, AuftragEintrag, AuftragZiel, BetriebAktualisieren, BetriebAnlegen, BoxAktualisieren, BoxDetail, BoxMitToken, PortalAnmeldeAntwort, Uebersicht,
+  AlarmeAntwort, AlarmTestErgebnis, ArchivEintrag, AuftraegeAntwort, AuftragAngelegt, AuftragAnlegen, AuftragEintrag, AuftragZiel, BetriebAktualisieren, BetriebAnlegen, BoxAktualisieren, BoxDetail, BoxMitToken, PortalAnmeldeAntwort, Uebersicht,
   TotpEinrichtenAntwort, Vorlage, VorlageAnlegen,
 } from '@kassa/shared'
 
@@ -65,6 +65,23 @@ export function erstelleClient(opt: ClientOptionen) {
     return daten as T
   }
 
+  /** Datei herunterladen (mit Sitzung) — liefert Inhalt und Dateinamen */
+  async function datei(pfad: string): Promise<{ blob: Blob; dateiname: string }> {
+    const bearer = opt.holeToken()
+    let res: Response
+    try {
+      res = await fetchFn(pfad, { headers: bearer ? { authorization: `Bearer ${bearer}` } : {} })
+    } catch {
+      throw new ApiError(0, NICHT_ERREICHBAR)
+    }
+    if (!res.ok) {
+      if (res.status === 401 && bearer) opt.beiAbgemeldet()
+      throw new ApiError(res.status, res.status === 404 ? 'Die Datei ist nicht mehr im Archiv.' : `Download fehlgeschlagen (HTTP ${res.status}).`)
+    }
+    const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'download'
+    return { blob: await res.blob(), dateiname: name }
+  }
+
   return {
     anmelden:        (email: string, passwort: string, code?: string) =>
       anfrage<PortalAnmeldeAntwort>('POST', '/api/auth/anmelden', { email, passwort, ...(code ? { code } : {}) }, null),
@@ -93,6 +110,10 @@ export function erstelleClient(opt: ClientOptionen) {
     auftraege:         () => anfrage<AuftraegeAntwort>('GET', '/api/auftraege'),
     auftragAnlegen:    (eingabe: AuftragAnlegen) => anfrage<AuftragAngelegt>('POST', '/api/auftraege', eingabe),
     auftragZuruecknehmen: (id: string) => anfrage<void>('POST', `/api/auftraege/${id}/zuruecknehmen`),
+
+    archiv:            (boxId: string, mandantId: string, kassenId?: string) =>
+      anfrage<ArchivEintrag[]>('GET', `/api/archiv?${new URLSearchParams({ boxId, mandantId, ...(kassenId ? { kassenId } : {}) }).toString()}`),
+    archivDatei:       (id: string) => datei(`/api/archiv/${id}/datei`),
   }
 }
 

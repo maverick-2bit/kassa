@@ -113,6 +113,14 @@ const ConfigSchema = z.object({
    * betreut (Auftragsverarbeitung mit dem Kunden). Braucht für die Aufträge zusätzlich PORTAL_AUFTRAEGE_AKTIV.
    */
   PORTAL_BENUTZER_AKTIV: z.string().optional().default('false').transform(v => v === 'true' || v === '1'),
+  // RKSV übers Portal (STANDARD AN, wirkt nur mit PORTAL_URL/PORTAL_TOKEN): Sonderbelege (Start-, Null-, Monats-,
+  // Jahres-, Schlussbeleg) ins Archiv des Portals laden; mit PORTAL_AUFTRAEGE_AKTIV auch Null-/Monats-/Jahresbelege und
+  // DEP-Exporte auf Auftrag des Portals. Sonderbelege enthalten keine Umsätze einzelner Gäste und keine Personendaten.
+  PORTAL_RKSV_AKTIV: z.string().optional().default('true').transform(v => v === 'true' || v === '1'),
+  // Monatsbeleg automatisch (STANDARD AN): am Monatsletzten zur Uhrzeit des Auto-Tagesabschlusses (ab 12:00), sonst
+  // um 23:59; im Dezember der Jahresbeleg. Verpasst (Kassa aus) → beim nächsten Start nachgeholt, solange im neuen Monat
+  // noch kein Umsatz gebucht ist. Jeder Sonderbeleg landet als PDF im Ordner der Kasse (DEP_BACKUP_DIR/sonderbelege).
+  MONATSBELEG_AUTO: z.string().optional().default('true').transform(v => v === 'true' || v === '1'),
   PORTAL_AUFTRAEGE_INTERVALL_SEKUNDEN: z.preprocess(
     v => (typeof v === 'string' && v.trim() === '' ? undefined : v),
     z.coerce.number().int().min(30).max(3600).default(120),

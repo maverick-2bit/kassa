@@ -26,6 +26,10 @@ const ERWARTET: Record<string, 'portal' | 'totp-setup' | 'oeffentlich'> = {
   'POST /api/box/meldung':              'oeffentlich',   // Box-Token im Handler (nur Hash gespeichert), kein Benutzer-Login
   'GET /api/box/auftraege':             'oeffentlich',   // Box-Token im Handler; liefert nur signierte Aufträge dieser Box
   'POST /api/box/auftraege/:id/ergebnis': 'oeffentlich', // Box-Token im Handler; nur Zahlen und Hinweise
+  'POST /api/box/archiv/beleg':         'oeffentlich',   // Box-Token im Handler; Sonderbeleg (PDF + QR), keine Personendaten
+  'POST /api/box/archiv/dep':           'oeffentlich',   // Box-Token im Handler; nur zu einem DEP-Auftrag dieser Box
+  'GET /api/archiv':                    'portal',
+  'GET /api/archiv/:id/datei':          'portal',
   'GET /api/uebersicht':                'portal',
   'POST /api/betriebe':                 'portal',
   'PATCH /api/betriebe/:id':            'portal',

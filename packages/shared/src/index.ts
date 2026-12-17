@@ -1337,6 +1337,10 @@ export {
   AUFTRAG_ARTEN,
   AUFTRAG_ART_NAME,
   ZUGANGS_ARTEN,
+  RKSV_ARTEN,
+  SONDERBELEG_ARTEN,
+  SonderbelegSchema,
+  DepExportSchema,
   PasswortVorlaeufigSchema,
   PasswortLinkSchema,
   GeraeteCodeSchema,
@@ -1370,7 +1374,25 @@ export type {
   AuftragAngelegt,
   AuftraegeAntwort,
   AuftragZiel,
+  SonderbelegArt,
 } from './schemas/portal-auftraege.js'
+
+// Serviceportal: Archiv je Kasse (Sonderbelege, DEP-Exporte)
+export {
+  ARCHIV_BELEG_TYPEN,
+  MAX_ARCHIV_PDF_BASE64,
+  MAX_DEP_EXPORT_BYTES,
+  DEP_EXPORT_AUFBEWAHRUNG_TAGE,
+  ArchivBelegSchema,
+  ArchivDepKopfSchema,
+} from './schemas/portal-archiv.js'
+export type {
+  ArchivBelegTyp,
+  ArchivBeleg,
+  ArchivDepKopf,
+  ArchivArt,
+  ArchivEintrag,
+} from './schemas/portal-archiv.js'
 
 // Netzscan: Drucker im LAN der Box finden (Portal-Auftrag und Kassa-Einstellungen)
 export {

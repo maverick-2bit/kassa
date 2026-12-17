@@ -1,5 +1,6 @@
 import type { Db } from '../db/client.js'
 import type { Config } from '../config.js'
+import type { BelegServiceDeps } from './beleg.service.js'
 import { auftraegeAktiv, holeUndFuehreAus } from './portal-auftraege.service.js'
 
 type Logger = {
@@ -14,7 +15,7 @@ let aktiverCron: ReturnType<typeof setInterval> | null = null
  * Holt im eingestellten Takt (Standard 120 s) Aufträge vom Serviceportal ab. Ohne PORTAL_AUFTRAEGE_AKTIV, PORTAL_URL,
  * PORTAL_TOKEN und PORTAL_AUFTRAG_OEFFENTLICH startet nichts. Der Abruf überlappt nie mit sich selbst.
  */
-export function starteAuftraegeCron(db: Db, config: Config, log: Logger): () => void {
+export function starteAuftraegeCron(db: Db, config: Config, log: Logger, belegDeps?: BelegServiceDeps): () => void {
   if (aktiverCron) {
     clearInterval(aktiverCron)
     aktiverCron = null
@@ -27,7 +28,7 @@ export function starteAuftraegeCron(db: Db, config: Config, log: Logger): () => 
     if (laeuft) return
     laeuft = true
     try {
-      await holeUndFuehreAus(db, config, log)
+      await holeUndFuehreAus(db, config, log, belegDeps ? { belegDeps } : {})
       fehlerInFolge = 0
     } catch (err) {
       fehlerInFolge += 1

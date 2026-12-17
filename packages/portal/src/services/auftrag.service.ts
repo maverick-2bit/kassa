@@ -135,6 +135,10 @@ function titelFuer(aktion: AuftragAktion, vorlage?: Vorlage, person?: string): s
       return aktion.bereiche.length === 0
         ? 'Netz nach Druckern durchsuchen: automatisch (Netze der bekannten Drucker)'
         : `Netz nach Druckern durchsuchen: ${aktion.bereiche.join(', ')}`.slice(0, 300)
+    case 'sonderbeleg':
+      return `${aktion.beleg} an Kasse ${aktion.kassenId}${aktion.drucken ? ' (drucken)' : ''}`.slice(0, 300)
+    case 'dep-export':
+      return `${aktion.hochladen ? 'DEP-Export' : 'DEP sichern'}: Kasse ${aktion.kassenId}`.slice(0, 300)
   }
 }
 
@@ -233,10 +237,21 @@ export async function legeAuftragAn(
       aktion = { art: 'geraete-code', code, name: eingabe.name }
       break
     }
+    case 'sonderbeleg':
+    case 'dep-export': {
+      if (!mandant.kassen.some(k => k.kassenId === eingabe.kassenId)) {
+        throw new PortalFehler(400, `Die Kasse ${eingabe.kassenId} gibt es bei dem Betrieb nicht.`, 'kasse_unbekannt')
+      }
+      aktion = eingabe.art === 'sonderbeleg'
+        ? { art: 'sonderbeleg', kassenId: eingabe.kassenId, beleg: eingabe.beleg, drucken: eingabe.drucken }
+        : { art: 'dep-export', kassenId: eingabe.kassenId, hochladen: eingabe.hochladen }
+      break
+    }
   }
 
   const id = randomUUID()
-  const zugang = ZUGANGS_ARTEN.includes(aktion.art)
+  // Kurz gültig: Zugänge, und Sonderbelege (ein Nullbeleg soll nicht Stunden später entstehen, wenn die Box erst dann abholt)
+  const zugang = ZUGANGS_ARTEN.includes(aktion.art) || aktion.art === 'sonderbeleg'
   const gueltigBis = new Date(jetzt.getTime() + (zugang
     ? Math.min(ZUGANG_GUELTIG_MINUTEN * 60_000, einstellungen.gueltigStunden * 3_600_000)
     : einstellungen.gueltigStunden * 3_600_000))

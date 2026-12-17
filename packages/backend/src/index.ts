@@ -14,6 +14,7 @@ import { starteSeeSondeCron } from './services/see-sonde.cron.js'
 import { starteWartungCron } from './services/wartung.cron.js'
 import { starteMelderCron } from './services/portal-melder.cron.js'
 import { starteAuftraegeCron } from './services/portal-auftraege.cron.js'
+import { starteMonatsbelegCron } from './services/monatsbeleg.cron.js'
 import { starteDruckerKeepAliveCron } from './services/drucker-keepalive.cron.js'
 import { starteTicketshopCron } from './services/ticketshop.cron.js'
 import { starteTicketDatenschutzCron } from './services/ticket-datenschutz.cron.js'
@@ -89,7 +90,8 @@ async function main(): Promise<void> {
   const stopSeeSonde = starteSeeSondeCron(db, belegDeps, server.log)
   const stopWartungCron = starteWartungCron(db, config, server.log)
   const stopMelder = starteMelderCron(db, config, server.log)
-  const stopAuftraege = starteAuftraegeCron(db, config, server.log)
+  const stopAuftraege = starteAuftraegeCron(db, config, server.log, belegDeps)
+  const stopMonatsbeleg = starteMonatsbelegCron(db, belegDeps, config, server.log)
   const stopKeepAlive = starteDruckerKeepAliveCron(db, server.log)
   const stopTicketshop = starteTicketshopCron(db, belegDeps, config, server.log)
   const stopTicketDatenschutz = starteTicketDatenschutzCron(db, server.log)
@@ -126,6 +128,7 @@ async function main(): Promise<void> {
       stopWartungCron()
       stopMelder()
       stopAuftraege()
+      stopMonatsbeleg()
       stopKeepAlive()
       stopTicketshop()
       stopTicketDatenschutz()

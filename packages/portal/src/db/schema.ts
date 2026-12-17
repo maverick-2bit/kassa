@@ -7,8 +7,11 @@
 
 import { sql } from 'drizzle-orm'
 import {
-  bigint, boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar,
+  bigint, boolean, customType, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar,
 } from 'drizzle-orm/pg-core'
+
+/** Binärdaten (postgres.js liefert und nimmt Buffer) */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' })
 import type { AuftragErgebnis, LayoutImport, PortalMeldung } from '@kassa/shared'
 
 // ---------------------------------------------------------------------------
@@ -161,4 +164,40 @@ export const portalAuftraege = pgTable('portal_auftraege', {
   ergebnis:   jsonb('ergebnis').$type<AuftragErgebnis>(),
 }, (t) => ({
   boxIdx: index('portal_auftraege_box_idx').on(t.boxId, t.status),
+}))
+
+// ---------------------------------------------------------------------------
+// Archiv je Kasse: RKSV-Sonderbelege (mit PDF und QR-Inhalt) und DEP-Exporte (gepackt). Die Box lädt hoch; Sonderbelege
+// bleiben, DEP-Exporte nur DEP_EXPORT_AUFBEWAHRUNG_TAGE (aufbewahrenBis).
+// ---------------------------------------------------------------------------
+
+export const portalArchiv = pgTable('portal_archiv', {
+  id:          uuid('id').primaryKey().defaultRandom(),
+  boxId:       uuid('box_id').notNull().references(() => portalBoxen.id, { onDelete: 'cascade' }),
+  mandantId:   uuid('mandant_id').notNull(),
+  kassenId:    varchar('kassen_id', { length: 40 }).notNull(),
+  /** 'Startbeleg' | 'Nullbeleg' | 'Monatsbeleg' | 'Jahresbeleg' | 'Schlussbeleg' | 'dep7' */
+  art:         varchar('art', { length: 20 }).notNull(),
+  /** Beleg auf der Box (nur Sonderbelege) — je Box höchstens einmal */
+  belegId:     uuid('beleg_id'),
+  belegNummer: integer('beleg_nummer'),
+  zeitpunkt:   timestamp('zeitpunkt', { withTimezone: true }).notNull(),
+  maschinenlesbarerCode: text('maschinenlesbarer_code'),
+  signaturAusgefallen:   boolean('signatur_ausgefallen'),
+  /** 'automatisch' | 'portal' | 'kassa' */
+  quelle:      varchar('quelle', { length: 20 }),
+  /** Portal-Auftrag (DEP-Export) */
+  auftragId:   uuid('auftrag_id'),
+  anzahlBelege: integer('anzahl_belege'),
+  dateiname:   varchar('dateiname', { length: 160 }).notNull(),
+  mime:        varchar('mime', { length: 60 }).notNull(),
+  groesse:     integer('groesse').notNull(),
+  sha256:      varchar('sha256', { length: 64 }).notNull(),
+  inhalt:      bytea('inhalt').notNull(),
+  /** NULL = unbegrenzt */
+  aufbewahrenBis: timestamp('aufbewahren_bis', { withTimezone: true }),
+  erstelltAm:  timestamp('erstellt_am', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  kasseIdx: index('portal_archiv_kasse_idx').on(t.boxId, t.mandantId, t.kassenId, t.zeitpunkt),
+  belegIdx: uniqueIndex('portal_archiv_beleg_idx').on(t.boxId, t.belegId),
 }))

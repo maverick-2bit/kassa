@@ -58,6 +58,8 @@ services:
       PORTAL_NETZSCAN_AKTIV:       ${PORTAL_NETZSCAN_AKTIV:-false}
       # Benutzer/Geräte ans Portal melden und Passwort-/Geräte-Code-Aufträge annehmen (Standard AUS), siehe .env.example
       PORTAL_BENUTZER_AKTIV:       ${PORTAL_BENUTZER_AKTIV:-false}
+      PORTAL_RKSV_AKTIV:           ${PORTAL_RKSV_AKTIV:-true}
+      MONATSBELEG_AUTO:            ${MONATSBELEG_AUTO:-true}
       # Einrichtungs-Schlüssel (leer = aus): weiterer Mandant ohne Betreiber-Anmeldung, siehe .env.example
       SETUP_TOKEN:       ${SETUP_TOKEN:-}
       # Hersteller-ID für den FinanzOnline-Login = UID-Nummer des SOFTWAREHERSTELLERS (leer = Platzhalter), siehe .env.example

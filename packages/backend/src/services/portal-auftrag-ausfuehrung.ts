@@ -9,6 +9,8 @@
  *   passwort-vorlaeufig    vorläufiges Passwort (nur als bcrypt-Hash) mit Änderungspflicht — nur mit PORTAL_BENUTZER_AKTIV
  *   passwort-link          Link „Neues Passwort festlegen" an die hinterlegte Adresse — nur mit PORTAL_BENUTZER_AKTIV
  *   geraete-code           Code für ein neues Gerät hinterlegen (10 Minuten) — nur mit PORTAL_BENUTZER_AKTIV
+ *   sonderbeleg            Null-/Monats-/Jahresbeleg erstellen, drucken, archivieren — nur mit PORTAL_RKSV_AKTIV
+ *   dep-export             DEP7 sichern und ins Archiv des Portals laden — nur mit PORTAL_RKSV_AKTIV
  *
  * Die Rückmeldung enthält nur Zahlen und feste Sätze — keine Namen aus dem Bestand der Box. Der Netzscan meldet dazu die
  * gefundenen Geräte (Adresse, offene Ports, SNMP-Modell).
@@ -26,6 +28,7 @@ import { legeLinkAnFuer, PasswortError, setzeVorlaeufigenHash } from './passwort
 import { erstelleBonierdrucker } from './bonierdrucker.service.js'
 import { wendeLayoutAn } from './layout-import.service.js'
 import { NetzscanFehler, scanneNetz, vorschlagBereiche, type ScanOptionen } from './netzscan/netzscan.service.js'
+import { depExportAusfuehren, sonderbelegAusfuehren, type RksvOptionen } from './portal-rksv-ausfuehrung.js'
 
 type Ergebnis = AuftragErgebnis
 
@@ -98,6 +101,8 @@ export interface AusfuehrungsOptionen {
   zugang?:        ZugangsOptionen
   /** Für Tests: Zeitgrenzen und Werkzeuge des Scanners */
   scan?:          ScanOptionen
+  /** RKSV (Sonderbeleg, DEP-Export) */
+  rksv?:          RksvOptionen
 }
 
 async function netzScannen(db: Db, mandantId: string, bereiche: string[], opt: AusfuehrungsOptionen): Promise<Ergebnis> {
@@ -207,6 +212,8 @@ export async function fuehreAuftragAus(db: Db, auftrag: PortalAuftrag, opt: Ausf
     case 'passwort-vorlaeufig':
     case 'passwort-link':
     case 'geraete-code':          return zugangAusfuehren(db, mandantId, aktion, opt.zugang)
+    case 'sonderbeleg':           return sonderbelegAusfuehren(db, mandantId, aktion, opt.rksv)
+    case 'dep-export':            return depExportAusfuehren(db, mandantId, aktion, opt.rksv)
   }
 }
 

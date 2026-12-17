@@ -205,6 +205,8 @@ export const kassen = pgTable('kassen', {
 
   /** Zeitpunkt der Außerbetriebnahme (Schlussbeleg erstellt, status='ausser_betrieb'). NULL = in Betrieb. */
   ausserBetriebAm:       timestamp('ausser_betrieb_am', { withTimezone: true }),
+  /** Monat (JJJJ-MM), für den der automatische Monatsbeleg erledigt ist (monatsbeleg-auto.service.ts) */
+  letzterMonatsbelegMonat: varchar('letzter_monatsbeleg_monat', { length: 7 }),
 
   // FinanzOnline-Status
   bei_fo_registriert:    boolean('bei_fo_registriert').notNull().default(false),
@@ -1393,6 +1395,25 @@ export const depSicherungen = pgTable('dep_sicherungen', {
 }))
 
 export type DepSicherung    = typeof depSicherungen.$inferSelect
+
+/**
+ * Archiv der RKSV-Sonderbelege (Start-, Null-, Monats-, Jahres-, Schlussbeleg): PDF im Ordner der Kasse und Meldung ans
+ * Serviceportal — je Beleg genau einmal (sonderbeleg-archiv.service.ts).
+ */
+export const sonderbelegArchiv = pgTable('sonderbeleg_archiv', {
+  belegId:          uuid('beleg_id').primaryKey().references(() => belege.id),
+  mandantId:        uuid('mandant_id').notNull().references(() => mandanten.id),
+  kasseId:          uuid('kasse_id').notNull().references(() => kassen.id),
+  /** 'automatisch' (Monatsbeleg-Automatik) | 'portal' (Portal-Auftrag) | 'kassa' (an der Kassa erstellt) */
+  quelle:           varchar('quelle', { length: 20 }).notNull().default('kassa'),
+  /** PDF im Ordner der Kasse; NULL = konnte nicht geschrieben werden */
+  dateiPfad:        text('datei_pfad'),
+  archiviertAm:     timestamp('archiviert_am', { withTimezone: true }).notNull().defaultNow(),
+  /** Das Serviceportal hat den Beleg angenommen (NULL = noch nicht, oder kein Portal) */
+  portalGemeldetAm: timestamp('portal_gemeldet_am', { withTimezone: true }),
+}, (t) => ({
+  offenIdx: index('sonderbeleg_archiv_offen_idx').on(t.portalGemeldetAm),
+}))
 export type NewDepSicherung = typeof depSicherungen.$inferInsert
 
 // ---------------------------------------------------------------------------
