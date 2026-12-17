@@ -16,7 +16,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { allergeneAnzeige, allergeneBeschreibung, ausgeblendeteArtikelIds, farbeZuHex, istGueltigeEan, nachbarReiter, type AktiveAktion, type Artikel, type KasseArtikelLayout, type Kategorie, type ModifikatorAuswahl, type ModifikatorGruppe, type RasterZelle } from '@kassa/shared'
+import { allergeneAnzeige, allergeneBeschreibung, ausgeblendeteArtikelIds, farbeZuHex, istGueltigeEan, type AktiveAktion, type Artikel, type KasseArtikelLayout, type Kategorie, type ModifikatorAuswahl, type ModifikatorGruppe, type RasterZelle } from '@kassa/shared'
 import { formatPreis } from '../lib/format'
 import { findeNachEan, ScanPuffer } from '../lib/ean-scan'
 import {
@@ -27,6 +27,7 @@ import {
   reiterGueltig,
   SONSTIGE_TAB_ID,
   startReiter,
+  wischZiel,
   type ReiterLage,
 } from '../lib/artikel-reiter'
 import { nachkommenIds, wurzelIdVon } from '../lib/kategorie-baum'
@@ -204,12 +205,21 @@ export function ArtikelGrid({ artikel, kategorien, artikelGruppen, onArtikelClic
     ...reiterGruppen.map(k => k.id),
     ...(sonstige.length > 0 ? [SONSTIGE_TAB_ID] : []),
   ], [favoriten.length, reiterGruppen, sonstige.length])
+  const aktuelleGruppe = aktuelleGruppeId ? aktiveKategorien.find(k => k.id === aktuelleGruppeId) ?? null : null
+  // In einer Untergruppe wischt man zu ihren Geschwistern (Reihenfolge der Kacheln in der Elterngruppe)
+  const offeneUntergruppe = aktuelleGruppe && aktuelleGruppe.id !== aktivKategorieId ? aktuelleGruppe : null
+  const geschwisterIds = useMemo(() => {
+    const elter = offeneUntergruppe?.parentId
+    if (!elter) return []
+    return gruppenRaster(ansicht, elter, anordnungVonGruppe.get(elter))
+      .flatMap(z => (z.typ === 'gruppe' ? [z.gruppe.id] : []))
+  }, [offeneUntergruppe?.parentId, ansicht, anordnungVonGruppe])
   const swipe = useSwipe((richtung) => {
     if (suche.trim() !== '') return                      // bei aktiver Suche gibt es keine Reiter
-    const ziel = nachbarReiter(reiterIds, aktivKategorieId, richtung)
-    if (ziel) setGewaehlterReiter(ziel)
+    const ziel = wischZiel(reiterIds, aktivKategorieId, offeneUntergruppe?.id ?? null, geschwisterIds, richtung)
+    if (ziel?.art === 'untergruppe') setGewaehlteEbene(ziel.id)
+    else if (ziel) setGewaehlterReiter(ziel.id)
   })
-  const aktuelleGruppe = aktuelleGruppeId ? aktiveKategorien.find(k => k.id === aktuelleGruppeId) ?? null : null
   const elterGruppe    = aktuelleGruppe && aktuelleGruppe.id !== aktivKategorieId && aktuelleGruppe.parentId
     ? aktiveKategorien.find(k => k.id === aktuelleGruppe.parentId) ?? null
     : null
@@ -475,7 +485,7 @@ export function ArtikelGrid({ artikel, kategorien, artikelGruppen, onArtikelClic
                     style={{ backgroundColor: hex, color: schriftAuf(hex) }}
                   >
                     <BoxSymbol />
-                    <span className="line-clamp-2 text-xs font-semibold leading-tight">{g.name}</span>
+                    <span className="line-clamp-3 text-xs font-semibold leading-tight">{g.name}</span>
                   </button>
                 )
               }
@@ -552,7 +562,7 @@ export function ArtikelGrid({ artikel, kategorien, artikelGruppen, onArtikelClic
                     </div>
                   )}
                   <div className="p-2">
-                    <p className="text-xs font-medium text-ink line-clamp-2 min-h-[2rem] leading-tight">
+                    <p className="text-xs font-medium text-ink line-clamp-3 min-h-[2rem] leading-tight">
                       {a.bezeichnung}
                     </p>
                     <div className="mt-1 flex items-center justify-between gap-1 flex-wrap">

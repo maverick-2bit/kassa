@@ -14,7 +14,7 @@
  * (keine Favoriten, Warengruppe ausgeblendet), greift der nächste sinnvolle Reiter.
  */
 
-import { artikelErlaubt, baueKassenRaster, istErreichbar, type Artikel, type KassenAnordnungEintrag, type Kategorie, type RasterZelle, type SichtbarkeitsMengen } from '@kassa/shared'
+import { artikelErlaubt, baueKassenRaster, istErreichbar, nachbarReiter, type Artikel, type KassenAnordnungEintrag, type Kategorie, type RasterZelle, type SichtbarkeitsMengen, type SwipeRichtung } from '@kassa/shared'
 import { sichtbarkeitsMengen, untergruppenVon, wurzelgruppen } from './kategorie-baum'
 
 /**
@@ -93,3 +93,32 @@ export function gruppenRaster(
 // (start-reiter.ts) für Kasse, Tisch und Kellner-App — hier nur unter den gewohnten Namen erreichbar.
 export { FAVORITEN_TAB_ID, SONSTIGE_TAB_ID, einzigeWarengruppe, reiterGueltig, startReiter } from '@kassa/shared'
 export type { ReiterLage } from '@kassa/shared'
+
+/** Wohin ein Wisch in der Artikelwahl führt: anderer Reiter oder andere Untergruppe im selben Reiter. */
+export type WischZiel = { art: 'reiter'; id: string } | { art: 'untergruppe'; id: string }
+
+/**
+ * Ziel eines Wischs in der Artikelwahl.
+ *
+ * Auf der obersten Ebene wechselt er den Reiter (Reihenfolge wie in der Leiste). In einer Untergruppe wechselt er zur
+ * Nachbar-Untergruppe auf derselben Ebene, in der Reihenfolge ihrer Kacheln (Alkoholfrei → Bier → Wein) — so wie die
+ * Kellner-App, die Untergruppen als eigene Reiter zeigt. An der ersten bzw. letzten Untergruppe geht es zum
+ * Nachbar-Reiter weiter, damit kein Wisch ins Leere geht.
+ *
+ * @param untergruppeId  angezeigte Untergruppe; null = der Reiter selbst ist offen
+ * @param geschwisterIds Untergruppen mit demselben Elternteil, in Kachel-Reihenfolge (enthält `untergruppeId`)
+ */
+export function wischZiel(
+  reiterIds:      readonly string[],
+  aktiverReiter:  string | null,
+  untergruppeId:  string | null,
+  geschwisterIds: readonly string[],
+  richtung:       SwipeRichtung,
+): WischZiel | null {
+  if (untergruppeId !== null) {
+    const nachbar = nachbarReiter(geschwisterIds, untergruppeId, richtung)
+    if (nachbar) return { art: 'untergruppe', id: nachbar }
+  }
+  const reiter = nachbarReiter(reiterIds, aktiverReiter, richtung)
+  return reiter ? { art: 'reiter', id: reiter } : null
+}

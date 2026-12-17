@@ -9,6 +9,7 @@ import {
   sichtbareWarengruppen,
   SONSTIGE_TAB_ID,
   startReiter,
+  wischZiel,
   type ReiterLage,
 } from './artikel-reiter'
 import { sichtbarkeitsMengen } from './kategorie-baum'
@@ -199,5 +200,27 @@ describe('startReiter über die Re-Exporte: genau eine Warengruppe öffnet sich 
 
   it('nur der ausdrückliche Wunsch (?tab=favoriten) geht vor', () => {
     expect(startReiter(einzeln, {}, FAVORITEN_TAB_ID)).toBe(FAVORITEN_TAB_ID)
+  })
+})
+
+describe('wischZiel — Wischen in der Artikelwahl', () => {
+  const reiter = ['speisen', 'getraenke']
+  const geschwister = ['alkoholfrei', 'bier', 'wein']
+
+  it('oberste Ebene: wechselt den Reiter wie bisher', () => {
+    expect(wischZiel(reiter, 'getraenke', null, [], 'rechts')).toEqual({ art: 'reiter', id: 'speisen' })
+    expect(wischZiel(reiter, 'speisen', null, [], 'links')).toEqual({ art: 'reiter', id: 'getraenke' })
+    expect(wischZiel(reiter, 'getraenke', null, [], 'links')).toBeNull()
+  })
+
+  it('in einer Untergruppe: zur Nachbar-Untergruppe in Kachel-Reihenfolge', () => {
+    expect(wischZiel(reiter, 'getraenke', 'alkoholfrei', geschwister, 'links')).toEqual({ art: 'untergruppe', id: 'bier' })
+    expect(wischZiel(reiter, 'getraenke', 'wein', geschwister, 'rechts')).toEqual({ art: 'untergruppe', id: 'bier' })
+  })
+
+  it('an der ersten bzw. letzten Untergruppe geht es zum Nachbar-Reiter', () => {
+    expect(wischZiel(reiter, 'getraenke', 'alkoholfrei', geschwister, 'rechts')).toEqual({ art: 'reiter', id: 'speisen' })
+    expect(wischZiel(reiter, 'speisen', 'nachspeisen', ['vorspeisen', 'nachspeisen'], 'links')).toEqual({ art: 'reiter', id: 'getraenke' })
+    expect(wischZiel(reiter, 'getraenke', 'wein', geschwister, 'links')).toBeNull()
   })
 })

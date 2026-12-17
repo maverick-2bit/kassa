@@ -780,7 +780,7 @@ function TabFavoriten({ alleArtikel, kategorien, kasseId, weitereKassen }: {
                             </div>
                           )}
                           <div className="p-2 flex-1">
-                            <p className="text-xs font-medium text-ink line-clamp-2 min-h-[2rem] leading-tight">
+                            <p className="text-xs font-medium text-ink line-clamp-3 min-h-[2rem] leading-tight">
                               {a.bezeichnung}
                             </p>
                             <p className="mt-1 text-xs font-semibold text-brand-600">{preis(a.preisBruttoCent)}</p>
