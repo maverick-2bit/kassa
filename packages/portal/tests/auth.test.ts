@@ -160,7 +160,7 @@ describe('Passwörter', () => {
   })
 
   it('Regeln: Länge, zu einfach, 72-Byte-Grenze von bcrypt, E-Mail darf nicht drinstehen', () => {
-    expect(pruefePasswortRegel('kurz')).toMatch(/mindestens 12/)
+    expect(pruefePasswortRegel('kurz')).toMatch(/mindestens 8/)
     expect(pruefePasswortRegel('aaaaaaaaaaaaaa')).toMatch(/zu einfach/)
     expect(pruefePasswortRegel('x1y2z3'.repeat(14))).toMatch(/höchstens 72/)
     expect(pruefePasswortRegel('chef-und-ein-langes-passwort', 'chef@kassa.at')).toMatch(/E-Mail/)

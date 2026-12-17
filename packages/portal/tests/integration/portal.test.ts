@@ -79,7 +79,7 @@ describe('Serviceportal (Integration, echtes PostgreSQL)', () => {
     let secret = ''
 
     it('Benutzer anlegen: Passwortregeln und Dublette', async () => {
-      await expect(legeBenutzerAn(idb.db, EMAIL, 'kurz')).rejects.toThrow(/mindestens 12/)
+      await expect(legeBenutzerAn(idb.db, EMAIL, 'kurz')).rejects.toThrow(/mindestens 8/)
       await expect(legeBenutzerAn(idb.db, 'keine-adresse', PASSWORT)).rejects.toThrow(/E-Mail/)
       await legeBenutzerAn(idb.db, EMAIL, PASSWORT)
       await expect(legeBenutzerAn(idb.db, '  CHEF@kassa.AT ', PASSWORT)).rejects.toThrow(/schon einen Benutzer/)
