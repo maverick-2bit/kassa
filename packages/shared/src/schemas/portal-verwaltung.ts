@@ -153,7 +153,8 @@ export type BoxMitToken = z.infer<typeof BoxMitTokenSchema>
 
 // ---- Anmeldung (Passwort + TOTP) --------------------------------------------
 
-export const PASSWORT_MIN_LAENGE = 12
+/** Mindestlänge für Portal-Passwörter: 8 wie bei der Kassa — der zweite Faktor (Authenticator-App) ist Pflicht, Fehlversuche sperren */
+export const PASSWORT_MIN_LAENGE = 8
 
 export const PortalAnmeldenSchema = z.object({
   email:    z.string().trim().toLowerCase().email().max(200),
