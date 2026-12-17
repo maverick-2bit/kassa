@@ -36,7 +36,8 @@ export function GeraetFreigeben({ onFreigegeben, onAbbrechen }: {
         <h2 className="text-base font-semibold text-ink">Dieses Gerät ist noch nicht freigegeben</h2>
         <p className="text-sm text-ink-muted">
           Ein Administrator erzeugt an einem freigegebenen Gerät unter <strong>Einstellungen → Geräte</strong> einen
-          Code. Er gilt 10 Minuten und nur einmal.
+          Code. Er gilt 10 Minuten und nur einmal. Kommt der Code aus dem Serviceportal: erst eingeben, wenn er dort
+          angezeigt wird.
         </p>
       </div>
       <Input

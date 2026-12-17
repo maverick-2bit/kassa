@@ -6,6 +6,7 @@
 import { normalisiereRegel } from '@kassa/shared'
 import type { Berechtigung, LoginResponse, MandantModul, PinLaenge, TagesbeginnEintrag, TagesRegel } from '@kassa/shared'
 import { getKasseIdentity } from './kasse'
+import { bitteUmDauerhaftenSpeicher } from './dauerhafterSpeicher'
 import { merkeAnmeldung, verwirfSitzungen, type AktiveSitzung } from './konten'
 
 const KEY_TOKEN = 'kassa:token'
@@ -56,6 +57,8 @@ function schreibeSitzung(login: LoginResponse): void {
     kassen:  login.kassen,
   }))
   if (login.geraetToken) localStorage.setItem(KEY_GERAET, login.geraetToken)
+  // Sitzung und Geräte-Merkmal sollen bleiben — sonst verlangt eine Kassa im Internet wieder einen Geräte-Code
+  void bitteUmDauerhaftenSpeicher()
   if (login.mandant.pinLaenge) merkePinLaenge(login.mandant.pinLaenge)
 }
 
@@ -78,8 +81,12 @@ export function verlasseSitzung(): void {
 
 /** Das Geräte-Merkmal des Mandanten setzen, auf den das Gerät wechselt (null = keins bekannt). */
 export function setGeraetToken(token: string | null): void {
-  if (token) localStorage.setItem(KEY_GERAET, token)
-  else localStorage.removeItem(KEY_GERAET)
+  if (token) {
+    localStorage.setItem(KEY_GERAET, token)
+    void bitteUmDauerhaftenSpeicher()
+  } else {
+    localStorage.removeItem(KEY_GERAET)
+  }
 }
 
 /** Geräte-Merkmal fürs Mitschicken bei PIN-Login und Stempeln (undefined = fremdes Gerät). */

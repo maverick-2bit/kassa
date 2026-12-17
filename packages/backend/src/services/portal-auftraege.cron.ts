@@ -12,7 +12,7 @@ type Logger = {
 let aktiverCron: ReturnType<typeof setInterval> | null = null
 
 /**
- * Holt im eingestellten Takt (Standard 120 s) Aufträge vom Serviceportal ab. Ohne PORTAL_AUFTRAEGE_AKTIV, PORTAL_URL,
+ * Holt im eingestellten Takt (Standard 30 s — ein Geräte-Code aus dem Portal soll nicht lange warten) Aufträge vom Serviceportal ab. Ohne PORTAL_AUFTRAEGE_AKTIV, PORTAL_URL,
  * PORTAL_TOKEN und PORTAL_AUFTRAG_OEFFENTLICH startet nichts. Der Abruf überlappt nie mit sich selbst.
  */
 export function starteAuftraegeCron(db: Db, config: Config, log: Logger, belegDeps?: BelegServiceDeps): () => void {

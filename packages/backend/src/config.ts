@@ -123,7 +123,7 @@ const ConfigSchema = z.object({
   MONATSBELEG_AUTO: z.string().optional().default('true').transform(v => v === 'true' || v === '1'),
   PORTAL_AUFTRAEGE_INTERVALL_SEKUNDEN: z.preprocess(
     v => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-    z.coerce.number().int().min(30).max(3600).default(120),
+    z.coerce.number().int().min(30).max(3600).default(30),
   ),
 
   /**
