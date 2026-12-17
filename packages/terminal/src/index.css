@@ -2,8 +2,12 @@
 @import "@fontsource-variable/inter";
 
 /* Personal-Apps: kein Zoomen am Handy oder Touch-Bildschirm (Spreizen, Doppeltipp). Wischen und Scrollen bleiben.
-   Ergänzt user-scalable=no im Viewport — das übergeht iOS, touch-action nicht. Elemente mit touch-none bleiben so. */
-html { touch-action: pan-x pan-y; }
+   Ergänzt user-scalable=no im Viewport — das übergeht iOS, touch-action nicht. Safari wertet touch-action am
+   angetippten Element aus, deshalb gilt es für ALLE Elemente (Doppeltipp-Zoom am iPhone). In @layer base und mit
+   :where (Spezifität 0), damit touch-none & Co. der Utilities weiter gewinnen (Ziehen im Tischplan, Sprechtaste). */
+@layer base {
+  :where(html, html *) { touch-action: pan-x pan-y; }
+}
 
 /* ---------------------------------------------------------------------------
  * SB-Terminal (Touch-Kiosk). Gleiche semantische Tokens + Marke wie das
