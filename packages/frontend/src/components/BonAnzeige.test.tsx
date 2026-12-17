@@ -46,4 +46,24 @@ describe('BonAnzeige: digitaler Beleg', () => {
   it('im Druck-Modus kein digitaler Beleg', () => {
     expect(zeige('https:', 'kasse.berta.example.at', 'drucken')).not.toContain('Beleg mitnehmen')
   })
+
+  it('Foto-Beleg zeigt den Rechnungskopf (Firma, Anschrift aus dem Kopftext, UID), der Link-Code nicht', () => {
+    const auth = { mandant: { firmenname: 'Gasthof Berta', uid: 'ATU12345678' }, user: {}, kassen: [] }
+    const anzeigen = (hostname: string) => {
+      vi.stubGlobal('window', { location: { protocol: 'https:', hostname } })
+      vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'kassa:token' ? 't' : k === 'kassa:auth' ? JSON.stringify(auth) : null) })
+      const qc = new QueryClient()
+      qc.setQueryData(['mandant-stammdaten'], { belegKopftext: 'Hauptplatz 1\n8750 Judenburg' })
+      return renderToStaticMarkup(
+        <QueryClientProvider client={qc}><BonAnzeige beleg={beleg} belegModus="digital" /></QueryClientProvider>,
+      )
+    }
+    const lan = anzeigen('192.168.1.50')            // im LAN: Foto-Beleg
+    expect(lan).toContain('data-testid="foto-beleg-kopf"')
+    expect(lan).toContain('Gasthof Berta')
+    expect(lan).toContain('Hauptplatz 1')
+    expect(lan).toContain('UID: ATU12345678')
+    const internet = anzeigen('kasse.berta.example.at')  // Link zum Mitnehmen: kein großer Kopf
+    expect(internet).not.toContain('foto-beleg-kopf')
+  })
 })
