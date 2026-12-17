@@ -340,6 +340,7 @@ function DankeschoenBildschirm({ belegNummer, summeCent, belegId }: { belegNumme
           <div className="mt-4 flex flex-col items-center gap-2">
             <QRCodeSVG value={b.maschinenlesbareCode} size={190} level="M" includeMargin />
             <p className="text-lg font-bold">Digitaler Beleg — bitte abfotografieren</p>
+            <p className="text-center text-sm text-gray-500">Der QR-Code ist der RKSV-Prüfcode des Belegs (für die App „BMF Belegcheck“) — kein Link zum Beleg.</p>
           </div>
         </div>
       </div>
