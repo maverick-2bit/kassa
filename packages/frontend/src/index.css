@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* Personal-Apps: kein Zoomen am Handy oder Touch-Bildschirm (Spreizen, Doppeltipp). Wischen und Scrollen bleiben.
+   Ergänzt user-scalable=no im Viewport — das übergeht iOS, touch-action nicht. Elemente mit touch-none bleiben so.
+   Ausnahme: der Beleg für Gäste (/beleg/…, main.tsx setzt .zoom-erlaubt) — den darf jeder vergrößern. */
+html:not(.zoom-erlaubt) { touch-action: pan-x pan-y; }
+
 /* Dark Mode wird über die Klasse `dark` am <html>-Element gesteuert. */
 @custom-variant dark (&:where(.dark, .dark *));
 
