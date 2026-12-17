@@ -61,8 +61,14 @@ interface Props {
   startFavoriten?:      boolean | undefined
   /** POS-Konfiguration: sonst mit dieser Warengruppe (null = erste mit Artikeln) */
   startKategorieId?:    string | null | undefined
-  /** Optional: artikelId → Menge im Warenkorb (zeigt ein Mengen-Badge auf der Kachel) */
+  /** Optional: artikelId → Menge im Warenkorb bzw. am Tisch (zeigt ein Mengen-Badge rechts oben auf der Kachel) */
   mengenProArtikel?:    Map<string, number>
+  /**
+   * Optional: artikelId → noch NICHT gebuchte Menge (Warenkorb). Der angezeigte Restbestand zieht sie sofort ab, und
+   * ist er damit aufgebraucht, gilt die Kachel als ausverkauft. Ohne Angabe: mengenProArtikel (an der Kasse ist das
+   * genau der Warenkorb; am Tisch enthält das Badge auch schon Gebuchtes, das der Server bereits abgebucht hat).
+   */
+  vorgemerkteMengen?:   Map<string, number>
   /** Optional: gerade laufende Aktionen je Artikel — zeigt Badge + Aktionspreis */
   aktionen?:            Map<string, AktiveAktion>
   /** Favoriten dieser Kasse (artikelId null = Platzhalter); leer/undefined = globale istFavorit-Liste */
@@ -81,7 +87,7 @@ interface Props {
 // Komponente
 // ---------------------------------------------------------------------------
 
-export function ArtikelGrid({ artikel, kategorien, artikelGruppen, onArtikelClick, loading, sichtbareKategorieIds, artikelbilderAktiv = true, initialKategorieId = null, startFavoriten, startKategorieId, mengenProArtikel, aktionen, favoritenEintraege, artikelProZeile, kassenLayouts }: Props) {
+export function ArtikelGrid({ artikel, kategorien, artikelGruppen, onArtikelClick, loading, sichtbareKategorieIds, artikelbilderAktiv = true, initialKategorieId = null, startFavoriten, startKategorieId, mengenProArtikel, vorgemerkteMengen, aktionen, favoritenEintraege, artikelProZeile, kassenLayouts }: Props) {
   // Kategorie-ID → Farbe, für den Akzentstreifen je Artikel (auch in Favoriten + Suche).
   const farbeProKategorie = useMemo(
     () => new Map(kategorien.map(k => [k.id, k.farbe] as const)),
@@ -497,14 +503,18 @@ export function ArtikelGrid({ artikel, kategorien, artikelGruppen, onArtikelClic
               const hatMods       = gruppen.length > 0
               // Abgeleitete Verfügbarkeit aus dem Rezept (null = kein Rezept-Limit)
               const verfuegbar    = a.verfuegbareMenge ?? null
-              // Ausverkauft wenn eigener Lagerstand = 0 ODER ein Bestandteil fehlt (verfuegbar = 0)
-              const istAusverkauft = (a.lagerstandAktiv && a.lagerstandMenge === 0) || verfuegbar === 0
-              // Restbestand = min aus eigenem Lagerstand und abgeleiteter Rezept-Verfügbarkeit
+              // Restbestand = min aus eigenem Lagerstand und abgeleiteter Rezept-Verfügbarkeit, abzüglich dessen, was
+              // gerade im Warenkorb liegt (gebucht wird erst beim Abschließen/Bonieren — die Anzeige soll sofort stimmen)
               const eigenerBestand = a.lagerstandAktiv ? a.lagerstandMenge : null
-              const restBestand =
+              const bestandLaut   =
                 eigenerBestand !== null && verfuegbar !== null ? Math.min(eigenerBestand, verfuegbar)
                 : eigenerBestand !== null ? eigenerBestand
                 : verfuegbar
+              const vorgemerkt    = (vorgemerkteMengen ?? mengenProArtikel)?.get(a.id) ?? 0
+              const restBestand   = bestandLaut === null ? null : Math.max(0, bestandLaut - vorgemerkt)
+              // Ausverkauft wenn eigener Lagerstand = 0 ODER ein Bestandteil fehlt (verfuegbar = 0) ODER der Rest schon
+              // im Warenkorb liegt
+              const istAusverkauft = (a.lagerstandAktiv && a.lagerstandMenge === 0) || verfuegbar === 0 || restBestand === 0
               const zeigeBestand  = !istAusverkauft && restBestand !== null && restBestand > 0
               const mengeImKorb   = mengenProArtikel?.get(a.id) ?? 0
               const aktion        = a.preisBruttoCent < 0 ? null : (aktionen?.get(a.id) ?? null)

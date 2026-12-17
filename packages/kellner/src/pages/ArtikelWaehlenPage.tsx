@@ -173,6 +173,11 @@ export function ArtikelWaehlenPage() {
     return korb.filter(k => k.artikel.id === artikelId).reduce((s, k) => s + k.menge, 0)
   }
 
+  /** Was dieser Tisch von dem Artikel schon gebucht hat (für das Mengen-Badge, wie an der Kasse) */
+  function mengeGebucht(artikelId: string) {
+    return (tabQuery.data?.positionen ?? []).filter(p => p.artikelId === artikelId).reduce((s, p) => s + p.menge, 0)
+  }
+
   // Wischen links/rechts wechselt den Reiter (zusätzlich zu den Tasten); Reihenfolge wie in der Leiste
   const reiterIds = [...(favoritenAktiv ? [FAVORITEN_KAT] : []), ...kategorien.map(k => k.id)]
   const swipe = useSwipe((richtung) => {
@@ -355,6 +360,7 @@ export function ArtikelWaehlenPage() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['tisch-tab', tabId] })
+      qc.invalidateQueries({ queryKey: ['artikel', identity.mandantId] })
       navigate(`/tab/${tabId}`)
     },
     onError: (err) => setFehler(err instanceof Error ? err.message : 'Fehler'),
@@ -665,7 +671,9 @@ export function ArtikelWaehlenPage() {
               )
             }
             const menge      = mengeImKorb(a.id)
-            const ausverkauft = a.lagerstandMenge !== null && a.lagerstandMenge !== undefined && a.lagerstandMenge <= 0
+            const gesamt     = menge + mengeGebucht(a.id)
+            // Gebucht hat der Server schon abgebucht — was im Korb liegt, zieht die Anzeige sofort ab
+            const ausverkauft = a.lagerstandMenge !== null && a.lagerstandMenge !== undefined && a.lagerstandMenge - menge <= 0
             // Eigene Artikel-Farbe geht vor, sonst die der Warengruppe
             const farbName = a.farbe ?? kategorien.find(k => k.id === a.kategorieId)?.farbe
             const farbeHex = farbName ? farbeZuHex(farbName) : undefined
@@ -674,10 +682,11 @@ export function ArtikelWaehlenPage() {
                 key={a.id}
                 data-testid="artikel-kachel"
                 onClick={() => !ausverkauft && artikelWaehlen(a)}
-                disabled={ausverkauft}
+                // Liegt der Rest schon im Korb, bleibt die Kachel bedienbar — sonst ließe sich nichts mehr herausnehmen
+                disabled={ausverkauft && menge === 0}
                 style={farbeHex && !ausverkauft && menge === 0 ? { borderTopColor: farbeHex, borderTopWidth: 6 } : {}}
                 className={`relative rounded-2xl border-2 p-2 pb-1.5 min-h-[5.25rem] flex flex-col justify-between text-left active:scale-95 transition ${
-                  ausverkauft
+                  ausverkauft && menge === 0
                     ? 'bg-panel border-line opacity-40'
                     : menge > 0
                     ? 'bg-brand-50 border-brand-500'
@@ -698,12 +707,14 @@ export function ArtikelWaehlenPage() {
                   </p>
                 )}
 
-                {/* Mengen-Badge + Minus, nur wenn schon im Korb */}
+                {/* Mengen-Badge: am Tisch gebucht + im Korb; Minus nur für das, was noch im Korb liegt */}
+                {gesamt > 0 && (
+                  <span data-testid="artikel-menge" className="absolute -top-1.5 -right-1.5 min-w-[1.4rem] h-[1.4rem] rounded-full bg-brand-600 text-white text-xs font-black flex items-center justify-center px-1 shadow">
+                    {gesamt}
+                  </span>
+                )}
                 {menge > 0 && (
                   <>
-                    <span className="absolute -top-1.5 -right-1.5 min-w-[1.4rem] h-[1.4rem] rounded-full bg-brand-600 text-white text-xs font-black flex items-center justify-center px-1 shadow">
-                      {menge}
-                    </span>
                     <span
                       role="button"
                       onClick={e => { e.stopPropagation(); removeFromKorb(a.id) }}

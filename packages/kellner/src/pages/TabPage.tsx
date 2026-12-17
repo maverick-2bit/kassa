@@ -153,6 +153,8 @@ export function TabPage() {
     },
     onSuccess: ({ ergebnis, gesendet }) => {
       qc.invalidateQueries({ queryKey: ['tisch-tab', tabId] })
+      // Gebucht ist abgebucht: Lagerstand/Ausverkauft sofort neu holen
+      qc.invalidateQueries({ queryKey: ['artikel', identity.mandantId] })
       if (meldeBonierFehler(ergebnis, gesendet)) return
       setBonierErfolg(true)
       setTimeout(() => setBonierErfolg(false), 3000)

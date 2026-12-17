@@ -314,6 +314,19 @@ export function TischTabPage() {
     return m
   }, [preisregelnQuery.data, artikelQuery.data, aktionsMinute])
 
+  // Mengen-Badge auf den Kacheln: was dieser Tisch schon gebucht hat plus was gerade im Warenkorb liegt
+  // (wie an der Kasse, auch am Handy). Der Restbestand zieht nur den Warenkorb ab — Gebuchtes hat der Server schon abgebucht.
+  const vorgemerkteMengen = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const p of korb) m.set(p.artikel.id, (m.get(p.artikel.id) ?? 0) + p.menge)
+    return m
+  }, [korb])
+  const mengenAmTisch = useMemo(() => {
+    const m = new Map(vorgemerkteMengen)
+    for (const p of tab?.positionen ?? []) m.set(p.artikelId, (m.get(p.artikelId) ?? 0) + p.menge)
+    return m
+  }, [vorgemerkteMengen, tab?.positionen])
+
   const addArtikel = (a: Artikel, modifikatoren: ModifikatorAuswahl[], menge = 1) => {
     setFehler(null)
     // Aktionen: Artikel-Basispreis ggf. senken, Modifikatoren zum vollen Preis dazu
@@ -813,6 +826,8 @@ export function TischTabPage() {
                 sichtbareKategorieIds={posConfigQuery.data?.sichtbareKategorieIds}
                 artikelbilderAktiv={posConfigQuery.data?.artikelbilderAktiv ?? true}
                 aktionen={aktionenProArtikel}
+                mengenProArtikel={mengenAmTisch}
+                vorgemerkteMengen={vorgemerkteMengen}
                 favoritenEintraege={favoritenQuery.data?.eintraege}
                 kassenLayouts={layoutsQuery.data}
                 artikelProZeile={posConfigQuery.data?.artikelProZeile}
