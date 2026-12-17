@@ -649,7 +649,8 @@ export function ArtikelWaehlenPage() {
         )}
 
         <div
-          className="grid gap-2"
+          // auto-rows-fr: alle Zeilen so hoch wie die höchste Kachel — alle Tasten gleich groß
+          className="grid auto-rows-fr gap-2"
           style={{ gridTemplateColumns: `repeat(${konfigQuery.data?.artikelProZeile ?? 4}, minmax(0, 1fr))` }}
         >
           {artikelInKat.map((a, idx) => {

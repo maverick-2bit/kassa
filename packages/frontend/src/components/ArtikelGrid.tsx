@@ -455,8 +455,9 @@ export function ArtikelGrid({ artikel, kategorien, artikelGruppen, onArtikelClic
         </p>
       ) : (
         <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+          {/* auto-rows-fr: alle Zeilen so hoch wie die höchste Kachel — alle Tasten gleich groß */}
           <div
-            className="grid gap-1.5 pb-1"
+            className="grid auto-rows-fr gap-1.5 pb-1"
             style={{ gridTemplateColumns: `repeat(${artikelProZeile ?? 4}, minmax(0, 1fr))` }}
           >
             {zellen.map((zelle, idx) => {
@@ -529,7 +530,7 @@ export function ArtikelGrid({ artikel, kategorien, artikelGruppen, onArtikelClic
                   disabled={istAusverkauft}
                   onClick={handleClick}
                   className={`
-                    relative appearance-none rounded-lg border bg-panel transition text-left overflow-hidden
+                    relative flex flex-col appearance-none rounded-lg border bg-panel transition text-left overflow-hidden
                     ${istAusverkauft
                       ? 'border-line opacity-50 cursor-not-allowed'
                       : `active:scale-[0.97] shadow-sm ${mengeImKorb > 0 ? 'border-brand-500 ring-1 ring-brand-500' : 'border-line'} ${farbe
@@ -561,7 +562,7 @@ export function ArtikelGrid({ artikel, kategorien, artikelGruppen, onArtikelClic
                       />
                     </div>
                   )}
-                  <div className="p-2">
+                  <div className="flex flex-1 flex-col justify-between p-2">
                     <p className="text-xs font-medium text-ink line-clamp-3 min-h-[2rem] leading-tight">
                       {a.bezeichnung}
                     </p>

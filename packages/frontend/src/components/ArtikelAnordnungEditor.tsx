@@ -114,7 +114,7 @@ export function ArtikelAnordnungEditor({
         data-testid="anordnung-raster"
         data-spalten={spalten}
         className="grid gap-1.5"
-        style={{ gridTemplateColumns: `repeat(${spalten}, minmax(0, 1fr))`, gridAutoRows: 'minmax(5.5rem, auto)' }}
+        style={{ gridTemplateColumns: `repeat(${spalten}, minmax(0, 1fr))`, gridAutoRows: 'minmax(5.5rem, 1fr)' }}
       >
         {/* feste Kacheln der Untergruppen */}
         {untergruppen.map((g, i) => {
