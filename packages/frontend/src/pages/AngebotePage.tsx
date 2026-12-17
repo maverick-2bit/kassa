@@ -230,7 +230,7 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating }: AngebotDet
         {lieferscheine.length === 0 ? (
           <p className="text-xs text-ink-subtle py-2">Noch keine Lieferscheine erstellt.</p>
         ) : (
-          <div className="border border-line rounded-md overflow-hidden">
+          <div className="border border-line rounded-md overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-panel-2 border-b border-line">
                 <tr>
@@ -402,7 +402,7 @@ export function AngebotePage() {
       </div>
 
       {/* Liste */}
-      <div className="bg-panel rounded-lg shadow-sm border border-line overflow-hidden">
+      <div className="bg-panel rounded-lg shadow-sm border border-line overflow-x-auto">
         {angeboteQuery.isLoading ? (
           <p className="text-sm text-ink-subtle text-center py-12">Wird geladen…</p>
         ) : angebote.length === 0 ? (

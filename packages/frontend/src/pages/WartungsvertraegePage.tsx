@@ -504,7 +504,7 @@ function RechnungenListe({ hinweis }: { hinweis: string | null }) {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-line bg-panel shadow-sm">
+      <div className="overflow-x-auto rounded-lg border border-line bg-panel shadow-sm">
         {liste.isLoading ? (
           <p className="py-12 text-center text-sm text-ink-subtle">Wird geladen…</p>
         ) : sichtbar.length === 0 ? (
@@ -684,7 +684,7 @@ export function WartungsvertraegePage() {
       </div>
 
       {reiter === 'rechnungen' ? <RechnungenListe hinweis={hinweis} /> : (
-      <div className="overflow-hidden rounded-lg border border-line bg-panel shadow-sm">
+      <div className="overflow-x-auto rounded-lg border border-line bg-panel shadow-sm">
         {reiter === 'vertraege' ? (
           vertraege.isLoading ? (
             <p className="py-12 text-center text-sm text-ink-subtle">Wird geladen…</p>

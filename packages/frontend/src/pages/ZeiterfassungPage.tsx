@@ -315,7 +315,7 @@ function UebersichtTab() {
       ) : (
         <div className="space-y-4">
           {Object.entries(perPerson).map(([name, { eintraege: azen, nettoMin }]) => (
-            <div key={name} className="bg-panel rounded-lg border border-line overflow-hidden">
+            <div key={name} className="bg-panel rounded-lg border border-line overflow-x-auto">
               <div className="flex items-center justify-between px-4 py-3 bg-panel-2 border-b border-line">
                 <span className="font-semibold text-ink">{name}</span>
                 <span className="text-sm font-mono font-bold text-brand-700">
@@ -411,7 +411,7 @@ function EintraegeTab() {
           Keine Einträge im gewählten Zeitraum.
         </div>
       ) : (
-        <div className="bg-panel rounded-lg border border-line overflow-hidden">
+        <div className="bg-panel rounded-lg border border-line overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-panel-2 border-b border-line">
               <tr className="text-xs text-ink-muted uppercase tracking-wide">

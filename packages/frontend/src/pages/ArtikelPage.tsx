@@ -441,7 +441,7 @@ export function ArtikelPage() {
         )}
 
         {/* Liste */}
-        <div className="rounded-lg bg-panel shadow-sm border border-line overflow-hidden">
+        <div className="rounded-lg bg-panel shadow-sm border border-line overflow-x-auto">
           {list.isLoading ? (
             <div className="p-8 text-center text-sm text-ink-muted">Wird geladen…</div>
           ) : list.isError ? (

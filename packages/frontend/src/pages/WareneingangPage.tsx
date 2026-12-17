@@ -510,7 +510,7 @@ function Tabelle({
   }, [zeilen])
 
   return (
-    <div className="rounded-lg border border-line bg-panel overflow-hidden shadow-sm">
+    <div className="rounded-lg border border-line bg-panel overflow-x-auto shadow-sm">
       <table className="w-full text-sm">
         <thead className="bg-panel-2 text-left text-xs uppercase tracking-wide text-ink-muted border-b border-line">
           <tr>

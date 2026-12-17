@@ -670,7 +670,7 @@ function BerichtErgebnis({ data, gruppierung }: { data: BerichtResponse; gruppie
       <UmsatzBalkendiagramm data={data} />
 
       {/* Tabelle */}
-      <div className="rounded-lg bg-panel shadow-sm border border-line overflow-hidden">
+      <div className="rounded-lg bg-panel shadow-sm border border-line overflow-x-auto">
         <div className="px-4 py-3 bg-panel-2 border-b border-line flex items-center justify-between">
           <h2 className="text-sm font-semibold text-ink">
             {data.zeilen.length} {gruppierung === 'tag' ? 'Tage' : gruppierung === 'woche' ? 'Wochen' : 'Monate'}
@@ -1564,7 +1564,7 @@ function StundenDiagramm({ data }: { data: StundenBerichtResponse }) {
       </div>
 
       {/* Detailtabelle */}
-      <div className="rounded-lg bg-panel shadow-sm border border-line overflow-hidden">
+      <div className="rounded-lg bg-panel shadow-sm border border-line overflow-x-auto">
         <div className="px-4 py-3 bg-panel-2 border-b border-line">
           <h2 className="text-sm font-semibold text-ink">Stundendetails</h2>
         </div>
@@ -2656,7 +2656,7 @@ function KuechenBerichtAnzeige({ data }: { data: KuechenBerichtResponse }) {
       <KuechenVerlaufChart data={data} />
 
       {data.stationen.length > 0 && (
-        <div className="rounded-lg border border-line bg-panel overflow-hidden">
+        <div className="rounded-lg border border-line bg-panel overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line bg-panel-2">
@@ -2683,7 +2683,7 @@ function KuechenBerichtAnzeige({ data }: { data: KuechenBerichtResponse }) {
       )}
 
       {data.topArtikel.length > 0 && (
-        <div className="rounded-lg border border-line bg-panel overflow-hidden">
+        <div className="rounded-lg border border-line bg-panel overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line bg-panel-2">
@@ -2769,7 +2769,7 @@ function KellnerBerichtTabelle({ data }: { data: KellnerBerichtResponse }) {
         />
       </div>
 
-      <div className="rounded-lg border border-line bg-panel overflow-hidden">
+      <div className="rounded-lg border border-line bg-panel overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-line bg-panel-2">
@@ -2998,7 +2998,7 @@ function WochentagBericht() {
           </div>
 
           {/* Detail-Tabelle */}
-          <div className="rounded-lg bg-panel shadow-sm border border-line overflow-hidden">
+          <div className="rounded-lg bg-panel shadow-sm border border-line overflow-x-auto">
             <div className="px-4 py-3 bg-panel-2 border-b border-line">
               <h2 className="text-sm font-semibold text-ink">Details nach Wochentag</h2>
             </div>

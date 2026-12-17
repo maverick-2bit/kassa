@@ -110,6 +110,25 @@ test('Handy-Breite: keine Seite scrollt seitlich', async ({ page, request }) => 
       await page.waitForTimeout(1500)
       await pruefe(breite, 'offener Tisch')
     }
+    // Breite Listen (Artikel): Spalten rechts (z. B. „Bearbeiten") dürfen nicht abgeschnitten sein —
+    // die Tabelle scrollt seitlich in ihrem Rahmen (wischen), die Seite selbst nicht
+    await page.goto('/artikel', { waitUntil: 'load' })
+    const bearbeiten = page.getByRole('button', { name: 'Bearbeiten' }).first()
+    await expect(bearbeiten).toBeAttached()
+    const abgeschnitten = await bearbeiten.evaluate(knopf => {
+      const r = knopf.getBoundingClientRect()
+      for (let el = knopf.parentElement; el; el = el.parentElement) {
+        const ox = getComputedStyle(el).overflowX
+        if (ox !== 'hidden' && ox !== 'clip') continue
+        const a = el.getBoundingClientRect()
+        if (r.right > a.right + 1 || r.left < a.left - 1) return `${el.tagName}.${el.className}`
+      }
+      return null
+    })
+    if (abgeschnitten) fehler.push(`${breite} px /artikel: „Bearbeiten" abgeschnitten von ${abgeschnitten}`)
+    await bearbeiten.scrollIntoViewIfNeeded()
+    await expect(bearbeiten).toBeInViewport()
+    await page.screenshot({ path: `test-results/artikel-wischen-${breite}.png` })
   }
   console.log(fehler.length === 0 ? 'Alle Seiten passen.' : `Zu breit:\n${fehler.join('\n')}`)
   expect(fehler).toEqual([])
