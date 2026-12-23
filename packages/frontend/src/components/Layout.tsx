@@ -17,6 +17,7 @@ import { KassenUmschalter, useUmschaltKassen } from './KassenUmschalter'
 import { MandantenUmschalter } from './MandantenUmschalter'
 import { SeeStatusBanner } from './SeeStatusBanner'
 import { FoStatusBanner } from './FoStatusBanner'
+import { GeraetSichernBanner } from './GeraetSichern'
 import { ErrorBoundary } from './ErrorBoundary'
 import { HilfeKnopf } from './HilfeFenster'
 
@@ -134,6 +135,7 @@ function LayoutInhalt() {
       <OfflineStatusBar />
       <SeeStatusBanner />
       <FoStatusBanner />
+      <GeraetSichernBanner />
       <Header
         eingeklappt={eingeklappt}
         onUmschalten={kopfleisteUmschalten}

@@ -25,6 +25,9 @@ const ERLAUBT = [
   'POST /api/auth/passwort-vergessen',     // Link per Mail: Limit je IP und je E-Mail, immer dieselbe Antwort
   'POST /api/auth/passwort-neu',           // nur mit dem Einmal-Link aus der Mail (kurz gültig)
   'POST /api/geraete/einloesen',           // Einrichtungs-Code, Limit je IP und insgesamt
+  // Geräte-Schlüssel statt Code: nur mit gültiger Unterschrift eines gesicherten, nicht gesperrten Geräts, Limit je IP
+  'POST /api/geraete/schluessel/ausweisen-optionen',
+  'POST /api/geraete/schluessel/ausweisen',
   'GET /api/health',                       // Version, Update-Hinweis der Apps
   'GET /api/kassen/auswahl',               // Kassenwahl am neuen Handy (Mandanten-ID aus dem QR-Code)
   'GET /api/setup/status',                 // nur ja/nein

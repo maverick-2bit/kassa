@@ -30,8 +30,24 @@ export interface AppGeraet {
   zuletztAktivAt: string | null
   /** gesetzt = gesperrt */
   gesperrtAt:     string | null
+  /** Hat einen Geräte-Schlüssel (Windows Hello, Face ID, Fingerabdruck) — übersteht das Leeren des Browsers */
+  hatSchluessel:  boolean
   /** Das Gerät, von dem die Anfrage kommt */
   dieses:         boolean
 }
 
-export interface GeraeteListe { aktiv: boolean; geraete: AppGeraet[] }
+export interface GeraeteListe {
+  aktiv:              boolean
+  /** Geräte-Schlüssel sind unter dieser Adresse möglich (https, keine IP-Adresse) */
+  schluesselMoeglich: boolean
+  geraete:            AppGeraet[]
+}
+
+/** Antwort des Browsers (WebAuthn) — hier nur die Form, geprüft wird sie in geraete-schluessel.service.ts */
+export const GeraeteSchluesselAntwortSchema = z.object({
+  id:    z.string().min(1).max(2_000),
+  rawId: z.string().min(1).max(2_000),
+  type:  z.literal('public-key'),
+  response: z.record(z.string(), z.unknown()),
+  clientExtensionResults: z.record(z.string(), z.unknown()).default({}),
+}).passthrough()

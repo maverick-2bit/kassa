@@ -2194,6 +2194,20 @@ export const geraeteCodes = pgTable('geraete_codes', {
   hashUq: uniqueIndex('geraete_codes_hash_uq').on(t.codeHash),
 }))
 
+/** Schlüssel des Betriebssystems je freigegebenem Gerät (nur der öffentliche Teil) — services/geraete-schluessel.service.ts */
+export const geraeteSchluessel = pgTable('geraete_schluessel', {
+  geraetId:         uuid('geraet_id').primaryKey().references(() => appGeraete.id, { onDelete: 'cascade' }),
+  mandantId:        uuid('mandant_id').notNull().references(() => mandanten.id),
+  credentialId:     text('credential_id').notNull(),
+  /** COSE-Schlüssel, base64url */
+  publicKey:        text('public_key').notNull(),
+  zaehler:          bigint('zaehler', { mode: 'number' }).notNull().default(0),
+  erstelltAt:       timestamp('erstellt_at', { withTimezone: true }).notNull().defaultNow(),
+  zuletztBenutztAt: timestamp('zuletzt_benutzt_at', { withTimezone: true }),
+}, (t) => ({
+  credentialUq: uniqueIndex('geraete_schluessel_credential_uq').on(t.credentialId),
+}))
+
 export const ticketEinlassLog = pgTable('ticket_einlass_log', {
   id:          uuid('id').primaryKey().defaultRandom(),
   mandantId:   uuid('mandant_id').notNull().references(() => mandanten.id),

@@ -507,6 +507,9 @@ export const OEFFENTLICHE_ROUTEN: ReadonlyArray<readonly [grund: string, routen:
       'GET /api/auth/pin-info',
       // Einrichtungs-Code am neuen Gerät: eigenes Limit je IP und für die ganze Kassa (geraete-freigabe.service.ts)
       'POST /api/geraete/einloesen',
+      // Geräte-Schlüssel (Windows Hello …) statt Code: das Gerät ist hier noch nicht angemeldet, eigenes Limit je IP
+      'POST /api/geraete/schluessel/ausweisen-optionen',
+      'POST /api/geraete/schluessel/ausweisen',
       'POST /api/auth/pin-login',
       // Passwort vergessen: eigenes Limit je IP und je E-Mail, immer dieselbe Antwort; der Link gilt einmal und kurz
       'POST /api/auth/passwort-vergessen',

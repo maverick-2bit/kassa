@@ -4,17 +4,13 @@
  */
 
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { AppGeraet } from '@kassa/shared'
 import { geraeteApi } from '../lib/api'
+import { GERAETE_SCHLUESSEL, useGeraeteFreigabe } from '../lib/useGeraeteFreigabe'
+import { GeraetSichernKarte } from './GeraetSichern'
 import { Button } from './ui/Button'
 import { Input } from './ui/Input'
-
-const SCHLUESSEL = ['app-geraete']
-
-export function useGeraeteFreigabe() {
-  return useQuery({ queryKey: SCHLUESSEL, queryFn: geraeteApi.liste, staleTime: 10_000, retry: false })
-}
 
 const zeit = (iso: string) => new Date(iso).toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' })
 
@@ -23,7 +19,7 @@ export function FreigegebeneGeraete() {
   const abfrage = useGeraeteFreigabe()
   const [name, setName]         = useState('')
   const [fragt, setFragt]       = useState<string | null>(null)
-  const neuLaden = () => void qc.invalidateQueries({ queryKey: SCHLUESSEL })
+  const neuLaden = () => void qc.invalidateQueries({ queryKey: GERAETE_SCHLUESSEL })
 
   const code    = useMutation({ mutationFn: (n: string) => geraeteApi.code({ name: n }), onSuccess: () => setName('') })
   const sperren = useMutation({ mutationFn: geraeteApi.sperren, onSettled: () => { setFragt(null); neuLaden() } })
@@ -38,6 +34,7 @@ export function FreigegebeneGeraete() {
         <p className="truncate text-sm font-medium text-ink">
           {g.name}
           {g.dieses && <span className="ml-2 rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-700">dieses Gerät</span>}
+          {g.hatSchluessel && !g.gesperrtAt && <span className="ml-2 rounded bg-green-50 px-1.5 py-0.5 text-[10px] font-semibold text-green-700">gesichert</span>}
         </p>
         <p className="text-xs text-ink-muted">
           {g.gesperrtAt
@@ -67,6 +64,8 @@ export function FreigegebeneGeraete() {
           PIN oder Passwort braucht es zusätzlich. Ein gesperrtes Gerät ist sofort abgemeldet.
         </p>
       </div>
+
+      <GeraetSichernKarte />
 
       <form
         className="flex flex-wrap items-end gap-2"

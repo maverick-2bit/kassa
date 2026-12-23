@@ -24,7 +24,7 @@ import { GERAET_FREIGABE_CODE, type AppGeraet, type GeraeteArt } from '@kassa/sh
 import type { GeraetVertrauen } from '../auth/geraet-vertrauen.js'
 import type { JwtPayload } from '../auth/jwt.js'
 import type { Db } from '../db/client.js'
-import { appGeraete, geraeteCodes, mandanten } from '../db/schema.js'
+import { appGeraete, geraeteCodes, geraeteSchluessel, mandanten } from '../db/schema.js'
 
 export const CODE_GUELTIG_MS = 10 * 60_000
 /** So viele falsche Codes nimmt die ganze Kassa je Zeitfenster an (Chance je Fenster und offenem Code: 1 zu 10 000). */
@@ -156,15 +156,17 @@ export class GeraeteFreigabe {
   }
 
   async liste(mandantId: string, eigenes: string | undefined): Promise<AppGeraet[]> {
-    const zeilen = await this.db.select().from(appGeraete)
+    const zeilen = await this.db.select({ g: appGeraete, schluessel: geraeteSchluessel.geraetId }).from(appGeraete)
+      .leftJoin(geraeteSchluessel, eq(geraeteSchluessel.geraetId, appGeraete.id))
       .where(eq(appGeraete.mandantId, mandantId)).orderBy(desc(appGeraete.erstelltAt))
-    return zeilen.map(g => ({
+    return zeilen.map(({ g, schluessel }) => ({
       id:             g.id,
       name:           g.name,
       art:            g.art as GeraeteArt,
       erstelltAt:     g.erstelltAt.toISOString(),
       zuletztAktivAt: g.zuletztAktivAt?.toISOString() ?? null,
       gesperrtAt:     g.widerrufenAt?.toISOString() ?? null,
+      hatSchluessel:  schluessel !== null,
       dieses:         g.id === eigenes,
     }))
   }
