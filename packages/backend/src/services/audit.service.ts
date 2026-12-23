@@ -19,6 +19,7 @@ export type AuditAktion =
   | 'geraet.code_erzeugt'
   | 'geraet.freigegeben'
   | 'geraet.gesperrt'
+  | 'geraet.schluessel_eingerichtet'
   | 'pin_login.erfolg'
   | 'pin_login.fehlschlag'
   | 'pin.gesperrt'

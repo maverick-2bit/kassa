@@ -652,6 +652,13 @@
       "when": 1794182400000,
       "tag": "0094_atrust_adresse",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1794268800000,
+      "tag": "0095_geraete_schluessel",
+      "breakpoints": true
     }
   ]
 }

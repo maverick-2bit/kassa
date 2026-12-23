@@ -282,7 +282,7 @@ describe('Gerätefreigabe ausgeschaltet (Kassen vor Ort)', () => {
       expect(res.statusCode).toBe(200)
       const { token } = res.json() as LoginResponse
       const l = await srv.fastify.inject({ method: 'GET', url: '/api/geraete', headers: { authorization: `Bearer ${token}` } })
-      expect(l.json()).toEqual({ aktiv: false, geraete: [] })
+      expect(l.json()).toEqual({ aktiv: false, schluesselMoeglich: false, geraete: [] })
       const code = await srv.fastify.inject({
         method: 'POST', url: '/api/geraete/code', headers: { authorization: `Bearer ${token}` }, payload: { name: 'X' },
       })

@@ -67,6 +67,12 @@ Jedes weitere Gerät braucht einmal einen Code: Einstellungen → Geräte → �
 Code erzeugen → am neuen Gerät anmelden und den Code eintippen (10 Minuten gültig, einmal verwendbar). Ein verlorenes
 Gerät dort sperren — es ist sofort abgemeldet.
 
+Die Freigabe steht im Browser und geht verloren, wenn ihn jemand leert (CCleaner, „Browserdaten löschen"). Dagegen das
+Gerät einmal **sichern**: als Admin anmelden → „Jetzt sichern" im Hinweis über der Kassa oder unter Einstellungen →
+Geräte → mit Windows Hello, Face ID oder Fingerabdruck bestätigen. Fragt die Kassa später wieder nach einem Code, reicht
+dort „Windows Hello, Face ID oder Fingerabdruck". Das gilt für die Kassa, nicht für die Kellner-App. Der Schlüssel
+hängt an der Adresse der Kassa: Bekommt sie eine neue Domain, müssen die Geräte neu gesichert werden.
+
 Küchenbildschirme bekommen ihren Code an der Kachel „KDS Küche/Schank". Wer sich 180 Tage nicht anmeldet oder die
 Browserdaten löscht, braucht einen neuen Code.
 

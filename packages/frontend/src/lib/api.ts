@@ -1,3 +1,6 @@
+import type {
+  AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON,
+} from '@simplewebauthn/browser'
 import type { BonProblem } from '@kassa/shared'
 import type {
   ErstPasswort,
@@ -397,6 +400,12 @@ export const geraeteApi = {
   sperren:   (id: string) => request<{ erfolgreich: boolean }>('POST', `/api/geraete/${id}/sperren`),
   /** Öffentlich: am neuen Gerät, vor der Anmeldung */
   einloesen: (code: string) => request<GeraeteEinloesenAntwort>('POST', '/api/geraete/einloesen', { code }),
+  // Geräte-Schlüssel (Windows Hello …) — Ablauf in lib/geraeteSchluessel.ts
+  schluesselOptionen:  () => request<PublicKeyCredentialCreationOptionsJSON>('POST', '/api/geraete/schluessel/optionen'),
+  schluesselSpeichern: (antwort: RegistrationResponseJSON) => request<{ erfolgreich: boolean }>('POST', '/api/geraete/schluessel', antwort),
+  /** Öffentlich, wie einloesen */
+  ausweisenOptionen:   () => request<PublicKeyCredentialRequestOptionsJSON>('POST', '/api/geraete/schluessel/ausweisen-optionen'),
+  ausweisen:           (antwort: AuthenticationResponseJSON) => request<GeraeteEinloesenAntwort>('POST', '/api/geraete/schluessel/ausweisen', antwort),
 }
 
 export const kdsGeraetApi = {

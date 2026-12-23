@@ -267,7 +267,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     await api.register(healthRoute,  { db:   deps.db })
     await api.register(systemRoute,  { db:   deps.db, config: deps.config })
     await api.register(authRoute,    { db:   deps.db, config: deps.config, loginRateLimitMax: deps.config.LOGIN_RATE_LIMIT_MAX })
-    await api.register(geraeteRoute, { db:   deps.db })
+    await api.register(geraeteRoute, { db:   deps.db, config: deps.config })
     await api.register(setupRoute,   {
       deps:         deps.setupDeps,
       setupToken:   deps.config.SETUP_TOKEN,

@@ -1432,6 +1432,7 @@ export {
   GeraeteArtSchema,
   GeraeteCodeInputSchema,
   GeraeteCodeEinloesenSchema,
+  GeraeteSchluesselAntwortSchema,
 } from './schemas/geraete.js'
 export type {
   GeraeteArt,
