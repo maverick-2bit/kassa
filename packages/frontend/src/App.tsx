@@ -62,6 +62,7 @@ const WerbefolienPage           = lazyPage(() => import('./pages/WerbefolienPage
 const DienstplanPage            = lazyPage(() => import('./pages/DienstplanPage'), 'DienstplanPage')
 const TicketEventsPage          = lazyPage(() => import('./pages/TicketEventsPage'), 'TicketEventsPage')
 const TicketEventPage           = lazyPage(() => import('./pages/TicketEventPage'), 'TicketEventPage')
+const KeineBerechtigungPage     = lazyPage(() => import('./pages/KeineBerechtigungPage'), 'KeineBerechtigungPage')
 const SelfCheckoutPage          = lazyPage(() => import('./pages/SelfCheckoutPage'), 'SelfCheckoutPage')
 
 export function App() {
@@ -145,6 +146,7 @@ function AppRoutes() {
           <Route path="/dienstplan"            element={<Require b="einstellungen"    m="zeiterfassung" ><DienstplanPage /></Require>} />
           <Route path="/finanzpruefung"      element={<Require b="einstellungen"                ><FinanzpruefungPage /></Require>} />
           <Route path="/kassen-startseite"   element={<Navigate to="/einstellungen?bereich=kassen" replace />} />
+          <Route path="/keine-berechtigung"  element={<OhneBerechtigung />} />
         </Route>
         <Route path="*" element={<Navigate to={getInitialRoute()} replace />} />
       </Routes>
@@ -152,6 +154,8 @@ function AppRoutes() {
     </ErrorBoundary>
   )
 }
+
+const KEINE_BERECHTIGUNG = '/keine-berechtigung'
 
 function getInitialRoute(): string {
   // Niemand eingeloggt? → immer zur Anmeldung. Die Login-Seite bietet den
@@ -166,7 +170,13 @@ function getInitialRoute(): string {
   if (hasBerechtigung('artikel.verwalten'))               return '/artikel'
   if (hasBerechtigung('einstellungen'))                   return '/einstellungen'
   if (hasBerechtigung('user.verwalten'))                  return '/benutzer'
-  return '/login'  // User ohne jegliche Berechtigung — sollte nicht vorkommen
+  return KEINE_BERECHTIGUNG
+}
+
+/** Nur für Konten ohne jede Berechtigung — alle anderen (auch nach dem Freischalten) kommen auf ihre erste Seite */
+function OhneBerechtigung() {
+  const ziel = getInitialRoute()
+  return ziel === KEINE_BERECHTIGUNG ? <KeineBerechtigungPage /> : <Navigate to={ziel} replace />
 }
 
 function Require({ b, m, children }: { b: Berechtigung; m?: MandantModul; children: React.ReactNode }) {

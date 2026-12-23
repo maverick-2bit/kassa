@@ -408,7 +408,7 @@ export function ArtikelPage() {
             value={wgFilter}
             onChange={(e) => setWgFilter(e.target.value)}
             aria-label="Nach Warengruppe filtern"
-            className="rounded-md border border-line-strong bg-panel px-3 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand-500"
+            className="max-w-full rounded-md border border-line-strong bg-panel px-3 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand-500"
           >
             <option value="alle">Alle Warengruppen</option>
             {baumFlach(katList.data ?? []).map(({ kategorie: k }) => (
