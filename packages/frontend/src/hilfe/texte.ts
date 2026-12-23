@@ -599,10 +599,10 @@ export const HILFE_THEMEN: HilfeThema[] = [
     id: 'benutzer',
     titel: 'Benutzer',
     zweck: 'Wer darf mit der Kassa arbeiten und was darf er?',
-    pfade: ['/benutzer'],
+    pfade: ['/benutzer', '/keine-berechtigung'],
     stichworte: ['pin', 'berechtigung', 'rolle', 'mitarbeiter', 'passwort', 'passwort vergessen', 'zurücksetzen'],
     schritte: [
-      '„+ Neuer Benutzer": Name eintragen, Rolle und Berechtigungen wählen.',
+      '„+ Neuer Benutzer": Name eintragen, Rolle und Berechtigungen wählen. Ohne angehakte Berechtigung sieht die Person nach der Anmeldung nur einen Hinweis.',
       'Personal meldet sich mit einer PIN an (zweimal eingeben); Chefs können sich mit E-Mail und Passwort anmelden.',
       'Passwort leer lassen: die Kassa erzeugt ein vorläufiges und zeigt es einmal an (auf Wunsch per Mail). Bei der ersten Anmeldung legt die Person ein eigenes fest.',
       '„Passwort zurücksetzen": neues vorläufiges Passwort für jemanden, der seines vergessen hat — seine laufenden Anmeldungen enden sofort.',

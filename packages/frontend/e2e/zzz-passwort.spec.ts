@@ -124,7 +124,10 @@ test.describe.serial('Passwort: Erstpasswort, Zurücksetzen, vergessen', () => {
     await form.locator('#neues-passwort-2').fill('e2e-eigenes-pw-1')
     await form.getByRole('button', { name: 'Passwort speichern' }).click()
     await expect(page.getByRole('heading', { name: 'Eigenes Passwort festlegen' })).toHaveCount(0)
+    // Beim Anlegen war keine Berechtigung angehakt: Das sagt die Kassa jetzt, statt zurück zur Anmeldung zu springen
+    await expect(page.getByTestId('keine-berechtigung')).toBeVisible()
     await expect(page.getByTestId('kopf-benutzer')).toHaveText(name)
+    await expect(page).toHaveURL(/\/keine-berechtigung$/)
 
     expect((await loginAbwarten(request, email, 'e2e-eigenes-pw-1')).ok()).toBe(true)
   })
