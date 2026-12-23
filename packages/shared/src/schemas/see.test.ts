@@ -6,31 +6,37 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { istErlaubteAtrustBasisUrl } from './see.js'
+import { ATRUST_ABNAHME_URL, ATRUST_PRODUKTION_URL, istErlaubteAtrustBasisUrl } from './see.js'
 
 describe('istErlaubteAtrustBasisUrl', () => {
   it.each([
-    'https://hs.a-trust.at/RegistrierkasseMobile/v2',
-    'https://hs-abnahme.a-trust.at/RegistrierkasseMobile/v2',
-    'https://hs.a-trust.at',
-    'https://HS.A-TRUST.AT/RegistrierkasseMobile/v2/',
-    'https://hs.a-trust.at:443/RegistrierkasseMobile/v2',
+    'https://rksv.a-trust.at/asignrkonline/v2',
+    'https://hs-abnahme.a-trust.at/asignrkonline/v2',
+    'https://rksv.a-trust.at',
+    'https://RKSV.A-TRUST.AT/asignrkonline/v2/',
+    'https://rksv.a-trust.at:443/asignrkonline/v2',
   ])('%s ist erlaubt', (url) => {
     expect(istErlaubteAtrustBasisUrl(url)).toBe(true)
   })
 
+  it('die vorgegebenen Adressen für Produktion und Test sind erlaubt', () => {
+    expect(istErlaubteAtrustBasisUrl(ATRUST_PRODUKTION_URL)).toBe(true)
+    expect(istErlaubteAtrustBasisUrl(ATRUST_ABNAHME_URL)).toBe(true)
+  })
+
   it.each([
+    ['frühere Vorgabe (den Server gibt es nicht)', 'https://hs.a-trust.at/RegistrierkasseMobile/v2'],
     ['fremder Server',                       'https://evil.example/RegistrierkasseMobile/v2'],
-    ['A-Trust als Unterdomain eines Fremden','https://hs.a-trust.at.evil.example/RegistrierkasseMobile/v2'],
-    ['A-Trust nur im Pfad',                  'https://evil.example/hs.a-trust.at/RegistrierkasseMobile/v2'],
+    ['A-Trust als Unterdomain eines Fremden','https://rksv.a-trust.at.evil.example/asignrkonline/v2'],
+    ['A-Trust nur im Pfad',                  'https://evil.example/rksv.a-trust.at/asignrkonline/v2'],
     ['andere A-Trust-Domain',                'https://www.a-trust.at/RegistrierkasseMobile/v2'],
-    ['Zugangsdaten in der Adresse (Host steht hinter @)', 'https://hs.a-trust.at@evil.example/RegistrierkasseMobile/v2'],
-    ['Benutzer vor dem richtigen Host',      'https://user:pw@hs.a-trust.at/RegistrierkasseMobile/v2'],
-    ['ohne Verschlüsselung',                 'http://hs.a-trust.at/RegistrierkasseMobile/v2'],
-    ['fremder Port',                         'https://hs.a-trust.at:8443/RegistrierkasseMobile/v2'],
-    ['Punkt am Ende des Hostnamens',         'https://hs.a-trust.at./RegistrierkasseMobile/v2'],
-    ['anderes Protokoll',                    'ftp://hs.a-trust.at/RegistrierkasseMobile/v2'],
-    ['kein URL',                             'hs.a-trust.at'],
+    ['Zugangsdaten in der Adresse (Host steht hinter @)', 'https://rksv.a-trust.at@evil.example/asignrkonline/v2'],
+    ['Benutzer vor dem richtigen Host',      'https://user:pw@rksv.a-trust.at/asignrkonline/v2'],
+    ['ohne Verschlüsselung',                 'http://rksv.a-trust.at/asignrkonline/v2'],
+    ['fremder Port',                         'https://rksv.a-trust.at:8443/asignrkonline/v2'],
+    ['Punkt am Ende des Hostnamens',         'https://rksv.a-trust.at./asignrkonline/v2'],
+    ['anderes Protokoll',                    'ftp://rksv.a-trust.at/asignrkonline/v2'],
+    ['kein URL',                             'rksv.a-trust.at'],
     ['leer',                                 ''],
     ['Rechner selbst',                       'http://127.0.0.1:8080/RegistrierkasseMobile/v2'],
     ['localhost',                            'http://localhost/RegistrierkasseMobile/v2'],

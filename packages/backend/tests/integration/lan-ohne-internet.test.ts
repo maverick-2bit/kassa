@@ -288,7 +288,7 @@ describe('LAN ohne Internet: Bonierdrucker, KDS, Verkauf, Z-Bon (Integration, ec
       internet = 'haengt'
       await idb.db.update(kassen).set({
         seeTyp:            'atrust_hsm',
-        atrustBasisUrl:    'https://hs.a-trust.at/RegistrierkasseMobile/v2',
+        atrustBasisUrl:    'https://rksv.a-trust.at/asignrkonline/v2',
         atrustBenutzer:    'u123456789',
         atrustPasswortEnc: encryptPrivateKey(Buffer.from('geheim', 'utf8'), TEST_MASTER),
       }).where(eq(kassen.id, kasseId))

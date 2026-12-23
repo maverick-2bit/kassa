@@ -21,7 +21,7 @@ import {
   type SignaturEinheit,
   type ZertifikatInfo,
 } from '@kassa/rksv'
-import { istErlaubteAtrustBasisUrl, type KartenbrueckeStatus, type SignaturWahl } from '@kassa/shared'
+import { ATRUST_ADRESSE_FEHLER, istErlaubteAtrustBasisUrl, type KartenbrueckeStatus, type SignaturWahl } from '@kassa/shared'
 import type { kassen } from '../db/schema.js'
 import { encryptPrivateKey } from '../crypto/master-key.js'
 
@@ -144,7 +144,7 @@ export function bereiteSignaturVor(wahl: SignaturWahl, ctx: SignaturKontext): Vo
 
   // A-Trust online: Zugangsdaten gehen nur an die A-Trust-Server
   if (!istErlaubteAtrustBasisUrl(wahl.atrustBasisUrl, { lokalErlaubt: ctx.lokaleAtrustUrlErlaubt === true })) {
-    return { fehler: 'Die Basis-URL muss ein A-Trust-Server sein (https://hs.a-trust.at oder https://hs-abnahme.a-trust.at).' }
+    return { fehler: ATRUST_ADRESSE_FEHLER }
   }
   const einheit = new ATrustHsmEinheit({ basisUrl: wahl.atrustBasisUrl, benutzer: wahl.atrustBenutzer, passwort: wahl.atrustPasswort })
   return {

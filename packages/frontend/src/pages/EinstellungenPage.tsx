@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
-import { beginnFuer, domainAusHost, formatiereIban, istGueltigeIban, normalisiereIban, type Artikel, type Kategorie, type SeeTyp } from '@kassa/shared'
+import { ATRUST_ABNAHME_URL, beginnFuer, domainAusHost, formatiereIban, istGueltigeIban, normalisiereIban, type Artikel, type Kategorie, type SeeTyp } from '@kassa/shared'
 import { druckerApi, druckerPoolApi, kdsGeraetApi, seeApi, downloadDepExport, healthApi, monitoringApi, mandantApi, stripeApi, kasseErweiterungApi, kategorieApi, artikelApi, tischplanApi, dbBackupApi, mandantUebergabeApi, belegApi, systemApi, rksvSelbsttestApi, type DbSicherungRow, type MonitoringStatus } from '../lib/api'
 import { FernwartungKarte } from '../components/FernwartungKarte'
 import { EinrichtungSeite } from '../components/einrichtung/EinrichtungSeite'
@@ -2991,7 +2991,7 @@ function SeeEinheitSektion() {
   })
 
   const [typ, setTyp]             = useState<SeeTyp>('software')
-  const [basisUrl, setBasisUrl]   = useState('https://hs-abnahme.a-trust.at/RegistrierkasseMobile/v2')
+  const [basisUrl, setBasisUrl]   = useState(ATRUST_ABNAHME_URL)
   const [benutzer, setBenutzer]   = useState('')
   const [passwort, setPasswort]   = useState('')
   const [kartePin, setKartePin]   = useState('')
@@ -3088,7 +3088,7 @@ function SeeEinheitSektion() {
       {typ === 'atrust_hsm' && (
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Basis-URL">
-            <Input value={basisUrl} onChange={e => setBasisUrl(e.target.value)} placeholder="https://hs-abnahme.a-trust.at/RegistrierkasseMobile/v2" />
+            <Input value={basisUrl} onChange={e => setBasisUrl(e.target.value)} placeholder={ATRUST_ABNAHME_URL} />
           </Field>
           <Field label="Benutzer">
             <Input value={benutzer} onChange={e => setBenutzer(e.target.value)} placeholder="u123456789" />

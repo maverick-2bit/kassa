@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest'
 import { loeseSignaturAuf, SetupInputSchema, type SignaturWahl } from './schemas/setup.js'
 
 const chip: SignaturWahl = { art: 'atrust_chip', kartePin: '1234' }
-const online: SignaturWahl = { art: 'atrust_hsm', atrustBasisUrl: 'https://hs.a-trust.at/RegistrierkasseMobile/v2', atrustBenutzer: 'u1', atrustPasswort: 'x' }
+const online: SignaturWahl = { art: 'atrust_hsm', atrustBasisUrl: 'https://rksv.a-trust.at/asignrkonline/v2', atrustBenutzer: 'u1', atrustPasswort: 'x' }
 
 describe('loeseSignaturAuf', () => {
   it('Test: ohne Angabe gilt Software (Skripte, Tests)', () => {
