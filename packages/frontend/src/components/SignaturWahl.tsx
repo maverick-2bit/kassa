@@ -4,7 +4,7 @@
  */
 
 import { useState } from 'react'
-import { KartePinSchema, SIGNATUR_WEG_LABELS, loeseSignaturAuf, type SeeTestErgebnis, type SignaturWahl } from '@kassa/shared'
+import { ATRUST_PRODUKTION_URL, KartePinSchema, SIGNATUR_WEG_LABELS, loeseSignaturAuf, type SeeTestErgebnis, type SignaturWahl } from '@kassa/shared'
 import { Field } from './ui/Field'
 import { Input } from './ui/Input'
 import { Button } from './ui/Button'
@@ -22,7 +22,7 @@ export interface SignaturEingabe {
 }
 
 export const LEERE_SIGNATUR: SignaturEingabe = {
-  art: null, kartePin: '', atrustBasisUrl: 'https://hs.a-trust.at/RegistrierkasseMobile/v2', atrustBenutzer: '', atrustPasswort: '', bestaetigt: false,
+  art: null, kartePin: '', atrustBasisUrl: ATRUST_PRODUKTION_URL, atrustBenutzer: '', atrustPasswort: '', bestaetigt: false,
 }
 
 /** Eingabe → Wahl für den Server, oder Fehlermeldung */

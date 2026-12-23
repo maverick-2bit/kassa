@@ -35,8 +35,20 @@ export const SeeConfigSchema = z.object({
 })
 export type SeeConfig = z.infer<typeof SeeConfigSchema>
 
+/**
+ * A-Trust a.sign RK HSM: Adressen laut https://docs.a-trust.at/apis/RKHSM/system (geprüft am 2026-12-23).
+ * Das frühere `https://hs.a-trust.at/RegistrierkasseMobile/v2` gibt es nicht (kein DNS-Eintrag) — Migration 0094
+ * stellt gespeicherte alte Adressen um. Dieselben Werte stehen in @kassa/rksv (see/signatur-einheit.ts).
+ */
+export const ATRUST_PRODUKTION_URL = 'https://rksv.a-trust.at/asignrkonline/v2'
+export const ATRUST_ABNAHME_URL    = 'https://hs-abnahme.a-trust.at/asignrkonline/v2'
+
 /** Die beiden Server von A-Trust, an die Zugangsdaten gehen dürfen: Produktion und Abnahme (Test). */
-export const ATRUST_ERLAUBTE_HOSTS: readonly string[] = ['hs.a-trust.at', 'hs-abnahme.a-trust.at']
+export const ATRUST_ERLAUBTE_HOSTS: readonly string[] = ['rksv.a-trust.at', 'hs-abnahme.a-trust.at']
+
+/** Meldung, wenn eine andere Adresse eingetragen ist */
+export const ATRUST_ADRESSE_FEHLER =
+  `Die Basis-URL muss ein A-Trust-Server sein (Produktion: ${ATRUST_PRODUKTION_URL}, Test: ${ATRUST_ABNAHME_URL}).`
 
 /**
  * Darf an diese Adresse ein A-Trust-Passwort geschickt werden?
@@ -44,7 +56,7 @@ export const ATRUST_ERLAUBTE_HOSTS: readonly string[] = ['hs.a-trust.at', 'hs-ab
  * Die Kassa schickt bei „Verbindung testen", „Speichern" und jeder Signatur Benutzer UND Passwort an
  * die eingetragene Basis-URL. Ist sie frei wählbar, genügt es, sie auf einen eigenen Server zu stellen —
  * das gespeicherte Passwort kommt von selbst dorthin. Darum nur https und genau die A-Trust-Hosts, ohne
- * Zugangsdaten in der Adresse (`https://hs.a-trust.at@fremd.example`) und ohne fremden Port.
+ * Zugangsdaten in der Adresse (`https://rksv.a-trust.at@fremd.example`) und ohne fremden Port.
  *
  * `lokalErlaubt` (Entwicklung/Tests, NIE in Produktion): zusätzlich Mock-Server auf dem eigenen Rechner.
  */

@@ -8,7 +8,7 @@ import type { Db } from '../db/client.js'
 import type { Config } from '../config.js'
 import { belege, kassen, mandanten } from '../db/schema.js'
 import { z } from 'zod'
-import { FinanzOnlineCredentialsSchema, KasseBezeichnungUpdateSchema, SeeConfigUpdateSchema, WeitereKasseInputSchema, istErlaubteAtrustBasisUrl, type KasseListeItem, type WeitereKasseResponse } from '@kassa/shared'
+import { ATRUST_ADRESSE_FEHLER, FinanzOnlineCredentialsSchema, KasseBezeichnungUpdateSchema, SeeConfigUpdateSchema, WeitereKasseInputSchema, istErlaubteAtrustBasisUrl, type KasseListeItem, type WeitereKasseResponse } from '@kassa/shared'
 import { ATrustHsmEinheit, ATrustHsmError, erneuereSoftwareZertifikat } from '@kassa/rksv'
 import { gibKarteFrei } from '../services/karten-sperre.js'
 import { pruefeKartenbruecke, pruefeSignaturkarte as pruefeSignaturkarteService, type KartenPruefung } from '../services/signatur-einrichtung.service.js'
@@ -324,7 +324,7 @@ export const kasseRoute: FastifyPluginAsync<KasseRouteOptions> = async (fastify,
     const benutzer = body.atrustBenutzer ?? kasse.atrustBenutzer ?? ''
 
     if (basisUrl && !istErlaubteAtrustBasisUrl(basisUrl, { lokalErlaubt: opts.config.NODE_ENV !== 'production' })) {
-      return { fehler: 'Die Basis-URL muss ein A-Trust-Server sein (https://hs.a-trust.at oder https://hs-abnahme.a-trust.at).' }
+      return { fehler: ATRUST_ADRESSE_FEHLER }
     }
     const adresseGeaendert = body.atrustBasisUrl !== undefined && !gleicheAdresse(body.atrustBasisUrl, kasse.atrustBasisUrl)
     if (adresseGeaendert && body.atrustPasswort === undefined) {

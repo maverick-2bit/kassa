@@ -192,7 +192,8 @@ Das Kassen-Frontend im Browser öffnen (siehe Geräte-Tabelle unten) → der
 **Setup-Assistent** legt Mandant, Kasse und Signatureinheit an. Danach Admin-PIN
 notieren und sich anmelden. Für den Testbetrieb genügt die Software-SEE; für echt
 in **Einstellungen → RKSV → Signaturerstellungseinheit** auf A-Trust umstellen.
-(Die A-Trust-Adresse nimmt nur `https://hs.a-trust.at` und `https://hs-abnahme.a-trust.at`;
+(Die A-Trust-Adresse nimmt nur `https://rksv.a-trust.at/asignrkonline/v2` (Produktion) und
+`https://hs-abnahme.a-trust.at/asignrkonline/v2` (Test);
 wer sie ändert, gibt das Passwort neu ein — das gespeicherte geht nie an eine neue Adresse.)
 
 ## 4b. Betreiber und weitere Mandanten

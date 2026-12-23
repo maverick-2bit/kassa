@@ -9,10 +9,14 @@
  * (In Tests ist zusätzlich der eigene Rechner erlaubt, für die Mock-Server — in Produktion nicht.)
  */
 
+import { readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
-import { eq } from 'drizzle-orm'
-import { generateSEE, type FinanzOnlineClient, type SEEConfig } from '@kassa/rksv'
+import { eq, sql } from 'drizzle-orm'
+import {
+  ATRUST_ABNAHME_BASIS_URL, ATRUST_PRODUKTION_BASIS_URL, generateSEE, type FinanzOnlineClient, type SEEConfig,
+} from '@kassa/rksv'
+import { ATRUST_ABNAHME_URL, ATRUST_PRODUKTION_URL } from '@kassa/shared'
 import { kassen } from '../../src/db/schema.js'
 import { buildTestServer, type TestServer } from '../helpers/testServer.js'
 import { erstelleIntegrationsDb, type IntegrationsDb } from './helpers/integrationsDb.js'
@@ -141,9 +145,9 @@ describe('A-Trust-Basis-URL und Passwort (Integration, echtes PostgreSQL)', () =
 
   it.each([
     ['ein fremder Server',                  'https://evil.example/RegistrierkasseMobile/v2'],
-    ['A-Trust als Unterdomain eines Fremden','https://hs.a-trust.at.evil.example/RegistrierkasseMobile/v2'],
-    ['Zugangsdaten in der Adresse',         'https://hs.a-trust.at@evil.example/RegistrierkasseMobile/v2'],
-    ['ohne Verschlüsselung',                'http://hs.a-trust.at/RegistrierkasseMobile/v2'],
+    ['A-Trust als Unterdomain eines Fremden','https://rksv.a-trust.at.evil.example/asignrkonline/v2'],
+    ['Zugangsdaten in der Adresse',         'https://rksv.a-trust.at@evil.example/asignrkonline/v2'],
+    ['ohne Verschlüsselung',                'http://rksv.a-trust.at/asignrkonline/v2'],
   ])('%s wird auch MIT eingegebenem Passwort abgelehnt', async (_name, url) => {
     for (const methode of ['POST', 'PATCH'] as const) {
       const res = await see(methode, {
@@ -153,6 +157,30 @@ describe('A-Trust-Basis-URL und Passwort (Integration, echtes PostgreSQL)', () =
       expect((res.json() as { fehler: string }).fehler, methode).toMatch(/A-Trust-Server/)
     }
     expect(await gespeicherteUrl()).toBe(echt.basisUrl)
+  })
+
+  it('Oberfläche (shared) und Signatur (rksv) kennen dieselben A-Trust-Adressen', () => {
+    expect(ATRUST_PRODUKTION_BASIS_URL).toBe(ATRUST_PRODUKTION_URL)
+    expect(ATRUST_ABNAHME_BASIS_URL).toBe(ATRUST_ABNAHME_URL)
+  })
+
+  it.each([
+    ['frühere Vorgabe',               'https://hs.a-trust.at/RegistrierkasseMobile/v2',         ATRUST_PRODUKTION_URL],
+    ['andere Schreibweise',           'https://HS.a-trust.at:443/RegistrierkasseMobile/v2/',    ATRUST_PRODUKTION_URL],
+    ['ohne Pfad',                     'https://hs.a-trust.at',                                  ATRUST_PRODUKTION_URL],
+    ['Testumgebung bleibt',           'https://hs-abnahme.a-trust.at/RegistrierkasseMobile/v2', 'https://hs-abnahme.a-trust.at/RegistrierkasseMobile/v2'],
+    ['fremder Server bleibt gesperrt','https://hs.a-trust.at.evil.example/v2',                  'https://hs.a-trust.at.evil.example/v2'],
+  ])('Migration 0094, %s: %s', async (_name, vorher, nachher) => {
+    const migration = readFileSync(new URL('../../drizzle/0094_atrust_adresse.sql', import.meta.url), 'utf8')
+    await idb.db.update(kassen).set({ atrustBasisUrl: vorher }).where(eq(kassen.id, kasseId))
+    try {
+      await idb.db.execute(sql.raw(migration))
+      expect(await gespeicherteUrl()).toBe(nachher)
+      await idb.db.execute(sql.raw(migration))                  // zweimal einspielen ändert nichts mehr
+      expect(await gespeicherteUrl()).toBe(nachher)
+    } finally {
+      await idb.db.update(kassen).set({ atrustBasisUrl: echt.basisUrl }).where(eq(kassen.id, kasseId))
+    }
   })
 
   it('in Produktion ist auch der eigene Rechner kein Ziel', async () => {

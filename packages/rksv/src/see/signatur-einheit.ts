@@ -63,11 +63,11 @@ export class SoftwareSignaturEinheit implements SignaturEinheit {
 }
 
 // ---------------------------------------------------------------------------
-// A-Trust a.sign RK HSM (REST) — https://github.com/A-Trust/RKSV
+// A-Trust a.sign RK HSM (REST) — https://docs.a-trust.at/apis/RKHSM/
 // ---------------------------------------------------------------------------
 
 export interface ATrustHsmConfig {
-  /** z. B. https://hs-abnahme.a-trust.at/RegistrierkasseMobile/v2 (Abnahme) */
+  /** z. B. https://hs-abnahme.a-trust.at/asignrkonline/v2 (Abnahme) */
   basisUrl: string
   /** A-Trust-Benutzer, z. B. u123456789 */
   benutzer: string
@@ -76,8 +76,8 @@ export interface ATrustHsmConfig {
   timeoutMs?: number
 }
 
-export const ATRUST_ABNAHME_BASIS_URL = 'https://hs-abnahme.a-trust.at/RegistrierkasseMobile/v2'
-export const ATRUST_PRODUKTION_BASIS_URL = 'https://hs.a-trust.at/RegistrierkasseMobile/v2'
+export const ATRUST_ABNAHME_BASIS_URL = 'https://hs-abnahme.a-trust.at/asignrkonline/v2'
+export const ATRUST_PRODUKTION_BASIS_URL = 'https://rksv.a-trust.at/asignrkonline/v2'
 
 export class ATrustHsmError extends Error {
   constructor(message: string, public readonly status?: number) {
