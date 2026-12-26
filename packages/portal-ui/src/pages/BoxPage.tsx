@@ -45,6 +45,17 @@ function sicherungText(s: PortalMeldung['backups']['dbBackup'], jetzt: Date): st
   return `${s.zustand === 'veraltet' ? 'veraltet' : 'in Ordnung'} — ${vorZeit(s.letzteSicherung, jetzt)}`
 }
 
+function ausserHausText(a: PortalMeldung['backups']['ausserHaus'], jetzt: Date): string {
+  if (!a) return 'wird von dieser Version nicht gemeldet'
+  if (a.zustand === 'aus') return 'nicht eingerichtet'
+  if (a.zustand === 'fehlt') return 'noch nie gelungen'
+  const teile = [`${a.zustand === 'veraltet' ? 'veraltet' : 'in Ordnung'} — ${vorZeit(a.letzteSicherung, jetzt)}`]
+  teile.push(a.schluesselDabei ? 'mit Schlüsseln' : 'OHNE Schlüssel')
+  if (a.pruefungFehlgeschlagen) teile.push('Prüfung fehlgeschlagen')
+  else if (a.letztePruefung) teile.push(`geprüft ${vorZeit(a.letztePruefung, jetzt)}`)
+  return teile.join(', ')
+}
+
 const SPEICHER_TEXT = { ok: 'in Ordnung', knapp: 'wird knapp', kritisch: 'fast voll', unbekannt: 'unbekannt' } as const
 
 export function BoxPage() {
@@ -126,6 +137,7 @@ export function BoxPage() {
               <Fakt name="Datenbank">{meldung.db.ok ? `erreichbar${meldung.db.latenzMs !== null ? ` (${Math.round(meldung.db.latenzMs)} ms)` : ''}` : 'nicht erreichbar'}</Fakt>
               <Fakt name="Datenbank-Sicherung">{sicherungText(meldung.backups.dbBackup, jetzt)}</Fakt>
               <Fakt name="DEP-Sicherung">{sicherungText(meldung.backups.depBackup, jetzt)}</Fakt>
+              <Fakt name="Sicherung außer Haus"><span data-testid="ausser-haus">{ausserHausText(meldung.backups.ausserHaus, jetzt)}</span></Fakt>
               <Fakt name="Speicherplatz">
                 {SPEICHER_TEXT[meldung.speicher.zustand]}
                 {meldung.speicher.freiGb !== null && <span className="font-normal text-ink-muted"> — frei {gb(meldung.speicher.freiGb)} von {gb(meldung.speicher.gesamtGb)}</span>}

@@ -45,6 +45,7 @@ services:
       DB_BACKUP_DIR:     /data/db-backups
       DB_BACKUP_RETENTION: ${DB_BACKUP_RETENTION:-30}
       DEP_BACKUP_DIR:    /data/dep-backups
+      AUSSER_HAUS_STATUS_DIR: /data/backup-status
       MONITORING_TOKEN:  ${MONITORING_TOKEN:-}
       # Serviceportal (leer = aus): Adresse + Token dieser Box; die Box meldet nur technischen Zustand, siehe .env.example
       PORTAL_URL:        ${PORTAL_URL:-}
@@ -78,6 +79,8 @@ services:
     volumes:
       - db_backups:/data/db-backups
       - dep_backups:/data/dep-backups
+      # Stand der Sicherung außer Haus (schreibt der Dienst „backup"), nur lesend
+      - backup_status:/data/backup-status:ro
       - update_control:/control
       - update_control:/control-ro:ro
     healthcheck:
@@ -247,6 +250,9 @@ services:
     entrypoint: ["/bin/sh", "/restic-backup.sh"]
     depends_on:
       - backend
+    # Alle Werte der .env: das Skript legt sie als „kassa.env" verschlüsselt mit in die Sicherung. Als Umgebung statt
+    # als eingebundene Datei — eine Datei-Einbindung über den In-App-Updater bekäme einen leeren Ordner.
+    env_file: .env
     environment:
       RESTIC_REPOSITORY:     ${RESTIC_REPOSITORY:-}
       RESTIC_PASSWORD:       ${RESTIC_PASSWORD:-}

@@ -149,6 +149,10 @@ const ConfigSchema = z.object({
   DB_BACKUP_MAX_AGE_STUNDEN:  z.coerce.number().int().min(1).default(26),
   /** Schwelle (Stunden), ab der die letzte DEP-Sicherung als veraltet gilt. */
   DEP_BACKUP_MAX_AGE_STUNDEN: z.coerce.number().int().min(1).default(26),
+  /** Ab diesem Alter (Stunden) gilt die Sicherung außer Haus als veraltet (wie BACKUP_MAX_AGE_STUNDEN im Healthcheck). */
+  AUSSER_HAUS_MAX_AGE_STUNDEN: z.coerce.number().int().min(1).default(26),
+  /** Status-Marker des Dienstes „backup" (nur lesend eingehängt). Leer = Installation ohne diesen Dienst, keine Aussage. */
+  AUSSER_HAUS_STATUS_DIR: z.string().optional().default('').transform(v => v.trim()),
   /** Verzeichnis für DEP-Sicherungsdateien (absolut oder relativ zum CWD) */
   DEP_BACKUP_DIR:    z.string().default('./dep-backups'),
   /** Verzeichnis für PostgreSQL-DB-Dumps */

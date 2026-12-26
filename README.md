@@ -140,7 +140,9 @@ Nur für Tests — das S3 läuft hier auf derselben Box und ist kein echtes Off-
 # 1. Sicherungen aus dem Off-Site-Repo holen
 docker run --rm -e RESTIC_REPOSITORY=... -e RESTIC_PASSWORD=... \
   -e AWS_ACCESS_KEY_ID=... -e AWS_SECRET_ACCESS_KEY=... \
-  -v "$PWD/restore:/restore" restic/restic:0.17.3 restore latest --target /restore
+  -v "$PWD/restore:/restore" restic/restic:0.17.3 restore latest --tag kassa --target /restore
+#    … und die Konfiguration dazu (dieselben -e-Angaben). Ohne MASTER_PASSPHRASE sind die Signaturschlüssel unlesbar:
+docker run --rm -e ... restic/restic:0.17.3 dump --tag konfig latest /kassa.env > .env
 # 2. Jüngsten Postgres-Dump aus restore/data/db-backups in die DB einspielen
 #    (Format/Befehl siehe db-backup.service); danach Stack starten:
 docker compose up -d

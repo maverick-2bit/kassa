@@ -9,6 +9,9 @@
  *   - GET /api/system/portal zeigt Stand, nie das Token
  */
 
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
@@ -117,6 +120,24 @@ describe('Portal-Melder (Integration, echtes PostgreSQL)', () => {
     ].sort())
     expect(JSON.stringify(m)).not.toContain(TOKEN)
   })
+
+  it('Sicherung außer Haus: ohne den Dienst fehlt das Feld, sonst genau der Stand — nie Ziel oder Zugangsdaten', async () => {
+    expect((await baueMeldung(idb.db, config)).backups.ausserHaus).toBeUndefined()
+    const dir = await mkdtemp(join(tmpdir(), 'melder-ausser-haus-'))
+    try {
+      const jetzt = new Date()
+      await writeFile(join(dir, 'last-success'), String(Math.floor(jetzt.getTime() / 1000) - 7200))
+      const m = await baueMeldung(idb.db, { ...config, AUSSER_HAUS_STATUS_DIR: dir }, [], jetzt)
+      expect(m.backups.ausserHaus).toMatchObject({ zustand: 'ok', alterStunden: 2, schluesselDabei: false })
+      // Ausdrückliche Liste wie oben: ein neues Feld zwingt zur Prüfung
+      expect(Object.keys(m.backups.ausserHaus!).sort()).toEqual([
+        'alterStunden', 'letztePruefung', 'letzteSicherung', 'pruefungFehlgeschlagen', 'schluesselDabei', 'zustand',
+      ])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   it('sendet per POST mit Token im Header; Erfolg wird vermerkt', async () => {
     const ok = await sendeMeldung(idb.db, config)
     expect(ok).toBe(true)

@@ -18,6 +18,23 @@ export const PortalBackupSchema = z.object({
   zustand:         z.enum(['ok', 'veraltet', 'fehlt']),
 })
 
+/**
+ * Verschlüsselte Sicherung außer Haus (Dienst „backup"). `aus` = kein Ziel eingerichtet; `fehlt` = eingerichtet, aber
+ * noch nie gelungen. Nie Ziel, Zugangsdaten oder Fehlertexte — nur der Stand.
+ */
+export const PortalAusserHausSchema = z.object({
+  zustand:         z.enum(['aus', 'ok', 'veraltet', 'fehlt']),
+  letzteSicherung: z.string().nullable(),
+  alterStunden:    z.number().nullable(),
+  /** Die Konfiguration (Schlüssel der .env) liegt mit in der Sicherung — ohne sie sind die Signaturschlüssel verloren */
+  schluesselDabei: z.boolean(),
+  /** Letzte bestandene Prüfung des Ziels (Stichprobe, wöchentlich); null = noch keine */
+  letztePruefung:  z.string().nullable(),
+  /** Die jüngste Prüfung ist gescheitert */
+  pruefungFehlgeschlagen: z.boolean(),
+})
+export type PortalAusserHaus = z.infer<typeof PortalAusserHausSchema>
+
 export const PortalDruckerSchema = z.object({
   quelle:     z.enum(['beleg', 'bonier']),
   name:       z.string().max(100),
@@ -104,7 +121,12 @@ export const PortalMeldungSchema = z.object({
   version:    z.string().max(40),
   uptimeSek:  z.number().int().nonnegative(),
   db:         z.object({ ok: z.boolean(), latenzMs: z.number().nullable() }),
-  backups:    z.object({ dbBackup: PortalBackupSchema, depBackup: PortalBackupSchema }),
+  backups:    z.object({
+    dbBackup:  PortalBackupSchema,
+    depBackup: PortalBackupSchema,
+    /** Fehlt bei älteren Versionen und bei Installationen ohne den Dienst „backup" */
+    ausserHaus: PortalAusserHausSchema.optional(),
+  }),
   speicher:   z.object({
     zustand:     z.enum(['ok', 'knapp', 'kritisch', 'unbekannt']),
     gesamtGb:    z.number().nullable(),

@@ -41,6 +41,8 @@ services:
       AWS_ACCESS_KEY_ID:     kassa-test
       AWS_SECRET_ACCESS_KEY: kassa-test-geheim
       AWS_DEFAULT_REGION:    us-east-1
+      # Die Dev-Umgebung hat keine .env — stellvertretend der Wert, ohne den eine Sicherung wertlos wäre
+      MASTER_PASSPHRASE:     dev-master-passphrase-min-16-zeichen
 
 volumes:
   s3_daten:

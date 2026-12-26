@@ -1787,6 +1787,8 @@ function DbBackupInhalt() {
         </p>
       )}
 
+      <AusserHausHinweis />
+
       {/* Letztes Backup-Info */}
       {letzter && (
         <div className={`rounded-lg border px-4 py-3 flex items-center gap-3 ${letzter.erfolgreich ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'}`}>
@@ -1867,6 +1869,34 @@ function DbBackupInhalt() {
         <p className="text-sm text-ink-subtle">Noch keine Backups vorhanden. Täglich um 3:00 Uhr wird automatisch eines erstellt.</p>
       )}
     </section>
+  )
+}
+
+/** Stand der verschlüsselten Sicherung außer Haus — die Backups oben liegen auf DIESEM Gerät und gehen mit ihm verloren. */
+function AusserHausHinweis() {
+  const { data } = useQuery({ queryKey: ['monitoring', 'system'], queryFn: monitoringApi.system, staleTime: 30_000 })
+  const a = data?.ausserHaus
+  if (!a) return null
+
+  const zeit = (iso: string | null) => (iso ? new Date(iso).toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' }) : '')
+  const ok = a.zustand === 'ok' && a.schluesselDabei && !a.pruefungFehlgeschlagen
+  const titel =
+    a.zustand === 'aus'      ? 'Keine Sicherung außer Haus eingerichtet' :
+    a.zustand === 'fehlt'    ? 'Sicherung außer Haus hat noch nie geklappt' :
+    a.zustand === 'veraltet' ? `Sicherung außer Haus veraltet — zuletzt ${zeit(a.letzteSicherung)}` :
+                               `Sicherung außer Haus: ${zeit(a.letzteSicherung)}`
+  const text =
+    a.zustand === 'aus'      ? 'Die Backups liegen nur auf diesem Gerät. Geht es kaputt, sind sie mit weg.' :
+    a.zustand === 'fehlt'    ? 'Internet und Zugangsdaten zum Speicherplatz prüfen.' :
+    !a.schluesselDabei       ? 'Achtung: Die Schlüssel der Kassa sind nicht dabei — die Datei .env getrennt aufbewahren.' :
+    a.pruefungFehlgeschlagen ? 'Achtung: Die letzte Prüfung des Speicherplatzes ist fehlgeschlagen.' :
+                               `Verschlüsselt, mit den Schlüsseln der Kassa${a.letztePruefung ? ` · zuletzt geprüft ${zeit(a.letztePruefung)}` : ''}`
+
+  return (
+    <div data-testid="ausser-haus" className={`rounded-lg border px-4 py-3 ${ok ? 'border-green-200 bg-green-50' : 'border-amber-200 bg-amber-50'}`}>
+      <p className="text-sm font-medium text-ink">{titel}</p>
+      <p className="text-xs text-ink-muted">{text}</p>
+    </div>
   )
 }
 

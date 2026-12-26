@@ -1,7 +1,7 @@
 import type {
   AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON,
 } from '@simplewebauthn/browser'
-import type { BonProblem } from '@kassa/shared'
+import type { BonProblem, PortalAusserHaus } from '@kassa/shared'
 import type {
   ErstPasswort,
   PasswortAendernAntwort,
@@ -1890,6 +1890,8 @@ export interface MonitoringBasis {
 
 /** Zusätzlich für den Betreiber: Werte des ganzen Rechners. */
 export interface MonitoringStatus extends MonitoringBasis {
+  /** Verschlüsselte Sicherung außer Haus; null = Installation ohne diesen Dienst */
+  ausserHaus?: PortalAusserHaus | null
   uptimeSek:   number
   nodeVersion: string
   platform:    string

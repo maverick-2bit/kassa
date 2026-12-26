@@ -378,6 +378,25 @@ aufbewahren!) und die S3-Keys setzen → `docker compose up -d`. Der `backup`-
 Container schiebt DB- und DEP-Sicherungen verschlüsselt raus (Aufbewahrung
 Default 7 Jahre, RKSV). Ohne diese Werte ist Backup deaktiviert.
 
+- **Das Ziel gehört zu einem anderen Anbieter** als Server oder Portal — sonst fällt beides gemeinsam aus.
+- **Je Kassa ein eigenes Ziel und ein eigenes Passwort.**
+- **Die Schlüssel sind dabei:** Alle Werte der `.env` (auch `MASTER_PASSPHRASE`) liegen als `kassa.env` in derselben
+  verschlüsselten Sicherung. In den Passwort-Manager gehören nur `RESTIC_REPOSITORY`, `RESTIC_PASSWORD` und die beiden
+  S3-Schlüssel. **Ohne `RESTIC_PASSWORD` ist die Sicherung verloren; wer alle vier hat, hat die ganze Kassa.**
+- **Kontrolle:** Einstellungen → System → Datenbank-Backups (Betreiber) und im Serviceportal je Box „Sicherung außer
+  Haus". Das Portal warnt, wenn sie bei einer Kassa im Echtbetrieb fehlt, länger als 26 Stunden zurückliegt, die
+  Schlüssel nicht enthält oder die wöchentliche Prüfung scheitert.
+- **Einmal prüfen:** `KONFIG_PFLICHT=1 ./ops/backup/test-backup.sh`
+
+Zurückholen auf einem beliebigen Rechner mit Docker (die vier Werte vorher als Umgebungsvariablen setzen, die
+S3-Schlüssel als `AWS_ACCESS_KEY_ID` und `AWS_SECRET_ACCESS_KEY`):
+
+```bash
+R="docker run --rm -e RESTIC_REPOSITORY -e RESTIC_PASSWORD -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY"
+$R restic/restic:0.17.3 dump --tag konfig latest /kassa.env > .env
+$R -v "$PWD/restore:/restore" restic/restic:0.17.3 restore latest --tag kassa --target /restore
+```
+
 **Monitoring:** `MONITORING_TOKEN` setzen und einen externen Uptime-Monitor
 (Healthchecks.io, Uptime Kuma) auf
 `http://<box>/api/monitoring/status?token=<TOKEN>` zeigen lassen

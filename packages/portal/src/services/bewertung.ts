@@ -100,6 +100,26 @@ export function bewerteBox(e: BewertungsEingabe): Bewertung {
     }
   }
 
+  // ---- Sicherung außer Haus: ohne sie sind die Daten mit dem PC weg. Ältere Versionen melden nichts dazu. ----
+  const aussen = meldung.backups.ausserHaus
+  if (aussen) {
+    // Eine reine Test-Installation braucht keine; eine Kasse im Echtbetrieb schon
+    const echtbetrieb = meldung.betriebe.some(b => b.kassen.some(k => k.status === 'aktiv' && k.umgebung === 'produktion'))
+    if (aussen.zustand === 'aus') {
+      grund(echtbetrieb ? 'warnung' : 'info', 'backup-ausser-haus', 'Keine Sicherung außer Haus eingerichtet.')
+    } else if (aussen.zustand === 'fehlt') {
+      grund('warnung', 'backup-ausser-haus', 'Sicherung außer Haus ist eingerichtet, hat aber noch nie geklappt.')
+    } else if (aussen.zustand === 'veraltet') {
+      grund('warnung', 'backup-ausser-haus', aussen.alterStunden !== null
+        ? `Sicherung außer Haus veraltet (zuletzt vor ${dauerText(aussen.alterStunden * 3600)}).`
+        : 'Sicherung außer Haus veraltet.')
+    }
+    if (aussen.zustand === 'ok' || aussen.zustand === 'veraltet') {
+      if (!aussen.schluesselDabei) grund('warnung', 'backup-schluessel', 'Die Schlüssel der Kassa (.env) fehlen in der Sicherung außer Haus.')
+      if (aussen.pruefungFehlgeschlagen) grund('warnung', 'backup-pruefung', 'Die Prüfung der Sicherung außer Haus ist fehlgeschlagen.')
+    }
+  }
+
   const frei = meldung.speicher.freiGb !== null ? ` (frei: ${meldung.speicher.freiGb.toFixed(1).replace('.', ',')} GB)` : ''
   if (meldung.speicher.zustand === 'kritisch') grund('kritisch', 'speicher', `Speicherplatz fast voll${frei}.`)
   else if (meldung.speicher.zustand === 'knapp') grund('warnung', 'speicher', `Speicherplatz wird knapp${frei}.`)

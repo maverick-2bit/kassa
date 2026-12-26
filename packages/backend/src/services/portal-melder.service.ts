@@ -15,7 +15,7 @@ import { PortalMeldungSchema, type PortalMeldung, type PortalStatus } from '@kas
 import type { Db } from '../db/client.js'
 import type { Config } from '../config.js'
 import { appGeraete, auditLogs, bonProbleme, kassen, mandanten, users } from '../db/schema.js'
-import { holeBackupStatus, holeSpeicherStatus } from './monitoring.service.js'
+import { holeAusserHausStatus, holeBackupStatus, holeSpeicherStatus } from './monitoring.service.js'
 import { holeDruckerKeepAliveStatus } from './drucker-keepalive.service.js'
 import { entnehmeFehler, gibFehlerZurueck } from './fehler-sammler.js'
 
@@ -32,7 +32,7 @@ type Logger = {
 }
 
 type PortalConfig = Pick<Config, 'PORTAL_URL' | 'PORTAL_TOKEN' | 'PORTAL_INTERVALL_SEKUNDEN'> &
-  Partial<Pick<Config, 'DB_BACKUP_DIR' | 'DB_BACKUP_MAX_AGE_STUNDEN' | 'DEP_BACKUP_MAX_AGE_STUNDEN' | 'PORTAL_BENUTZER_AKTIV' | 'GERAETE_FREIGABE'>>
+  Partial<Pick<Config, 'DB_BACKUP_DIR' | 'DB_BACKUP_MAX_AGE_STUNDEN' | 'DEP_BACKUP_MAX_AGE_STUNDEN' | 'AUSSER_HAUS_STATUS_DIR' | 'AUSSER_HAUS_MAX_AGE_STUNDEN' | 'PORTAL_BENUTZER_AKTIV' | 'GERAETE_FREIGABE'>>
 
 /** So weit zurück sucht die Meldung die letzte Anmeldung je Benutzer im Audit-Log */
 const ANMELDUNG_TAGE = 90
@@ -137,6 +137,7 @@ export async function baueMeldung(
   } catch { /* Datenbank nicht erreichbar → ok:false */ }
 
   const backups  = await holeBackupStatus(db, config.DB_BACKUP_MAX_AGE_STUNDEN ?? 48, config.DEP_BACKUP_MAX_AGE_STUNDEN ?? 48)
+  const ausserHaus = await holeAusserHausStatus(config.AUSSER_HAUS_STATUS_DIR ?? '', config.AUSSER_HAUS_MAX_AGE_STUNDEN ?? 26, jetzt)
   const speicher = await holeSpeicherStatus(config.DB_BACKUP_DIR ?? '/data/db-backups')
 
   const betriebeRows = await db
@@ -200,7 +201,7 @@ export async function baueMeldung(
     version:    VERSION,
     uptimeSek:  Math.floor((jetzt.getTime() - START) / 1000),
     db:         { ok: dbOk, latenzMs },
-    backups:    { dbBackup: backups.dbBackup, depBackup: backups.depBackup },
+    backups:    { dbBackup: backups.dbBackup, depBackup: backups.depBackup, ...(ausserHaus ? { ausserHaus } : {}) },
     speicher:   {
       zustand:     speicher.zustand,
       gesamtGb:    speicher.gesamtGb,

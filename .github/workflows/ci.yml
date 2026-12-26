@@ -247,7 +247,10 @@ jobs:
         run: $COMPOSE exec -T backend sh -c 'mkdir -p /data/db-backups && echo CI-dump > /data/db-backups/ci-test.sql'
 
       - name: Backup verifizieren (ops/backup/test-backup.sh)
-        run: ./ops/backup/test-backup.sh
+        run: KONFIG_PFLICHT=1 ./ops/backup/test-backup.sh
+
+      - name: Konfiguration kommt unverändert zurück (ops/backup/test-backup-konfig.sh)
+        run: sh ops/backup/test-backup-konfig.sh
 
       - name: Logs bei Fehler
         if: failure()
@@ -286,6 +289,9 @@ jobs:
 
       - name: Eingang mit echtem Caddy (ops/zentral/eingang/test.sh)
         run: sh ops/zentral/eingang/test.sh
+
+      - name: Wächter (ops/waechter)
+        run: cd ops/waechter && node --test
 
   # ── Updater: Herkunftsprüfung (signierte Release-Tags) + Rückweg ──────────────
   # Ohne Docker, mit echten Git-/SSH-Signaturen und einer Docker-Attrappe. Die Standard-sh von Ubuntu (dash) steht für

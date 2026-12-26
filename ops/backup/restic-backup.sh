@@ -4,7 +4,16 @@
 # Läuft als eigener Container (siehe docker-compose.yml, Service "backup").
 #
 # Opt-in: ohne RESTIC_REPOSITORY/RESTIC_PASSWORD passiert nichts (Warnung + idle).
-# Schreibt einen Status-Marker (/status), den der Healthcheck auswertet.
+# Zusätzlich wandert die Konfiguration (alle Werte der .env, vor allem MASTER_PASSPHRASE) als „kassa.env" in
+# dasselbe verschlüsselte Repository: Ohne sie sind die Signaturschlüssel in der Datenbank unlesbar, und mit dem
+# PC wäre auch sie weg. Getrennt aufbewahren muss man damit nur noch die Zugangsdaten zum Repository.
+#
+# Schreibt Status-Marker nach /status (Healthcheck, Backend → Einstellungen und Serviceportal):
+#   disabled          Sicherung bewusst aus
+#   last-success      Unix-Zeit der letzten erfolgreichen Datensicherung
+#   konfig-success    Unix-Zeit, zu der die Konfiguration zuletzt mitgesichert wurde
+#   last-check        Unix-Zeit der letzten bestandenen Prüfung des Repositorys
+#   check-failed      Unix-Zeit der letzten gescheiterten Prüfung (weg, sobald eine besteht)
 # busybox-ash-kompatibel (keine bash-Builtins).
 # =============================================================================
 set -eu
@@ -47,9 +56,61 @@ repo_sicherstellen() {
   return 1
 }
 
+# Die Werte der .env in einer Form ausgeben, die docker compose wieder genau so liest. Kommen über „env_file" in
+# diesen Container; was Docker und das Image selbst setzen, gehört nicht dazu.
+konfig_ausgeben() {
+  echo "# Kassa-Konfiguration, automatisch gesichert — als .env im Installationsordner ablegen"
+  env | sort | while IFS= read -r zeile; do
+    name="${zeile%%=*}"
+    wert="${zeile#*=}"
+    case "$name" in
+      PATH|HOME|HOSTNAME|PWD|OLDPWD|SHLVL|TERM|_|AWS_*) continue ;;
+      ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;;
+    esac
+    case "$wert" in
+      *[!A-Za-z0-9_./:@,+=-]*)
+        case "$wert" in
+          *\'*) printf '%s="%s"\n' "$name" "$(printf '%s' "$wert" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\$/\\$/g')" ;;
+          *)    printf "%s='%s'\n" "$name" "$wert" ;;
+        esac ;;
+      *) printf '%s=%s\n' "$name" "$wert" ;;
+    esac
+  done
+}
+
+# Über die Standardeingabe — die Geheimnisse liegen so nie als Datei im Container
+konfig_sichern() {
+  if [ -z "${MASTER_PASSPHRASE:-}" ]; then
+    log "WARN: MASTER_PASSPHRASE ist hier nicht bekannt — Konfiguration NICHT mitgesichert (.env getrennt aufbewahren)"
+    return 0
+  fi
+  if konfig_ausgeben | restic backup --retry-lock 10m --stdin --stdin-filename kassa.env --tag konfig --host kassa >/dev/null; then
+    date +%s > "$STATUS_DIR/konfig-success"
+  else
+    log "FEHLER: Konfiguration konnte nicht gesichert werden"
+  fi
+}
+
+# Einmal pro Woche nachsehen, ob das Repository heil ist und sich lesen lässt (Stichprobe der Daten)
+pruefen_falls_faellig() {
+  letzte=$(cat "$STATUS_DIR/last-check" 2>/dev/null || echo 0)
+  [ $(( $(date +%s) - letzte )) -lt $(( ${RESTIC_PRUEFUNG_TAGE:-7} * 86400 )) ] && return 0
+  log "Prüfe das Repository (Stichprobe) ..."
+  if restic check --retry-lock 10m --read-data-subset=5% >/dev/null 2>&1; then
+    date +%s > "$STATUS_DIR/last-check"
+    rm -f "$STATUS_DIR/check-failed"
+    log "Prüfung bestanden."
+  else
+    date +%s > "$STATUS_DIR/check-failed"
+    log "FEHLER: Prüfung des Repositorys fehlgeschlagen — nächster Versuch beim nächsten Lauf"
+  fi
+}
+
 backup_lauf() {
   # Holt eine beim Start gescheiterte Initialisierung nach
   repo_sicherstellen || true
+  # Vor den Daten: „latest" zeigt danach auf die Datensicherung
+  konfig_sichern
   log "Starte Backup von /data/db-backups + /data/dep-backups ..."
   # --retry-lock: eine gerade laufende Prüfung/Wiederherstellung von Hand bremst
   # den Lauf nur, statt ihn scheitern zu lassen
@@ -60,7 +121,8 @@ backup_lauf() {
       --keep-weekly  "${RESTIC_KEEP_WEEKLY:-8}" \
       --keep-monthly "${RESTIC_KEEP_MONTHLY:-84}" \
       --prune || log "WARN: restic forget/prune meldete einen Fehler"
-    date +%s > "$STATUS_DIR/last-success"   # Zeitstempel für den Healthcheck
+    date +%s > "$STATUS_DIR/last-success"   # Zeitstempel für Healthcheck und Backend
+    pruefen_falls_faellig
   else
     log "FEHLER: restic backup fehlgeschlagen"
   fi

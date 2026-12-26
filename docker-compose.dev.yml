@@ -16,6 +16,10 @@ services:
     environment:
       POSTGRES_PASSWORD: kassa
 
+  # Ohne eigene .env lauffähig bleiben (docker-compose.yml verlangt sie für die Sicherung außer Haus)
+  backup:
+    env_file: !reset []
+
   backend:
     environment:
       DATABASE_URL:      postgresql://kassa:kassa@postgres:5432/kassa

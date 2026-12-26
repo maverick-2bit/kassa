@@ -869,6 +869,8 @@ export type {
 // Serviceportal: Meldung der Box
 export {
   PortalBackupSchema,
+  PortalAusserHausSchema,
+  type PortalAusserHaus,
   PortalDruckerSchema,
   PortalKasseSchema,
   PortalBetriebSchema,

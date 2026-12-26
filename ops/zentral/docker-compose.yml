@@ -55,6 +55,7 @@ services:
       DB_BACKUP_DIR:     /data/db-backups
       DB_BACKUP_RETENTION: ${DB_BACKUP_RETENTION:-30}
       DEP_BACKUP_DIR:    /data/dep-backups
+      AUSSER_HAUS_STATUS_DIR: /data/backup-status
       FON_HERSTELLER_ID: ${FON_HERSTELLER_ID:-}
       # Serviceportal (leer = aus)
       PORTAL_URL:        ${PORTAL_URL:-}
@@ -73,6 +74,8 @@ services:
     volumes:
       - db_backups:/data/db-backups
       - dep_backups:/data/dep-backups
+      # Stand der Sicherung außer Haus (schreibt der Dienst „backup"), nur lesend
+      - backup_status:/data/backup-status:ro
     networks: [intern]
     healthcheck:
       test:         ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
@@ -128,6 +131,8 @@ services:
     entrypoint: ["/bin/sh", "/restic-backup.sh"]
     depends_on:
       - backend
+    # Alle Werte des Kunden: das Skript legt sie als „kassa.env" verschlüsselt mit in die Sicherung
+    env_file: kunden/${KUNDE}/.env
     environment:
       RESTIC_REPOSITORY:     ${RESTIC_REPOSITORY:-}
       RESTIC_PASSWORD:       ${RESTIC_PASSWORD:-}

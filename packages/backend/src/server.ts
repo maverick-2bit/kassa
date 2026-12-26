@@ -344,6 +344,8 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     dbBackupMaxStunden:  deps.config.DB_BACKUP_MAX_AGE_STUNDEN,
     depBackupMaxStunden: deps.config.DEP_BACKUP_MAX_AGE_STUNDEN,
     dbBackupDir:         deps.dbBackupDir,
+    ausserHausStatusDir:  deps.config.AUSSER_HAUS_STATUS_DIR,
+    ausserHausMaxStunden: deps.config.AUSSER_HAUS_MAX_AGE_STUNDEN,
     statfsFn:            deps.statfsFn,
   })
 

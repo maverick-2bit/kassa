@@ -6,7 +6,7 @@ import v8 from 'node:v8'
 import type { Db } from '../db/client.js'
 import { mandanten } from '../db/schema.js'
 import { istAktiverBetreiber } from '../auth/betreiber.js'
-import { holeBackupStatus, holeSpeicherStatus, type StatfsFn } from '../services/monitoring.service.js'
+import { holeAusserHausStatus, holeBackupStatus, holeSpeicherStatus, type StatfsFn } from '../services/monitoring.service.js'
 import { fuehreKeepAliveDurch, holeDruckerKeepAliveStatus } from '../services/drucker-keepalive.service.js'
 
 export interface MonitoringRouteOptions {
@@ -15,6 +15,9 @@ export interface MonitoringRouteOptions {
   monitoringToken?: string | undefined
   dbBackupMaxStunden:  number
   depBackupMaxStunden: number
+  /** Status-Marker der Sicherung außer Haus; leer = Installation ohne diesen Dienst. */
+  ausserHausStatusDir?: string | undefined
+  ausserHausMaxStunden?: number | undefined
   /** Sicherungsverzeichnis — Messpunkt für den freien Plattenplatz. */
   dbBackupDir: string
   /**
@@ -33,6 +36,7 @@ const require = createRequire(import.meta.url)
 const { version } = require('../../package.json') as { version: string }
 
 export const monitoringRoute: FastifyPluginAsync<MonitoringRouteOptions> = async (fastify, opts) => {
+  const ausserHausStatus = () => holeAusserHausStatus(opts.ausserHausStatusDir ?? '', opts.ausserHausMaxStunden ?? 26)
 
   // ── Externer Monitoring-Endpoint (token-geschützt, für Uptime-Monitore) ──────
   // 200 = gesund, 503 = degradiert (DB weg ODER eine Sicherung veraltet).
@@ -50,10 +54,12 @@ export const monitoringRoute: FastifyPluginAsync<MonitoringRouteOptions> = async
 
     const backups  = await holeBackupStatus(opts.db, opts.dbBackupMaxStunden, opts.depBackupMaxStunden)
     const speicher = await holeSpeicherStatus(opts.dbBackupDir, ...(opts.statfsFn ? [opts.statfsFn] : []))
+    const ausserHaus = await ausserHausStatus()
     // Nur 'kritisch' degradiert: bei 'knapp' soll gewarnt, aber nicht Alarm
     // ausgelöst werden. 'unbekannt' (Messung fehlgeschlagen) zählt als gesund —
     // ein kaputter Messpunkt ist kein Ausfall.
-    const gesund   = dbOk && backups.gesund && speicher.zustand !== 'kritisch'
+    // Außer Haus zählt nur 'veraltet' (lief und steht jetzt) — nicht eingerichtet ist kein Ausfall.
+    const gesund   = dbOk && backups.gesund && speicher.zustand !== 'kritisch' && ausserHaus?.zustand !== 'veraltet'
 
     return reply.status(gesund ? 200 : 503).send({
       status:    gesund ? 'ok' : 'degraded',
@@ -63,6 +69,7 @@ export const monitoringRoute: FastifyPluginAsync<MonitoringRouteOptions> = async
         db:        dbOk ? 'ok' : 'unreachable',
         dbBackup:  backups.dbBackup,
         depBackup: backups.depBackup,
+        ausserHaus,
         speicher,
       },
     })
@@ -139,6 +146,7 @@ export const monitoringRoute: FastifyPluginAsync<MonitoringRouteOptions> = async
         latenzMs: dbLatenzMs,
       },
       backups,
+      ausserHaus: await ausserHausStatus(),
       speicher,
       memory: {
         heapUsedMb:  toMb(mem.heapUsed),

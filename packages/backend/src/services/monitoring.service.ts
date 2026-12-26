@@ -3,8 +3,10 @@
  * Sicherungen (DB-Dump + DEP-Archiv) für Health-/Monitoring-Endpoints.
  */
 
-import { statfs } from 'node:fs/promises'
+import { readFile, stat, statfs } from 'node:fs/promises'
+import { join } from 'node:path'
 import { desc, eq } from 'drizzle-orm'
+import type { PortalAusserHaus } from '@kassa/shared'
 import type { Db } from '../db/client.js'
 import { dbSicherungen, depSicherungen } from '../db/schema.js'
 
@@ -61,6 +63,53 @@ export async function holeBackupStatus(
   const gesund = dbBackup.zustand !== 'veraltet' && depBackup.zustand !== 'veraltet'
 
   return { dbBackup, depBackup, gesund }
+}
+
+// ---------------------------------------------------------------------------
+// Sicherung außer Haus
+// ---------------------------------------------------------------------------
+
+/** Unix-Sekunden aus einem Marker; fehlt er oder steht Unsinn drin: null. */
+async function leseMarker(dir: string, name: string): Promise<Date | null> {
+  try {
+    const sek = Number((await readFile(join(dir, name), 'utf8')).trim())
+    return Number.isSafeInteger(sek) && sek > 0 ? new Date(sek * 1000) : null
+  } catch {
+    return null
+  }
+}
+
+/** Die Konfiguration geht bei jedem Lauf mit; hinkt sie so weit nach, zählt sie nicht mehr als dabei. */
+const KONFIG_NACHLAUF_MS = 48 * 3_600_000
+
+/**
+ * Stand der verschlüsselten Sicherung außer Haus — gelesen aus den Markern, die der Dienst „backup" schreibt
+ * (ops/backup/restic-backup.sh). null = diese Installation hat den Dienst nicht (z. B. Entwicklung): dann gibt es
+ * nichts zu sagen, statt „aus" zu behaupten.
+ */
+export async function holeAusserHausStatus(
+  statusDir: string,
+  maxStunden: number,
+  jetzt: Date = new Date(),
+): Promise<PortalAusserHaus | null> {
+  if (statusDir === '') return null
+  try { if (!(await stat(statusDir)).isDirectory()) return null } catch { return null }
+
+  const aus = await stat(join(statusDir, 'disabled')).then(() => true, () => false)
+  const [daten, konfig, geprueft, gescheitert] = await Promise.all([
+    leseMarker(statusDir, 'last-success'), leseMarker(statusDir, 'konfig-success'),
+    leseMarker(statusDir, 'last-check'),   leseMarker(statusDir, 'check-failed'),
+  ])
+  const alter = daten ? Math.max(0, jetzt.getTime() - daten.getTime()) / 3_600_000 : null
+
+  return {
+    zustand:         aus ? 'aus' : alter === null ? 'fehlt' : alter <= maxStunden ? 'ok' : 'veraltet',
+    letzteSicherung: daten?.toISOString() ?? null,
+    alterStunden:    alter === null ? null : Math.round(alter * 10) / 10,
+    schluesselDabei: konfig !== null && (daten === null || daten.getTime() - konfig.getTime() <= KONFIG_NACHLAUF_MS),
+    letztePruefung:  geprueft?.toISOString() ?? null,
+    pruefungFehlgeschlagen: gescheitert !== null,
+  }
 }
 
 // ---------------------------------------------------------------------------

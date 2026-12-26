@@ -1,0 +1,20 @@
+# Wächter bei Cloudflare — Anleitung: README.md
+name = "kassa-waechter"
+main = "waechter.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[triggers]
+# jede Minute prüfen; montags 8:00 UTC ein Lebenszeichen
+crons = ["* * * * *", "0 8 * * 1"]
+
+[[kv_namespaces]]
+binding = "STAND"
+id = "HIER_DIE_ID_AUS_SCHRITT_3"
+
+[vars]
+AUSFALL_NACH = "3"
+ERINNERUNG_STUNDEN = "4"
+NTFY_URL = "https://ntfy.sh"
+
+# Als Geheimnis setzen (wrangler secret put …), nicht hier eintragen: ZIELE, NTFY_TOPIC, NTFY_TOKEN

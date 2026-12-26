@@ -6,6 +6,9 @@
  * HTTP-Status (200 gesund / 503 degradiert), sowie den Admin-Monitoring-Block.
  */
 
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { FinanzOnlineClient } from '@kassa/rksv'
 import { dbSicherungen, depSicherungen } from '../../src/db/schema.js'
@@ -135,6 +138,32 @@ describe('Monitoring-Status (Integration, echtes PostgreSQL)', () => {
     expect(b.backups).toBeDefined()
     expect(b.backups.dbBackup).toBeDefined()
     expect(b.backups.depBackup).toBeDefined()
+  })
+
+  it('Sicherung außer Haus: nicht eingerichtet ist kein Ausfall, stehen geblieben schon (503)', async () => {
+    await resetSicherungen()
+    expect((await status()).json().checks.ausserHaus).toBeNull()
+    const dir = await mkdtemp(join(tmpdir(), 'monitoring-ausser-haus-'))
+    const mit = await buildTestServer(idb.db, { finanzOnlineClient: mockFoClient(), config: { AUSSER_HAUS_STATUS_DIR: dir } })
+    try {
+      const abfrage = () => mit.fastify.inject({ method: 'GET', url: `/api/monitoring/status?token=${TOKEN}` })
+      const vorStunden = (h: number) => String(Math.floor(Date.now() / 1000) - h * 3600)
+      await writeFile(join(dir, 'disabled'), '')
+      expect((await abfrage()).statusCode).toBe(200)
+      expect((await abfrage()).json().checks.ausserHaus.zustand).toBe('aus')
+      await rm(join(dir, 'disabled'))
+      await writeFile(join(dir, 'last-success'), vorStunden(2))
+      expect((await abfrage()).statusCode).toBe(200)
+      await writeFile(join(dir, 'last-success'), vorStunden(30))
+      const alt = await abfrage()
+      expect(alt.statusCode).toBe(503)
+      expect(alt.json().checks.ausserHaus.zustand).toBe('veraltet')
+      const admin = await mit.fastify.inject({ method: 'GET', url: '/api/admin/monitoring', headers: auth() })
+      expect(admin.json().ausserHaus.zustand).toBe('veraltet')
+    } finally {
+      await mit.close()
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 
   it('meldet den Plattenplatz in beiden Endpoints', async () => {

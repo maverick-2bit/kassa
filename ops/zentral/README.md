@@ -48,7 +48,8 @@ sh kunde.sh neu berta berta.kassa.example.at
 ```
 
 1. **`kunden/berta/.env` sofort an einem zweiten, sicheren Ort ablegen.** Darin steht `MASTER_PASSPHRASE`; ohne sie ist
-   jede Sicherung wertlos. Dort auch `FON_HERSTELLER_ID`, Sicherungsziel und SMTP eintragen, danach
+   jede Sicherung wertlos. (Sobald die Sicherung außer Haus läuft, liegt die Datei dort verschlüsselt mit; dann genügt
+   es, die vier `RESTIC_…`-Werte getrennt aufzubewahren.) Dort auch `FON_HERSTELLER_ID`, Sicherungsziel und SMTP eintragen, danach
    `sh kunde.sh start berta`.
 2. Einrichtung für die eigene Internet-Adresse öffnen, einrichten, wieder schließen:
    ```sh
@@ -104,7 +105,8 @@ Alte Images belegen Platz: `docker image ls 'kassa-zentral/*'`, nicht mehr gebra
 | Was | Wo |
 |---|---|
 | Nächtliche Datenbank- und DEP-Sicherung | im Stack des Kunden (wie vor Ort) |
-| Außer Haus, verschlüsselt | restic, je Kunde eigenes `RESTIC_REPOSITORY` in der `.env` |
+| Außer Haus, verschlüsselt, samt `.env` | restic, je Kunde eigenes `RESTIC_REPOSITORY` in der `.env` — **bei einem anderen Anbieter** ([Details](../DEPLOYMENT.md#6-backup--monitoring-dringend-empfohlen)) |
+| Ausfall des Servers melden | [Wächter](../waechter/README.md), ebenfalls bei einem anderen Anbieter |
 | Vor jedem Update und auf Wunsch | `kunden/<kunde>/sicherungen/` (`sh kunde.sh sicherung berta`) |
 
 ```sh

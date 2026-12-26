@@ -89,6 +89,26 @@ describe('Bewertung — Box', () => {
     ])
   })
 
+  it('Sicherung außer Haus: aus, nie gelungen, veraltet, ohne Schlüssel, Prüfung gescheitert', () => {
+    type Aussen = NonNullable<PortalMeldung['backups']['ausserHaus']>
+    const gut: Aussen = { zustand: 'ok', letzteSicherung: JETZT.toISOString(), alterStunden: 2, schluesselDabei: true, letztePruefung: null, pruefungFehlgeschlagen: false }
+    const mit = (o: Partial<Aussen>, umgebung = 'produktion') => {
+      const basis = meldung({}, { kassen: [kasse({ umgebung })] })
+      return meldung({ backups: { ...basis.backups, ausserHaus: { ...gut, ...o } } }, { kassen: [kasse({ umgebung })] })
+    }
+    expect(bewerte(mit({}))).toEqual({ status: 'ok', gruende: [] })
+    expect(codes(mit({ zustand: 'aus', schluesselDabei: false }))).toEqual(['warnung:backup-ausser-haus'])
+    // Eine reine Test-Installation braucht keine: Hinweis, aber kein Alarm
+    expect(bewerte(mit({ zustand: 'aus' }, 'test')).status).toBe('ok')
+    expect(codes(mit({ zustand: 'aus' }, 'test'))).toEqual(['info:backup-ausser-haus'])
+    expect(codes(mit({ zustand: 'fehlt', letzteSicherung: null, alterStunden: null, schluesselDabei: false }))).toEqual(['warnung:backup-ausser-haus'])
+    expect(bewerte(mit({ zustand: 'veraltet', alterStunden: 52 })).gruende[0]!.text).toBe('Sicherung außer Haus veraltet (zuletzt vor 2 Tagen).')
+    expect(codes(mit({ schluesselDabei: false }))).toEqual(['warnung:backup-schluessel'])
+    expect(codes(mit({ pruefungFehlgeschlagen: true }))).toEqual(['warnung:backup-pruefung'])
+    // Ältere Boxen melden nichts dazu
+    expect(bewerte(meldung())).toEqual({ status: 'ok', gruende: [] })
+  })
+
   it('Speicher: kritisch, knapp, unbekannt (nur Info)', () => {
     const speicher = (zustand: PortalMeldung['speicher']['zustand'], freiGb: number | null) =>
       meldung({ speicher: { zustand, gesamtGb: 100, freiGb, freiProzent: freiGb } })
