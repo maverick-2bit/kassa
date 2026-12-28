@@ -16,18 +16,23 @@ kostenlose Tarif reicht), prüft jede Minute und schickt eine Push-Nachricht auf
 1. **Handy:** App [ntfy](https://ntfy.sh) installieren und ein Thema mit langem, zufälligem Namen abonnieren, z. B.
    `kassa-` und 24 zufällige Zeichen. Wer den Namen kennt, liest mit und kann Nachrichten schicken — wie ein Passwort
    behandeln. In den Nachrichten stehen nur die Namen aus `ZIELE`, keine Adressen.
-2. In diesem Ordner anmelden: `npx wrangler login`
-3. Speicher für den letzten Stand anlegen: `npx wrangler kv namespace create STAND` — die ausgegebene `id` in
-   `wrangler.toml` eintragen.
-4. Geheimnisse setzen (der Befehl fragt nach dem Wert):
+2. Anmelden: `npx wrangler login`. In `wrangler.toml` steht das Konto (`account_id`); für ein anderes Konto anpassen.
+   Der kostenlose Tarif erlaubt fünf Zeitpläne je Konto, der Wächter braucht einen.
+3. Nur in einem neuen Konto: Speicher für den letzten Stand anlegen (`npx wrangler kv namespace create kassa-waechter-stand`)
+   und die ausgegebene `id` in `wrangler.toml` eintragen.
+4. Geheimnisse setzen (der Befehl fragt nach dem Wert) und starten:
    ```sh
    npx wrangler secret put NTFY_TOPIC
    npx wrangler secret put ZIELE
+   npx wrangler deploy
    ```
    `ZIELE` ist eine Zeile:
    `[{"name":"Serviceportal","url":"https://service.example.at/api/health"},{"name":"Kassa-Server","url":"https://kasse.kunde.example.at/api/health"}]`
-5. Starten: `npx wrangler deploy`
-6. **Probe:** In `ZIELE` vorübergehend eine Adresse eintragen, die es nicht gibt. Nach rund drei Minuten muss das Handy
-   läuten. Danach die richtigen Ziele wieder setzen.
+5. **Probe:** In `ZIELE` ein weiteres Ziel „Probealarm" mit einer Adresse eintragen, die es nicht gibt. Nach rund drei
+   Minuten muss das Handy läuten (beim allerersten Start erst nach bis zu 15 Minuten: Cloudflare braucht so lange, bis
+   der Zeitplan anläuft). Danach das Ziel wieder herausnehmen.
+
+**Neue Kassa überwachen:** `ZIELE` mit dem zusätzlichen Eintrag neu setzen. Es geht nur, was aus dem Internet erreichbar
+ist; Kassen beim Kunden vor Ort überwacht das Serviceportal.
 
 Tests: `node --test`

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bewerte, durchlauf, dauerText, lebenszeichen, leseZiele, pruefeZiel } from './waechter.js'
+import waechter, { bewerte, durchlauf, dauerText, istWochenminute, lebenszeichen, leseZiele, pruefeZiel } from './waechter.js'
 
 const MIN = 60_000
 const H = 60 * MIN
@@ -109,6 +109,20 @@ test('Lebenszeichen nennt, was gerade ausgefallen ist', async () => {
   for (let m = 0; m < 3; m++) await u.lauf(m)
   await lebenszeichen(u.env, u.fetch)
   assert.equal(u.nachrichten.at(-1).message, 'Ausgefallen: Kassa-Server.')
+})
+
+test('das Lebenszeichen kommt genau einmal pro Woche, und zwar über den Minutentakt', async () => {
+  let n = 0
+  for (let m = 0; m < 7 * 24 * 60; m++) if (istWochenminute(T0 + m * MIN)) n++
+  assert.equal(n, 1)
+  const u = aufbau()
+  const echt = globalThis.fetch
+  globalThis.fetch = u.fetch
+  try {
+    await waechter.scheduled({ scheduledTime: Date.UTC(2026, 11, 28, 8, 0) }, u.env)
+    await waechter.scheduled({ scheduledTime: Date.UTC(2026, 11, 28, 8, 1) }, u.env)
+  } finally { globalThis.fetch = echt }
+  assert.deepEqual(u.titel(), ['Wächter läuft'])
 })
 
 test('falsche Einstellungen fallen sofort auf', () => {

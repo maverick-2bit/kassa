@@ -115,10 +115,15 @@ export async function lebenszeichen(env, fetchFn = fetch) {
   }, fetchFn)
 }
 
-export const WOCHEN_CRON = '0 8 * * 1'
+/** Montag 8:00 UTC. Kein eigener Zeitplan: der kostenlose Tarif erlaubt nur fünf je Konto. */
+export function istWochenminute(zeit) {
+  const d = new Date(zeit)
+  return d.getUTCDay() === 1 && d.getUTCHours() === 8 && d.getUTCMinutes() === 0
+}
 
 export default {
   async scheduled(ereignis, env) {
-    await (ereignis.cron === WOCHEN_CRON ? lebenszeichen(env) : durchlauf(env, ereignis.scheduledTime))
+    await durchlauf(env, ereignis.scheduledTime)
+    if (istWochenminute(ereignis.scheduledTime)) await lebenszeichen(env)
   },
 }

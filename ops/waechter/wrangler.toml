@@ -3,14 +3,15 @@ name = "kassa-waechter"
 main = "waechter.js"
 compatibility_date = "2026-12-01"
 workers_dev = false
+account_id = "f1c8788eb10870b12ac498a71b81d1f3" # s/e smarte events OG
 
 [triggers]
-# jede Minute prüfen; montags 8:00 UTC ein Lebenszeichen
-crons = ["* * * * *", "0 8 * * 1"]
+# jede Minute prüfen (montags 8:00 UTC auch das Lebenszeichen) — ein Eintrag, weil gratis nur fünf je Konto erlaubt sind
+crons = ["* * * * *"]
 
 [[kv_namespaces]]
 binding = "STAND"
-id = "HIER_DIE_ID_AUS_SCHRITT_3"
+id = "96e4b826a1704e47862d754a0ce300a6"
 
 [vars]
 AUSFALL_NACH = "3"
