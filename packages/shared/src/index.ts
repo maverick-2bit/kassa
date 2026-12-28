@@ -856,18 +856,21 @@ export {
   SammelrechnungInputSchema,
   SammelrechnungResponseSchema,
   SammelrechnungStornoSchema,
+  SammelrechnungKorrekturSchema,
   SammelrechnungFreigabeSchema,
 } from './schemas/lieferschein.js'
 export type {
   LiferscheinStatus,
   LiferscheinInput,
   LiferscheinUpdate,
+  LiferscheinInhalt,
   LiferscheinResponse,
   SerialZuweisung,
   LieferMenge,
   SammelrechnungInput,
   SammelrechnungResponse,
   SammelrechnungStorno,
+  SammelrechnungKorrektur,
   SammelrechnungFreigabe,
   SammelrechnungFreigabeErgebnis,
 } from './schemas/lieferschein.js'
@@ -1019,6 +1022,7 @@ export type {
   OffenerPostenStatus,
   OffenerPostenInput,
   OffenerPostenZahlung,
+  Zahlungseingang,
   OffenerPostenResponse,
 } from './schemas/offenerPosten.js'
 

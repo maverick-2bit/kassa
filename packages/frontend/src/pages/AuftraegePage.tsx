@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import type { AuftragResponse, KundenauftragStatus, SerialZuweisung } from '@kassa/shared'
+import type { AuftragResponse, KundenauftragStatus, LiferscheinResponse, SerialZuweisung } from '@kassa/shared'
 import { einzelbetrag, formatBelegnummer, formatMenge, istNettobeleg, KUNDENAUFTRAG_STATUS_LABELS } from '@kassa/shared'
 import { artikelApi, auftragApi, lieferscheinApi } from '../lib/api'
 import { fehlerText } from '../lib/fehler'
@@ -128,6 +128,7 @@ function AuftragDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const [fehler,   setFehler]   = useState<string | null>(null)
   const [aendern,  setAendern]  = useState(false)
   const [ausgabe,  setAusgabe]  = useState<Auftragsbeleg | null>(null)
+  const [lsAendern, setLsAendern] = useState<LiferscheinResponse | null>(null)
 
   // Vorschlag: alles, was noch offen ist — neu, sobald sich der Lieferstand ändert
   const stand = a ? JSON.stringify([a.positionen.map(p => p.menge), a.geliefert]) : ''
@@ -171,7 +172,7 @@ function AuftragDetail({ id, onClose }: { id: string; onClose: () => void }) {
 
   return (
     <>
-      <Modal open={!serial && !aendern && !ausgabe} onClose={onClose} size="lg" title={a ? `Auftrag ${formatBelegnummer('auftrag', a.nummer)}` : 'Auftrag'}>
+      <Modal open={!serial && !aendern && !ausgabe && !lsAendern} onClose={onClose} size="lg" title={a ? `Auftrag ${formatBelegnummer('auftrag', a.nummer)}` : 'Auftrag'}>
         {!a ? <p className="py-6 text-center text-sm text-ink-subtle">{abfrage.isError ? fehlerText(abfrage.error) : 'Wird geladen…'}</p> : (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -238,6 +239,13 @@ function AuftragDetail({ id, onClose }: { id: string; onClose: () => void }) {
                       <span className="text-xs text-ink-muted">{l.status === 'offen' ? 'noch nicht verrechnet' : l.status === 'storniert' ? 'storniert' : 'verrechnet'}</span>
                       <span className="ml-auto flex gap-3 text-xs">
                         {l.status === 'offen' && (
+                          <button type="button" className="text-brand-600 hover:underline"
+                                  onClick={async () => {
+                                    setFehler(null)
+                                    try { setLsAendern(await lieferscheinApi.get(l.id)) } catch (err) { setFehler(fehlerText(err)) }
+                                  }}>✎ Bearbeiten</button>
+                        )}
+                        {l.status === 'offen' && (
                           <button type="button" className="text-red-600 hover:underline" disabled={storno.isPending} onClick={() => storno.mutate(l)}>Stornieren</button>
                         )}
                         <button type="button" className="text-brand-600 hover:underline"
@@ -293,6 +301,7 @@ function AuftragDetail({ id, onClose }: { id: string; onClose: () => void }) {
         />
       )}
       {a && <BelegErfassenDialog art={aendern ? 'auftrag' : null} auftrag={a} onClose={() => setAendern(false)} onFertig={neuLaden} />}
+      <BelegErfassenDialog art={lsAendern ? 'lieferschein' : null} {...(lsAendern ? { lieferschein: lsAendern } : {})} onClose={() => setLsAendern(null)} onFertig={neuLaden} />
       <BelegAusgabe eintrag={ausgabe} onClose={() => setAusgabe(null)} />
     </>
   )

@@ -771,8 +771,8 @@ test('Offene Posten: Zahlung erfassen begleicht den Posten', async ({ page, requ
   await expect(page.getByText('E2E-Kredit-Kunde').first()).toBeVisible({ timeout: 10_000 })
 
   // Zahlung erfassen → Modal (Betrag ist auf den Restbetrag vorbelegt) → bestätigen
-  await page.getByRole('button', { name: 'Zahlung', exact: true }).first().click()
-  await page.getByRole('button', { name: 'Zahlung erfassen' }).click()
+  await page.getByRole('button', { name: 'Bezahlt …' }).first().click()
+  await page.getByRole('button', { name: 'Als bezahlt markieren' }).click()
 
   // Posten ist beglichen (Restbetrag 0)
   await expect.poll(async () => {

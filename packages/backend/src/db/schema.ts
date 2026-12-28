@@ -622,6 +622,8 @@ export const sammelrechnungen = pgTable('sammelrechnungen', {
 
   /** IDs der enthaltenen Lieferscheine (als JSON-Array) */
   lieferscheinIds: jsonb('lieferschein_ids').notNull(),
+  /** Inhalt einer stornierten Rechnung, abgelegt vor der ersten Korrektur ihrer Lieferscheine; null = unverändert */
+  lieferscheineSnapshot: jsonb('lieferscheine_snapshot'),
 
   gesamtbetragCent: integer('gesamtbetrag_cent').notNull(),
 
@@ -758,6 +760,8 @@ export const offenePosten = pgTable('offene_posten', {
   betragCent:  integer('betrag_cent').notNull(),
   /** Bereits bezahlter Betrag in Cent */
   bezahltCent: integer('bezahlt_cent').notNull().default(0),
+  /** Einzelne Zahlungen mit Tag des Eingangs ([{ datum, betragCent }]); ältere Zahlungen stehen nur in bezahlt_cent */
+  zahlungen:   jsonb('zahlungen').notNull().default([]),
 
   notiz: text('notiz'),
 

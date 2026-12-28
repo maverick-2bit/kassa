@@ -15,6 +15,9 @@ export interface Zeile {
   preis:       string
   rabatt:      string
   mwstSatz:    MwStSatz
+  /** Bezug zur Auftragsposition und Nummern eines bestehenden Lieferscheins */
+  auftragPos?:    number
+  seriennummern?: string[]
 }
 
 let zaehler = 0
@@ -47,6 +50,7 @@ export function zeileZuPosition(z: Zeile, netto: boolean): AngebotPosition | str
     ...(z.zusatz.trim()  ? { zusatz: z.zusatz.trim() }   : {}),
     ...(z.artikelId      ? { artikelId: z.artikelId }     : {}),
     ...(z.artikelnummer  ? { artikelnummer: z.artikelnummer } : {}),
+    ...(z.auftragPos !== undefined ? { auftragPos: z.auftragPos } : {}),
   }
 }
 
@@ -57,6 +61,8 @@ export function positionZuZeile(p: AngebotPosition): Zeile {
     ...(p.artikelnummer ? { artikelnummer: p.artikelnummer } : {}),
     bezeichnung: p.bezeichnung, zusatz: p.zusatz ?? '', menge: formatMenge(p.menge), einheit: p.einheit ?? '',
     preis: (einzelpreis(p) / 100).toFixed(2).replace('.', ','), rabatt: p.rabattProzent ? formatMenge(p.rabattProzent) : '', mwstSatz: p.mwstSatz,
+    ...(p.auftragPos !== undefined ? { auftragPos: p.auftragPos } : {}),
+    seriennummern: p.seriennummern ?? [],
   }
 }
 

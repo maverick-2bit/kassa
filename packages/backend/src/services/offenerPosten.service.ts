@@ -1,13 +1,15 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, ne, sql } from 'drizzle-orm'
 import type {
   KundeSnapshot,
   OffenerPostenInput,
   OffenerPostenResponse,
   OffenerPostenStatus,
   OffenerPostenZahlung,
+  Zahlungseingang,
 } from '@kassa/shared'
 import type { Db } from '../db/client.js'
-import { belege, kunden, offenePosten, sammelrechnungen } from '../db/schema.js'
+import { belege, kunden, mandanten, offenePosten, sammelrechnungen } from '../db/schema.js'
+import { wienJetzt } from './auto-abschluss.service.js'
 
 type DbOrTx = Db | Parameters<Parameters<Db['transaction']>[0]>[0]
 
@@ -21,13 +23,23 @@ export class OffenerPostenError extends Error {
 // DTO-Mapping
 // ---------------------------------------------------------------------------
 
-type OpRow = Omit<typeof offenePosten.$inferSelect, 'sammelrechnungId'> & {
+type OpRow = typeof offenePosten.$inferSelect & {
   belegNummer: number | null
   sammelrechnungNummer: number | null
+  rechnungDatum:    Date | null
+  zahlungszielTage: number | null
+}
+
+/** Rechnungsdatum (Wien) + Zahlungsziel */
+function faelligAm(row: OpRow): string | null {
+  if (!row.rechnungDatum || row.zahlungszielTage === null) return null
+  const tag = Date.parse(`${wienJetzt(row.rechnungDatum).datum}T00:00:00Z`)
+  return new Date(tag + row.zahlungszielTage * 86_400_000).toISOString().slice(0, 10)
 }
 
 function toDto(row: OpRow): OffenerPostenResponse {
   const restCent = Math.max(0, row.betragCent - row.bezahltCent)
+  const faellig  = faelligAm(row)
   return {
     id:          row.id,
     nummer:      row.nummer,
@@ -38,6 +50,9 @@ function toDto(row: OpRow): OffenerPostenResponse {
     ...(row.belegId     ? { belegId: row.belegId }           : {}),
     ...(row.belegNummer ? { belegNummer: row.belegNummer }   : {}),
     ...(row.sammelrechnungNummer != null ? { sammelrechnungNummer: row.sammelrechnungNummer } : {}),
+    ...(row.sammelrechnungId ? { sammelrechnungId: row.sammelrechnungId } : {}),
+    ...(faellig ? { faelligAm: faellig } : {}),
+    zahlungen:   (row.zahlungen as Zahlungseingang[] | null) ?? [],
     betragCent:  row.betragCent,
     bezahltCent: row.bezahltCent,
     restCent,
@@ -51,34 +66,28 @@ function toDto(row: OpRow): OffenerPostenResponse {
 // Abfragen
 // ---------------------------------------------------------------------------
 
+const opSpalten = {
+  ...getTableColumns(offenePosten),
+  belegNummer:          belege.belegNummer,
+  sammelrechnungNummer: sammelrechnungen.nummer,
+  rechnungDatum:        sammelrechnungen.datum,
+  zahlungszielTage:     sql<number | null>`COALESCE(${sammelrechnungen.zahlungszielTage}, ${mandanten.rechnungZahlungszielTage})`,
+}
+
 async function listeQuery(
   db:        Db,
   mandantId: string,
-  opts: { kundeId?: string; status?: OffenerPostenStatus; limit?: number } = {},
+  opts: { kundeId?: string; status?: OffenerPostenStatus | 'unbezahlt'; limit?: number } = {},
 ): Promise<OpRow[]> {
   const conditions = [eq(offenePosten.mandantId, mandantId)]
   if (opts.kundeId) conditions.push(eq(offenePosten.kundeId, opts.kundeId))
-  if (opts.status)  conditions.push(eq(offenePosten.status,  opts.status))
+  if (opts.status === 'unbezahlt') conditions.push(ne(offenePosten.status, 'bezahlt'))
+  else if (opts.status)            conditions.push(eq(offenePosten.status, opts.status))
 
   const rows = await db
-    .select({
-      id:            offenePosten.id,
-      mandantId:     offenePosten.mandantId,
-      nummer:        offenePosten.nummer,
-      datum:         offenePosten.datum,
-      status:        offenePosten.status,
-      kundeId:       offenePosten.kundeId,
-      kundeSnapshot: offenePosten.kundeSnapshot,
-      belegId:       offenePosten.belegId,
-      belegNummer:   belege.belegNummer,
-      sammelrechnungNummer: sammelrechnungen.nummer,
-      betragCent:    offenePosten.betragCent,
-      bezahltCent:   offenePosten.bezahltCent,
-      notiz:         offenePosten.notiz,
-      createdAt:     offenePosten.createdAt,
-      updatedAt:     offenePosten.updatedAt,
-    })
+    .select(opSpalten)
     .from(offenePosten)
+    .innerJoin(mandanten, eq(offenePosten.mandantId, mandanten.id))
     .leftJoin(belege, eq(offenePosten.belegId, belege.id))
     .leftJoin(sammelrechnungen, eq(offenePosten.sammelrechnungId, sammelrechnungen.id))
     .where(and(...conditions))
@@ -95,7 +104,7 @@ async function listeQuery(
 export async function listeOffenePosten(
   db:        Db,
   mandantId: string,
-  opts: { kundeId?: string; status?: OffenerPostenStatus; limit?: number } = {},
+  opts: { kundeId?: string; status?: OffenerPostenStatus | 'unbezahlt'; limit?: number } = {},
 ): Promise<OffenerPostenResponse[]> {
   const rows = await listeQuery(db, mandantId, opts)
   return rows.map(toDto)
@@ -107,24 +116,9 @@ export async function holeOffenerPosten(
   mandantId: string,
 ): Promise<OffenerPostenResponse> {
   const rows = await db
-    .select({
-      id:            offenePosten.id,
-      mandantId:     offenePosten.mandantId,
-      nummer:        offenePosten.nummer,
-      datum:         offenePosten.datum,
-      status:        offenePosten.status,
-      kundeId:       offenePosten.kundeId,
-      kundeSnapshot: offenePosten.kundeSnapshot,
-      belegId:       offenePosten.belegId,
-      belegNummer:   belege.belegNummer,
-      sammelrechnungNummer: sammelrechnungen.nummer,
-      betragCent:    offenePosten.betragCent,
-      bezahltCent:   offenePosten.bezahltCent,
-      notiz:         offenePosten.notiz,
-      createdAt:     offenePosten.createdAt,
-      updatedAt:     offenePosten.updatedAt,
-    })
+    .select(opSpalten)
     .from(offenePosten)
+    .innerJoin(mandanten, eq(offenePosten.mandantId, mandanten.id))
     .leftJoin(belege, eq(offenePosten.belegId, belege.id))
     .leftJoin(sammelrechnungen, eq(offenePosten.sammelrechnungId, sammelrechnungen.id))
     .where(and(eq(offenePosten.id, id), eq(offenePosten.mandantId, mandantId)))
@@ -192,43 +186,59 @@ export async function erstelleOffenerPosten(
   return holeOffenerPosten(db, row.id, mandantId)
 }
 
+/** Posten sperren und laden — zwei gleichzeitige Buchungen dürfen sich nicht überschreiben */
+async function sperrePosten(tx: DbOrTx, id: string, mandantId: string) {
+  const [op] = await tx.select().from(offenePosten)
+    .where(and(eq(offenePosten.id, id), eq(offenePosten.mandantId, mandantId))).for('update').limit(1)
+  if (!op) throw new OffenerPostenError(404, 'Offener Posten nicht gefunden')
+  return { op, zahlungen: (op.zahlungen as Zahlungseingang[] | null) ?? [] }
+}
+
 export async function erfasseZahlung(
   db:        Db,
   id:        string,
   mandantId: string,
   input:     OffenerPostenZahlung,
 ): Promise<OffenerPostenResponse> {
-  // Aktuellen Stand laden
-  const [current] = await db
-    .select()
-    .from(offenePosten)
-    .where(and(eq(offenePosten.id, id), eq(offenePosten.mandantId, mandantId)))
-    .limit(1)
+  const heute = wienJetzt(new Date()).datum
+  const datum = input.datum ?? heute
+  if (datum > heute) throw new OffenerPostenError(400, 'Der Zahlungseingang kann nicht in der Zukunft liegen')
 
-  if (!current) throw new OffenerPostenError(404, 'Offener Posten nicht gefunden')
-  if (current.status === 'bezahlt') throw new OffenerPostenError(400, 'Dieser Posten ist bereits vollständig bezahlt')
+  return db.transaction(async (tx) => {
+    const { op, zahlungen } = await sperrePosten(tx, id, mandantId)
+    if (op.status === 'bezahlt') throw new OffenerPostenError(400, 'Dieser Posten ist bereits vollständig bezahlt')
 
-  const neuBezahlt = current.bezahltCent + input.zahlungCent
-  if (neuBezahlt > current.betragCent) {
-    throw new OffenerPostenError(400, `Zahlung (${(input.zahlungCent / 100).toFixed(2)} €) übersteigt den Restbetrag (${((current.betragCent - current.bezahltCent) / 100).toFixed(2)} €)`)
-  }
-
-  const neuerStatus: OffenerPostenStatus =
-    neuBezahlt >= current.betragCent ? 'bezahlt' : 'teilbezahlt'
-
-  const [updated] = await db
-    .update(offenePosten)
-    .set({
+    const neuBezahlt = op.bezahltCent + input.zahlungCent
+    if (neuBezahlt > op.betragCent) {
+      throw new OffenerPostenError(400, `Zahlung (${(input.zahlungCent / 100).toFixed(2)} €) übersteigt den Restbetrag (${((op.betragCent - op.bezahltCent) / 100).toFixed(2)} €)`)
+    }
+    const status: OffenerPostenStatus = neuBezahlt >= op.betragCent ? 'bezahlt' : 'teilbezahlt'
+    await tx.update(offenePosten).set({
       bezahltCent: neuBezahlt,
-      status:      neuerStatus,
+      status,
+      zahlungen:   [...zahlungen, { datum, betragCent: input.zahlungCent }],
       ...(input.notiz !== undefined && { notiz: input.notiz || null }),
       updatedAt:   new Date(),
-    })
-    .where(and(eq(offenePosten.id, id), eq(offenePosten.mandantId, mandantId)))
-    .returning()
+    }).where(eq(offenePosten.id, id))
+    return holeOffenerPosten(tx, id, mandantId)
+  })
+}
 
-  if (!updated) throw new OffenerPostenError(500, 'Zahlung konnte nicht erfasst werden')
-  return holeOffenerPosten(db, updated.id, mandantId)
+/** Irrtümlich erfasst: die letzte Zahlung zurücknehmen (ältere ohne Datum nur gemeinsam) */
+export async function nimmZahlungZurueck(db: Db, id: string, mandantId: string): Promise<OffenerPostenResponse> {
+  return db.transaction(async (tx) => {
+    const { op, zahlungen } = await sperrePosten(tx, id, mandantId)
+    if (op.bezahltCent <= 0) throw new OffenerPostenError(409, 'Zu diesem Posten ist keine Zahlung erfasst')
+    const letzte      = zahlungen.at(-1)
+    const bezahltCent = letzte ? Math.max(0, op.bezahltCent - letzte.betragCent) : 0
+    await tx.update(offenePosten).set({
+      bezahltCent,
+      status:    bezahltCent > 0 ? 'teilbezahlt' : 'offen',
+      zahlungen: zahlungen.slice(0, -1),
+      updatedAt: new Date(),
+    }).where(eq(offenePosten.id, id))
+    return holeOffenerPosten(tx, id, mandantId)
+  })
 }
 
 // ---------------------------------------------------------------------------

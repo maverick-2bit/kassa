@@ -74,7 +74,7 @@ export async function sucheAuftragsbelege(db: Db, mandantId: string, q: string):
       FROM sammelrechnungen b WHERE b.mandant_id = ${mandantId}
         AND (${nr('rechnung', nummer)} OR ${nr('storno', sql`b.storno_nummer`)} OR ${kundeTreffer(m)}
           OR EXISTS (SELECT 1 FROM lieferscheine l WHERE l.mandant_id = b.mandant_id AND b.lieferschein_ids ? l.id::text
-                       AND (${nr('lieferschein', sql`l.nummer`)} OR ${positionsTreffer(sql`l.positionen`, m)})))
+                       AND (${nr('lieferschein', sql`l.nummer`)} OR ${positionsTreffer(sql`COALESCE((SELECT s->'positionen' FROM jsonb_array_elements(b.lieferscheine_snapshot) s WHERE s->>'id' = l.id::text), l.positionen)`, m)})))
       ORDER BY b.datum DESC LIMIT ${JE_ART}`),
   ])
 

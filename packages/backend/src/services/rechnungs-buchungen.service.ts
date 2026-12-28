@@ -18,6 +18,7 @@ import {
   type AngebotPosition,
   type BerichtRechnungen,
   type KundeSnapshot,
+  type LiferscheinResponse,
   type MwStZeile,
   type RechnungsBuchung,
 } from '@kassa/shared'
@@ -74,7 +75,9 @@ export async function holeRechnungsBuchungen(
     const ls = (r.lieferscheinIds as string[]).flatMap(id => lsNachId.get(id) ?? []).sort((a, b) => a.nummer - b.nummer)
     if (!ls[0] || !erlaubt.has(ls[0].kasseId)) continue
 
-    const mwst  = steuerJeSatz(ls.flatMap(l => l.positionen as AngebotPosition[]))
+    // Nach dem Storno korrigierte Lieferscheine: gebucht bleibt, was auf der stornierten Rechnung stand
+    const inhalt = (r.lieferscheineSnapshot as LiferscheinResponse[] | null) ?? ls
+    const mwst  = steuerJeSatz(inhalt.flatMap(l => l.positionen as AngebotPosition[]))
     const kunde = (r.kundeSnapshot as KundeSnapshot | null)?.bezeichnung
     const basis = kunde ? { kunde } : {}
 

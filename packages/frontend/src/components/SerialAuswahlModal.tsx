@@ -16,6 +16,8 @@ export interface SerialPos {
   bezeichnung:   string
   menge:         number
   artikelId:     string
+  /** Schon zugewiesene Nummern (Lieferschein ändern) */
+  vorgabe?:      string[]
 }
 
 export function SerialAuswahlModal({
@@ -39,7 +41,8 @@ export function SerialAuswahlModal({
   erfassen?:     boolean
   fehler?:       string
 }) {
-  const [auswahl, setAuswahl] = useState<Record<number, string[]>>({})
+  const [auswahl, setAuswahl] = useState<Record<number, string[]>>(() =>
+    Object.fromEntries(positionen.flatMap(p => (p.vorgabe ? [[p.positionIndex, p.vorgabe]] : []))))
 
   const setPos = (idx: number, serials: string[]) => setAuswahl(prev => ({ ...prev, [idx]: serials }))
 
@@ -92,7 +95,8 @@ function PositionPicker({
     queryKey: ['seriennummern', pos.artikelId, 'verfuegbar'],
     queryFn:  () => seriennummerApi.list({ artikelId: pos.artikelId, status: 'verfuegbar' }),
   })
-  const frei = query.data ?? []
+  // Eigene Nummern des Lieferscheins sind am Server noch verkauft, hier aber weiter wählbar
+  const frei = [...new Set([...(pos.vorgabe ?? []), ...(query.data ?? []).map(s => s.seriennummer)])]
 
   const toggle = (sn: string) => {
     if (gewaehlt.includes(sn)) { onChange(gewaehlt.filter(x => x !== sn)); return }
@@ -113,7 +117,7 @@ function PositionPicker({
     onChange([...gewaehlt, ...neu])
     setEingabe('')
   }
-  const imPool = new Set(frei.map(s => s.seriennummer))
+  const imPool = new Set(frei)
   const getippt = gewaehlt.filter(sn => !imPool.has(sn))
 
   return (
@@ -157,18 +161,18 @@ function PositionPicker({
         <p className="text-xs text-red-600">Keine freien Seriennummern im Pool — bitte zuerst im Wareneingang erfassen.</p>
       ) : (
         <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
-          {frei.map(s => (
+          {frei.map(sn => (
             <button
-              key={s.id}
+              key={sn}
               type="button"
-              onClick={() => toggle(s.seriennummer)}
+              onClick={() => toggle(sn)}
               className={`px-2.5 py-1 rounded-md border text-xs font-mono transition ${
-                gewaehlt.includes(s.seriennummer)
+                gewaehlt.includes(sn)
                   ? 'bg-brand-600 border-brand-600 text-white'
                   : 'border-line-strong text-ink hover:border-brand-400'
               }`}
             >
-              {s.seriennummer}
+              {sn}
             </button>
           ))}
         </div>

@@ -10,6 +10,7 @@ import {
   holeOffenerPosten,
   erstelleOffenerPosten,
   erfasseZahlung,
+  nimmZahlungZurueck,
   offenePostenStatistik,
   OffenerPostenError,
 } from '../services/offenerPosten.service.js'
@@ -23,11 +24,11 @@ export const offenerPostenRoute: FastifyPluginAsync<OffenerPostenRouteOptions> =
   fastify.get('/offene-posten', auth, async (request, reply) => {
     const q        = request.query as Record<string, string>
     const kundeId  = uuidQuery(q, 'kundeId')
-    const status   = q['status']   as OffenerPostenStatus | undefined
+    const status   = q['status']   as OffenerPostenStatus | 'unbezahlt' | undefined
     const liste    = await listeOffenePosten(opts.db, request.user.mandantId, {
       ...(kundeId ? { kundeId } : {}),
       ...(status  ? { status  } : {}),
-      limit: q['limit'] ? parseInt(q['limit'], 10) : 500,
+      limit: q['limit'] ? parseInt(q['limit'], 10) : status === 'unbezahlt' ? 5000 : 500,
     })
     return reply.send(liste)
   })
@@ -65,6 +66,16 @@ export const offenerPostenRoute: FastifyPluginAsync<OffenerPostenRouteOptions> =
     if (!parsed.success) return reply.status(400).send({ fehler: parsed.error.issues })
     try {
       return reply.send(await erfasseZahlung(opts.db, id, request.user.mandantId, parsed.data))
+    } catch (err) {
+      if (err instanceof OffenerPostenError) return reply.status(err.httpStatus).send({ fehler: err.message })
+      throw err
+    }
+  })
+
+  fastify.post('/offene-posten/:id/zahlung/zuruecknehmen', auth, async (request, reply) => {
+    const id = uuidParam(request.params)
+    try {
+      return reply.send(await nimmZahlungZurueck(opts.db, id, request.user.mandantId))
     } catch (err) {
       if (err instanceof OffenerPostenError) return reply.status(err.httpStatus).send({ fehler: err.message })
       throw err

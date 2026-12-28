@@ -27,9 +27,18 @@ export const OffenerPostenInputSchema = z.object({
 })
 export type OffenerPostenInput = z.infer<typeof OffenerPostenInputSchema>
 
+/** Eine erfasste Zahlung mit dem Tag des Eingangs (YYYY-MM-DD) */
+export const ZahlungseingangSchema = z.object({
+  datum:      z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  betragCent: z.number().int(),
+})
+export type Zahlungseingang = z.infer<typeof ZahlungseingangSchema>
+
 /** Zahlung auf einen Offenen Posten */
 export const OffenerPostenZahlungSchema = z.object({
   zahlungCent: z.number().int().positive(),
+  /** Tag des Zahlungseingangs; ohne Angabe heute */
+  datum:       z.iso.date().optional(),
   notiz:       z.string().trim().max(2000).optional(),
 })
 export type OffenerPostenZahlung = z.infer<typeof OffenerPostenZahlungSchema>
@@ -46,6 +55,10 @@ export const OffenerPostenResponseSchema = z.object({
   belegNummer: z.number().int().nullable().optional(),
   /** Rechnung aus dem Angebotszweig (SR-…), zu der dieser Posten gehört */
   sammelrechnungNummer: z.number().int().optional(),
+  sammelrechnungId:     z.string().guid().optional(),
+  /** Zahlbar bis (YYYY-MM-DD), sofern die Rechnung oder der Betrieb ein Zahlungsziel hat */
+  faelligAm:   z.string().optional(),
+  zahlungen:   z.array(ZahlungseingangSchema),
   betragCent:  z.number().int(),
   bezahltCent: z.number().int(),
   restCent:    z.number().int(),

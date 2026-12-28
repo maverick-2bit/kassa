@@ -9,10 +9,12 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import type { FinanzOnlineClient } from '@kassa/rksv'
+import { formatBelegnummer } from '@kassa/shared'
 import type { AuftragResponse, BelegSucheTreffer, LiferscheinResponse, SammelrechnungResponse, SeriennummerTreffer } from '@kassa/shared'
 import { buildTestServer, type TestServer } from '../helpers/testServer.js'
 import { erstelleIntegrationsDb, type IntegrationsDb } from './helpers/integrationsDb.js'
 import { artikel, lieferscheine, mandanten } from '../../src/db/schema.js'
+import { holeRechnungsBuchungen } from '../../src/services/rechnungs-buchungen.service.js'
 import { deuteBelegnummer } from '../../src/services/belegsuche.service.js'
 
 const EMAIL = 'admin@auftragskette.at'
@@ -250,6 +252,120 @@ describe('Auftragskette (Integration, echtes PostgreSQL)', () => {
     expect((await ruf('PATCH', `/angebote/${a.id}`, { positionen: [kabel(1)] })).statusCode).toBe(409)
     await ok('POST', `/lieferscheine/${ls.id}/stornieren`)
     await ok('PATCH', `/angebote/${a.id}`, { positionen: [kabel(1)] })
+  })
+
+  describe('Korrekturen, Storno und Zahlung', () => {
+    type Posten = { id: string; status: string; bezahltCent: number; restCent: number; faelligAm?: string; sammelrechnungId?: string; zahlungen: { datum: string; betragCent: number }[] }
+    const buchhaltung = async () => (await holeRechnungsBuchungen(idb.db, (await idb.db.select({ id: mandanten.id }).from(mandanten))[0]!.id, [kasseId], `${JAHR}-01-01`, `${JAHR}-12-31`))
+    const heute = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Vienna' }).format(new Date())
+
+    beforeAll(async () => { await idb.db.update(artikel).set({ lagerstandMenge: 100 }) })
+
+    it('Lieferschein ändern: Lager, Seriennummern und Lieferstand gehen mit', async () => {
+      const a  = await ok<AuftragResponse>('POST', '/kundenauftraege', { kasseId, kundeId, positionen: [drucker(1), kabel(4)] })
+      const [d0, k0] = [await lager(druckerId), await lager(kabelId)]
+      const ls = await ok<LiferscheinResponse>('POST', '/lieferscheine', { auftragId: a.id, seriennummernErfassen: true, serialZuweisungen: [{ positionIndex: 0, seriennummern: ['K-1'] }] })
+      const [p0, p1] = ls.positionen
+
+      // Seriennummer getauscht, weniger Kabel zu neuem Preis, eine freie Position dazu
+      const neu = await ok<LiferscheinResponse>('PATCH', `/lieferscheine/${ls.id}`, { inhalt: {
+        positionen: [p0, { ...p1, menge: 1, einzelpreisNettoCent: 500, rabattProzent: undefined }, { bezeichnung: 'Anfahrt', menge: 1, einzelpreisBreutto: 0, einzelpreisNettoCent: 3000, mwstSatz: 'normal', auftragPos: 1 }],
+        serialZuweisungen: [{ positionIndex: 0, seriennummern: ['K-2'] }], seriennummernErfassen: true,
+      } })
+      expect(neu.positionen).toMatchObject([{ seriennummern: ['K-2'], auftragPos: 0 }, { menge: 1, einzelpreisNettoCent: 500, auftragPos: 1 }, { bezeichnung: 'Anfahrt' }])
+      expect(neu.positionen[2]).not.toHaveProperty('auftragPos')   // fremder Artikel zählt nicht als geliefert
+      expect(await seriennummern()).toMatchObject({ 'K-1': 'verfuegbar', 'K-2': 'verkauft' })
+      expect([await lager(druckerId), await lager(kabelId)]).toEqual([d0! - 1, k0! - 1])
+      const stand = await ok<AuftragResponse>('GET', `/kundenauftraege/${a.id}`)
+      expect(stand).toMatchObject({ geliefert: [1, 1], status: 'teilgeliefert' })
+
+      // Scheitert etwas, bleibt alles, wie es war
+      const kaputt = await ruf('PATCH', `/lieferscheine/${ls.id}`, { inhalt: { positionen: [p0], serialZuweisungen: [{ positionIndex: 0, seriennummern: ['GIBTS-NICHT'] }] } })
+      expect(kaputt.statusCode).toBe(409)
+      expect(await seriennummern()).toMatchObject({ 'K-2': 'verkauft' })
+      expect(await lager(kabelId)).toBe(k0! - 1)
+
+      await ok('POST', '/sammelrechnungen', { lieferscheinIds: [ls.id] })
+      const zu = await ruf('PATCH', `/lieferscheine/${ls.id}`, { inhalt: { positionen: [p1] } })
+      expect(zu.statusCode).toBe(409)
+      expect(zu.json().fehler).toContain('verrechnet')
+    })
+
+    it('Rechnung korrigieren: die alte bleibt unverändert, auch in Buchhaltung und Suche', async () => {
+      const ls  = await ok<LiferscheinResponse>('POST', '/lieferscheine', { kasseId, kundeId, positionen: [{ ...kabel(2), bezeichnung: 'Altkabel' }] })
+      const alt = await ok<SammelrechnungResponse>('POST', '/sammelrechnungen', { lieferscheinIds: [ls.id] })
+      const k0  = await lager(kabelId)
+      const neu = await ok<SammelrechnungResponse>('POST', `/sammelrechnungen/${alt.id}/korrigieren`, { lieferscheine: [{ id: ls.id, positionen: [{ ...kabel(10), bezeichnung: 'Neukabel', rabattProzent: undefined }] }] })
+      expect(neu.nummer).toBe(alt.nummer + 1)
+      expect(neu.gesamtbetragCent).toBe(3996)
+      expect(await lager(kabelId)).toBe(k0! - 8)
+
+      const alteJetzt = await ok<SammelrechnungResponse>('GET', `/sammelrechnungen/${alt.id}`)
+      expect(alteJetzt).toMatchObject({ gesamtbetragCent: alt.gesamtbetragCent, stornoGrund: 'Korrektur' })
+      expect(alteJetzt).toHaveProperty('storniertAm')
+      expect(alteJetzt.lieferscheine[0]!.positionen).toMatchObject([{ bezeichnung: 'Altkabel', menge: 2 }])
+      const b = await buchhaltung()
+      const zu = (nr: number, art: string) => b.find(x => x.art === art && x.nummer === formatBelegnummer(art as 'rechnung', nr))!
+      expect(zu(alt.nummer, 'rechnung').bruttoCent).toBe(alt.gesamtbetragCent)
+      expect(zu(alteJetzt.stornoNummer!, 'storno').bruttoCent).toBe(-alt.gesamtbetragCent)
+      expect(zu(neu.nummer, 'rechnung').bruttoCent).toBe(3996)
+
+      const suche = async (q: string) => (await ok<BelegSucheTreffer[]>('GET', `/auftragsbelege/suche?q=${q}`)).filter(t => t.art === 'rechnung').map(t => t.id)
+      expect(await suche('Altkabel')).toEqual([alt.id])
+      expect(await suche('Neukabel')).toEqual([neu.id])
+
+      // Ungültiger Inhalt: weder Storno noch neue Rechnung
+      expect((await ruf('POST', `/sammelrechnungen/${neu.id}/korrigieren`, { lieferscheine: [{ id: ls.id, positionen: [drucker(1)], serialZuweisungen: [{ positionIndex: 0, seriennummern: ['GIBTS-NICHT'] }] }] })).statusCode).toBe(409)
+      expect(await ok('GET', `/sammelrechnungen/${neu.id}`)).not.toHaveProperty('storniertAm')
+      expect((await ruf('POST', `/sammelrechnungen/${neu.id}/korrigieren`, { lieferscheine: [{ id: alt.id, positionen: [kabel(1)] }] })).statusCode).toBe(400)
+    })
+
+    it('Rechnungsstorno: Lieferschein offen lassen oder mitstornieren', async () => {
+      const [d0, k0] = [await lager(druckerId), await lager(kabelId)]
+      const ls = await ok<LiferscheinResponse>('POST', '/lieferscheine', {
+        kasseId, kundeId, positionen: [drucker(1), kabel(3)], seriennummernErfassen: true, serialZuweisungen: [{ positionIndex: 0, seriennummern: ['S-1'] }],
+      })
+      const r1 = await ok<SammelrechnungResponse>('POST', '/sammelrechnungen', { lieferscheinIds: [ls.id] })
+      await ok('POST', `/sammelrechnungen/${r1.id}/stornieren`, {})
+      expect((await ok<LiferscheinResponse>('GET', `/lieferscheine/${ls.id}`)).status).toBe('offen')
+      expect(await seriennummern()).toMatchObject({ 'S-1': 'verkauft' })
+      expect(await lager(druckerId)).toBe(d0! - 1)
+
+      const r2 = await ok<SammelrechnungResponse>('POST', '/sammelrechnungen', { lieferscheinIds: [ls.id] })
+      const st = await ok<SammelrechnungResponse>('POST', `/sammelrechnungen/${r2.id}/stornieren`, { lieferscheineStornieren: true })
+      expect(st.lieferscheine[0]).toMatchObject({ status: 'storniert', positionen: [{ seriennummern: ['S-1'] }, {}] })
+      expect(await seriennummern()).toMatchObject({ 'S-1': 'verfuegbar' })
+      expect([await lager(druckerId), await lager(kabelId)]).toEqual([d0, k0])
+      expect((await ruf('POST', '/sammelrechnungen', { lieferscheinIds: [ls.id] })).statusCode).toBeGreaterThanOrEqual(400)
+    })
+
+    it('Zahlung mit Eingangsdatum, Teilzahlung, Zurücknehmen und Liste der unbezahlten', async () => {
+      const ls = await ok<LiferscheinResponse>('POST', '/lieferscheine', { kasseId, kundeId, positionen: [kabel(10)] })
+      const sr = await ok<SammelrechnungResponse>('POST', '/sammelrechnungen', { lieferscheinIds: [ls.id] })
+      const lies = () => ok<SammelrechnungResponse>('GET', `/sammelrechnungen/${sr.id}`)
+      const unbezahlt = async () => (await ok<Posten[]>('GET', '/offene-posten?status=unbezahlt')).find(p => p.sammelrechnungId === sr.id)
+      const { postenId } = (await lies()).zahlung!
+      const zahle = (zahlungCent: number, datum?: string) => ruf('POST', `/offene-posten/${postenId}/zahlung`, { zahlungCent, ...(datum ? { datum } : {}) })
+
+      expect((await unbezahlt())!.faelligAm! >= heute).toBe(true)
+      expect((await zahle(1000, `${JAHR}-01-02`)).statusCode).toBe(200)
+      expect((await unbezahlt())!.status).toBe('teilbezahlt')
+      expect((await ruf('POST', `/sammelrechnungen/${sr.id}/korrigieren`, { lieferscheine: [{ id: ls.id, positionen: [kabel(1)] }] })).statusCode).toBe(409)
+      expect((await zahle(1000, `${JAHR + 1}-12-31`)).statusCode).toBe(400)
+      expect((await zahle(1000, '2026-02-31')).statusCode).toBe(400)
+
+      // Zwei gleichzeitige Restzahlungen: nur eine zählt
+      const rest = sr.gesamtbetragCent - 1000
+      expect((await Promise.all([zahle(rest), zahle(rest)])).map(r => r.statusCode).sort()).toEqual([200, 400])
+      expect((await lies()).zahlung).toMatchObject({ status: 'bezahlt', restCent: 0, zahlungen: [{ datum: `${JAHR}-01-02`, betragCent: 1000 }, { datum: heute, betragCent: rest }] })
+      expect(await unbezahlt()).toBeUndefined()
+
+      for (const status of ['teilbezahlt', 'offen']) {
+        expect((await ok<Posten>('POST', `/offene-posten/${postenId}/zahlung/zuruecknehmen`)).status).toBe(status)
+      }
+      expect((await ruf('POST', `/offene-posten/${postenId}/zahlung/zuruecknehmen`)).statusCode).toBe(409)
+      await ok('POST', `/sammelrechnungen/${sr.id}/stornieren`, {})
+    })
   })
 })
 
