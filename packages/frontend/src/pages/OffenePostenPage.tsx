@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { formatBelegnummer } from '@kassa/shared'
-import type { OffenerPostenResponse, OffenerPostenStatus } from '@kassa/shared'
-import { OFFENER_POSTEN_STATUS_LABELS } from '@kassa/shared'
+import { useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import type { OffenerPostenStatus } from '@kassa/shared'
+import { formatDatumDe, OFFENER_POSTEN_STATUS_LABELS } from '@kassa/shared'
 import { offenerPostenApi } from '../lib/api'
+import { getAuth } from '../lib/auth'
 import { formatPreis } from '../lib/format'
+import { druckeOffeneRechnungen, postenBeleg, ueberfaellig } from '../lib/offene-rechnungen-druck'
 import { Button } from '../components/ui/Button'
-import { Modal } from '../components/ui/Modal'
-import { Input } from '../components/ui/Input'
+import { useZahlungZuruecknehmen, ZahlungDialog, zahlungenText, type ZahlbarerPosten } from '../components/ZahlungDialog'
 
 // ---------------------------------------------------------------------------
 // Status-Farben
@@ -20,87 +21,14 @@ const STATUS_FARBE: Record<OffenerPostenStatus, string> = {
 }
 
 // ---------------------------------------------------------------------------
-// Zahlungs-Modal
-// ---------------------------------------------------------------------------
-
-interface ZahlungModalProps {
-  op:      OffenerPostenResponse
-  loading: boolean
-  onSubmit: (zahlungCent: number) => void
-  onClose:  () => void
-}
-
-function ZahlungModal({ op, loading, onSubmit, onClose }: ZahlungModalProps) {
-  const [betragEuro, setBetragEuro] = useState(
-    (op.restCent / 100).toFixed(2).replace('.', ','),
-  )
-
-  const submit = () => {
-    const cents = Math.round(parseFloat(betragEuro.replace(',', '.')) * 100)
-    if (isNaN(cents) || cents <= 0) return
-    onSubmit(cents)
-  }
-
-  return (
-    <div className="space-y-4">
-      <div className="rounded-lg bg-panel-2 border border-line p-4 space-y-1.5 text-sm">
-        <div className="flex justify-between">
-          <span className="text-ink-muted">Posten-Nr.</span>
-          <span className="font-mono">OP-{String(op.nummer).padStart(4, '0')}</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-ink-muted">Ursprungsbetrag</span>
-          <span className="font-mono">{formatPreis(op.betragCent)}</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-ink-muted">Bereits bezahlt</span>
-          <span className="font-mono text-green-700">{formatPreis(op.bezahltCent)}</span>
-        </div>
-        <div className="flex justify-between border-t border-line pt-1.5 font-semibold">
-          <span>Restbetrag</span>
-          <span className="font-mono text-red-700">{formatPreis(op.restCent)}</span>
-        </div>
-      </div>
-
-      <label className="block">
-        <span className="text-sm font-medium text-ink">Zahlung (€)</span>
-        <Input
-          autoFocus
-          inputMode="decimal"
-          value={betragEuro}
-          onChange={(e) => setBetragEuro(e.target.value.replace(/[^0-9.,]/g, ''))}
-          onKeyDown={(e) => e.key === 'Enter' && submit()}
-          className="mt-1"
-        />
-      </label>
-
-      <div className="flex gap-2 pt-1">
-        <button
-          type="button"
-          onClick={() => setBetragEuro((op.restCent / 100).toFixed(2).replace('.', ','))}
-          className="rounded-md border border-line-strong px-3 py-1.5 text-xs font-medium text-ink-muted hover:bg-panel-2 transition"
-        >
-          Vollständig
-        </button>
-        <div className="flex-1" />
-        <Button variant="secondary" onClick={onClose}>Abbrechen</Button>
-        <Button onClick={submit} loading={loading} disabled={!betragEuro.trim()}>
-          Zahlung erfassen
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-// ---------------------------------------------------------------------------
 // Hauptseite
 // ---------------------------------------------------------------------------
 
 export function OffenePostenPage() {
-  const queryClient = useQueryClient()
-  const [statusFilter, setStatusFilter] = useState<OffenerPostenStatus | 'alle'>('offen')
+  const navigate = useNavigate()
+  const [statusFilter, setStatusFilter] = useState<OffenerPostenStatus | 'unbezahlt' | 'alle'>('unbezahlt')
   const [suche, setSuche]               = useState('')
-  const [zahlungModal, setZahlungModal] = useState<OffenerPostenResponse | null>(null)
+  const [zahlungModal, setZahlungModal] = useState<ZahlbarerPosten | null>(null)
 
   const { data: liste = [], isLoading } = useQuery({
     queryKey: ['offene-posten', statusFilter],
@@ -115,24 +43,25 @@ export function OffenePostenPage() {
     refetchInterval: 30_000,
   })
 
-  const zahlungMutation = useMutation({
-    mutationFn: ({ id, zahlungCent }: { id: string; zahlungCent: number }) =>
-      offenerPostenApi.zahlung(id, { zahlungCent }),
-    onSuccess: () => {
-      setZahlungModal(null)
-      void queryClient.invalidateQueries({ queryKey: ['offene-posten'] })
-    },
-  })
+  const zuruecknehmen = useZahlungZuruecknehmen()
+  const heute = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Vienna' }).format(new Date())
 
   const angezeigt = liste.filter(op =>
     !suche ||
     op.kunde?.bezeichnung.toLowerCase().includes(suche.toLowerCase()) ||
+    postenBeleg(op).toLowerCase().includes(suche.toLowerCase()) ||
     String(op.nummer).includes(suche)
   )
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-6">
-      <h1 className="text-2xl font-bold text-ink mb-6">Offene Posten</h1>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-ink">Offene Posten</h1>
+        <Button variant="secondary" disabled={!angezeigt.some(op => op.restCent > 0)}
+                onClick={() => druckeOffeneRechnungen(angezeigt, getAuth()?.mandant.firmenname ?? '', heute)}>
+          🖨 Offene Rechnungen drucken
+        </Button>
+      </div>
 
       {/* Statistik */}
       {stats && (
@@ -151,7 +80,7 @@ export function OffenePostenPage() {
       {/* Filter + Suche */}
       <div className="flex gap-3 mb-4">
         <div className="flex rounded-lg border border-line overflow-hidden">
-          {(['offen', 'teilbezahlt', 'bezahlt', 'alle'] as const).map(s => (
+          {(['unbezahlt', 'teilbezahlt', 'bezahlt', 'alle'] as const).map(s => (
             <button
               key={s}
               type="button"
@@ -162,13 +91,13 @@ export function OffenePostenPage() {
                   : 'bg-panel text-ink-muted hover:bg-panel-2'
               }`}
             >
-              {s === 'alle' ? 'Alle' : OFFENER_POSTEN_STATUS_LABELS[s]}
+              {s === 'alle' ? 'Alle' : s === 'unbezahlt' ? 'Unbezahlt' : OFFENER_POSTEN_STATUS_LABELS[s]}
             </button>
           ))}
         </div>
         <input
           type="text"
-          placeholder="Kunde oder Nummer suchen…"
+          placeholder="Kunde oder Rechnungsnummer suchen…"
           value={suche}
           onChange={e => setSuche(e.target.value)}
           className="flex-1 px-3 py-1.5 border border-line rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
@@ -189,10 +118,10 @@ export function OffenePostenPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line bg-panel-2 text-xs font-semibold text-ink-muted uppercase tracking-wider">
-                <th className="px-4 py-3 text-left">Nr.</th>
+                <th className="px-4 py-3 text-left">Rechnung</th>
                 <th className="px-4 py-3 text-left">Datum</th>
                 <th className="px-4 py-3 text-left">Kunde</th>
-                <th className="px-4 py-3 text-right">Beleg</th>
+                <th className="px-4 py-3 text-left">Zahlbar bis</th>
                 <th className="px-4 py-3 text-right">Betrag</th>
                 <th className="px-4 py-3 text-right">Bezahlt</th>
                 <th className="px-4 py-3 text-right">Rest</th>
@@ -204,7 +133,9 @@ export function OffenePostenPage() {
               {angezeigt.map((op, idx) => (
                 <tr key={op.id} className={`border-b border-line last:border-0 ${idx % 2 === 0 ? 'bg-panel' : 'bg-panel-2/40'}`}>
                   <td className="px-4 py-3 font-mono text-ink-muted text-xs">
-                    OP-{String(op.nummer).padStart(4, '0')}
+                    {op.sammelrechnungId
+                      ? <button type="button" className="text-brand-600 hover:underline" onClick={() => navigate(`/beleg-archiv?art=rechnung&id=${op.sammelrechnungId}`)}>{postenBeleg(op)}</button>
+                      : postenBeleg(op)}
                   </td>
                   <td className="px-4 py-3 text-ink-muted">
                     {new Date(op.datum).toLocaleDateString('de-AT')}
@@ -212,13 +143,13 @@ export function OffenePostenPage() {
                   <td className="px-4 py-3 font-medium text-ink">
                     {op.kunde?.bezeichnung ?? '–'}
                   </td>
-                  <td className="px-4 py-3 text-right font-mono text-ink-muted text-xs">
-                    {op.belegNummer ? `#${op.belegNummer}`
-                      : op.sammelrechnungNummer ? formatBelegnummer('rechnung', op.sammelrechnungNummer) : '–'}
+                  <td className={`px-4 py-3 ${ueberfaellig(op, heute) ? 'font-semibold text-red-600' : 'text-ink-muted'}`}>
+                    {op.faelligAm ? formatDatumDe(op.faelligAm) : '–'}
                   </td>
                   <td className="px-4 py-3 text-right font-mono">{formatPreis(op.betragCent)}</td>
                   <td className="px-4 py-3 text-right font-mono text-green-700">
                     {op.bezahltCent > 0 ? formatPreis(op.bezahltCent) : '–'}
+                    {op.zahlungen.length > 0 && <span className="block text-xs">{zahlungenText(op.zahlungen)}</span>}
                   </td>
                   <td className={`px-4 py-3 text-right font-mono font-semibold ${op.restCent > 0 ? 'text-red-600' : 'text-ink-subtle'}`}>
                     {op.restCent > 0 ? formatPreis(op.restCent) : '–'}
@@ -232,11 +163,15 @@ export function OffenePostenPage() {
                     {op.status !== 'bezahlt' && (
                       <button
                         type="button"
-                        onClick={() => setZahlungModal(op)}
-                        className="text-xs font-medium text-brand-600 hover:text-brand-700 hover:underline"
+                        onClick={() => setZahlungModal({ id: op.id, titel: postenBeleg(op), bezahltCent: op.bezahltCent, restCent: op.restCent })}
+                        className="whitespace-nowrap text-xs font-medium text-brand-600 hover:text-brand-700 hover:underline"
                       >
-                        Zahlung
+                        Bezahlt …
                       </button>
+                    )}
+                    {op.bezahltCent > 0 && (
+                      <button type="button" disabled={zuruecknehmen.isPending} onClick={() => zuruecknehmen.mutate(op.id)}
+                              className="ml-3 text-xs text-ink-muted hover:underline">Zurücknehmen</button>
                     )}
                   </td>
                 </tr>
@@ -246,21 +181,7 @@ export function OffenePostenPage() {
         </div>
       )}
 
-      {/* Zahlungs-Modal */}
-      <Modal
-        open={!!zahlungModal}
-        onClose={() => setZahlungModal(null)}
-        title={`Zahlung erfassen – OP-${String(zahlungModal?.nummer ?? 0).padStart(4, '0')}`}
-      >
-        {zahlungModal && (
-          <ZahlungModal
-            op={zahlungModal}
-            loading={zahlungMutation.isPending}
-            onSubmit={(zahlungCent) => zahlungMutation.mutate({ id: zahlungModal.id, zahlungCent })}
-            onClose={() => setZahlungModal(null)}
-          />
-        )}
-      </Modal>
+      <ZahlungDialog posten={zahlungModal} onClose={() => setZahlungModal(null)} />
     </div>
   )
 }

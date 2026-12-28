@@ -16,6 +16,7 @@ function makeResult(data: unknown[]) {
     then:     (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
                 Promise.resolve(data).then(resolve, reject),
     limit:    () => Promise.resolve(data),
+    for:      () => ({ limit: () => Promise.resolve(data) }),
     orderBy:  () => ({ limit: () => Promise.resolve(data) }),
     leftJoin: () => ({
       where: () => ({ limit: () => Promise.resolve(data) }),
@@ -32,17 +33,20 @@ function mockDb(opts: {
   let idx = 0
   const queue = opts.selectQueue ?? []
 
-  return {
+  const db = {
     select: () => ({
       from: () => ({
         where:    () => makeResult(queue[idx++] ?? []),
-        leftJoin: () => ({
+        innerJoin: () => ({
           leftJoin: () => ({
-            where: () => makeResult(queue[idx++] ?? []),
+            leftJoin: () => ({
+              where: () => makeResult(queue[idx++] ?? []),
+            }),
           }),
         }),
       }),
     }),
+    transaction: (fn: (tx: unknown) => unknown) => fn(db),
     insert: () => ({
       values: () => ({
         then:      (resolve: (v: unknown) => unknown) => Promise.resolve().then(resolve as any),
@@ -56,7 +60,8 @@ function mockDb(opts: {
         }),
       }),
     }),
-  } as unknown as Db
+  }
+  return db as unknown as Db
 }
 
 // ---------------------------------------------------------------------------

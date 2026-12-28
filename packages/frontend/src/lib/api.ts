@@ -51,6 +51,8 @@ import type {
   OffenerPostenStatus,
   OffenerPostenZahlung,
   SammelrechnungResponse,
+  SammelrechnungKorrektur,
+  SammelrechnungStorno,
   SammelrechnungFreigabeErgebnis,
   PortalStatus,
   Kunde,
@@ -1518,8 +1520,11 @@ export const sammelrechnungApi = {
   freigeben: (ids: string[]): Promise<SammelrechnungFreigabeErgebnis> =>
     request<SammelrechnungFreigabeErgebnis>('POST', '/api/sammelrechnungen/freigeben', { ids }),
   /** Rechnung stornieren: sie bleibt bestehen, ihre Lieferscheine sind wieder offen */
-  stornieren: (id: string, grund?: string): Promise<SammelrechnungResponse> =>
-    request<SammelrechnungResponse>('POST', `/api/sammelrechnungen/${id}/stornieren`, grund ? { grund } : {}),
+  stornieren: (id: string, input: SammelrechnungStorno): Promise<SammelrechnungResponse> =>
+    request<SammelrechnungResponse>('POST', `/api/sammelrechnungen/${id}/stornieren`, input),
+  /** Alte Rechnung stornieren, Lieferscheine ändern, neu verrechnen; Antwort ist die neue Rechnung */
+  korrigieren: (id: string, input: SammelrechnungKorrektur): Promise<SammelrechnungResponse> =>
+    request<SammelrechnungResponse>('POST', `/api/sammelrechnungen/${id}/korrigieren`, input),
   /** Per Mail verschickte Rechnungen, die noch nicht für die Buchhaltung ausgedruckt wurden */
   buchhaltung: (): Promise<SammelrechnungResponse[]> =>
     request<SammelrechnungResponse[]>('GET', '/api/sammelrechnungen/buchhaltung'),
@@ -1612,7 +1617,7 @@ export async function downloadGutscheinJournalCsv(von: string, bis: string): Pro
 }
 
 export const offenerPostenApi = {
-  list: (opts: { kundeId?: string; status?: OffenerPostenStatus; limit?: number } = {}): Promise<OffenerPostenResponse[]> => {
+  list: (opts: { kundeId?: string; status?: OffenerPostenStatus | 'unbezahlt'; limit?: number } = {}): Promise<OffenerPostenResponse[]> => {
     const p = new URLSearchParams()
     if (opts.kundeId) p.set('kundeId', opts.kundeId)
     if (opts.status)  p.set('status',  opts.status)
@@ -1625,6 +1630,9 @@ export const offenerPostenApi = {
     request<OffenerPostenResponse>('POST', '/api/offene-posten', input),
   zahlung: (id: string, input: OffenerPostenZahlung): Promise<OffenerPostenResponse> =>
     request<OffenerPostenResponse>('POST', `/api/offene-posten/${id}/zahlung`, input),
+  /** Letzte erfasste Zahlung zurücknehmen */
+  zahlungZuruecknehmen: (id: string): Promise<OffenerPostenResponse> =>
+    request<OffenerPostenResponse>('POST', `/api/offene-posten/${id}/zahlung/zuruecknehmen`, {}),
   statistik: (): Promise<{ anzahl: number; gesamtRestCent: number }> =>
     request<{ anzahl: number; gesamtRestCent: number }>('GET', '/api/offene-posten/statistik'),
 }

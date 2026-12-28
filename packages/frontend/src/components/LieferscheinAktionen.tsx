@@ -5,7 +5,7 @@ import type { SammelrechnungResponse } from '@kassa/shared'
 import { formatBelegnummer } from '@kassa/shared'
 import { lieferscheinApi, sammelrechnungApi } from '../lib/api'
 
-const BETROFFEN = ['auftraege', 'angebote', 'lieferscheine', 'archiv-angebote', 'archiv-lieferscheine', 'archiv-rechnungen', 'seriennummern', 'artikel', 'offene-posten', 'beleg-suche', 'kunde-lieferscheine']
+const BETROFFEN = ['auftraege', 'angebote', 'lieferscheine', 'archiv-angebote', 'archiv-lieferscheine', 'archiv-rechnungen', 'seriennummern', 'artikel', 'offene-posten', 'beleg-suche', 'kunde-lieferscheine', 'wartungsvertraege', 'dashboard-offene-posten']
 
 export function useBelegeNeuLaden() {
   const qc = useQueryClient()

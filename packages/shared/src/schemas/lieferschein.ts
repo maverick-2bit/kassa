@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { AngebotPositionSchema } from './angebot.js'
 import { KundeSnapshotSchema } from './kunde.js'
+import { OffenerPostenStatusSchema, ZahlungseingangSchema } from './offenerPosten.js'
 
 // ---------------------------------------------------------------------------
 // Status
@@ -59,10 +60,20 @@ export const LiferscheinInputSchema = z.object({
 })
 export type LiferscheinInput = z.infer<typeof LiferscheinInputSchema>
 
+/** Neuer Inhalt eines noch nicht verrechneten Lieferscheins; Seriennummern immer vollständig angeben */
+const InhaltSchema = z.object({
+  /** `auftragPos` aus dem Lieferschein mitgeben, damit der Lieferstand des Auftrags stimmt */
+  positionen:            z.array(AngebotPositionSchema).min(1, 'Mindestens eine Position erforderlich').max(200),
+  serialZuweisungen:     z.array(SerialZuweisungSchema).optional(),
+  seriennummernErfassen: z.boolean().optional(),
+})
+export type LiferscheinInhalt = z.infer<typeof InhaltSchema>
+
 export const LiferscheinUpdateSchema = z.object({
   /** Storniert wird nur über den eigenen Weg (Lager und Seriennummern müssen mit) */
   status: z.enum(['offen', 'abgeschlossen']).optional(),
   notiz:  z.string().trim().max(2000).optional(),
+  inhalt: InhaltSchema.optional(),
 })
 export type LiferscheinUpdate = z.infer<typeof LiferscheinUpdateSchema>
 
@@ -127,6 +138,13 @@ export const SammelrechnungResponseSchema = z.object({
   /** Beim Erstellen eingefroren; fehlt bei älteren Rechnungen (dann gilt die Vorgabe des Betriebs) */
   zahlungszielTage:      z.number().int().optional(),
   rechnungshinweis:      z.string().optional(),
+  /** Stand der Bezahlung aus dem offenen Posten (fehlt ohne Kunden, bei Betrag 0 und nach dem Storno) */
+  zahlung: z.object({
+    postenId:  z.string().guid(),
+    status:    OffenerPostenStatusSchema,
+    restCent:  z.number().int(),
+    zahlungen: z.array(ZahlungseingangSchema),
+  }).optional(),
   createdAt:        z.string(),
 })
 export type SammelrechnungResponse = z.infer<typeof SammelrechnungResponseSchema>
@@ -142,7 +160,16 @@ export const SammelrechnungFreigabeErgebnisSchema = z.object({
 })
 export type SammelrechnungFreigabeErgebnis = z.infer<typeof SammelrechnungFreigabeErgebnisSchema>
 
+/** Rechnung korrigieren: stornieren, Lieferscheine ändern und neu verrechnen, alles in einem Zug */
+export const SammelrechnungKorrekturSchema = z.object({
+  lieferscheine: z.array(InhaltSchema.extend({ id: z.string().guid() })).min(1).max(100),
+  grund:         z.string().trim().max(500).optional(),
+})
+export type SammelrechnungKorrektur = z.infer<typeof SammelrechnungKorrekturSchema>
+
 export const SammelrechnungStornoSchema = z.object({
   grund: z.string().trim().max(500).optional(),
+  /** Auch die Lieferscheine stornieren: Ware und Seriennummern kommen zurück ins Lager (Wartungslieferscheine bleiben offen) */
+  lieferscheineStornieren: z.boolean().optional(),
 })
 export type SammelrechnungStorno = z.infer<typeof SammelrechnungStornoSchema>

@@ -46,6 +46,7 @@ interface AngebotDetailProps {
   onClose:  () => void
   onUpdate: (id: string, input: AngebotUpdate) => void
   updating: boolean
+  onBearbeiten: () => void
 }
 
 const LS_STATUS_FARBE: Record<LiferscheinStatus, string> = {
@@ -54,13 +55,13 @@ const LS_STATUS_FARBE: Record<LiferscheinStatus, string> = {
   storniert:     'bg-red-100 text-red-700 border-red-200',
 }
 
-function AngebotDetailModal({ angebot, onClose, onUpdate, updating }: AngebotDetailProps) {
+function AngebotDetailModal({ angebot, onClose, onUpdate, updating, onBearbeiten }: AngebotDetailProps) {
   const qc = useQueryClient()
   const [neuerStatus, setNeuerStatus] = useState<AngebotStatus>(angebot.status)
 
   const auth = getAuth()
 
-  const { data: lieferscheine = [] } = useQuery({
+  const { data: lieferscheine = [], isSuccess: lsGeladen } = useQuery({
     queryKey: ['lieferscheine', 'angebot', angebot.id],
     queryFn:  () => lieferscheinApi.list({ angebotId: angebot.id }),
   })
@@ -122,6 +123,8 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating }: AngebotDet
     },
   })
 
+  // Ist schon ein Auftrag oder Lieferschein daraus geworden, passten die Belege sonst nicht mehr zusammen
+  const bearbeitbar = !angebot.auftrag && lsGeladen && lieferscheine.every(ls => ls.status === 'storniert')
   const offeneLs = lieferscheine.filter(ls => ls.status === 'offen')
 
   const AENDERBARE_STATI: AngebotStatus[] = ['offen', 'angenommen', 'abgelehnt', 'abgelaufen']
@@ -161,7 +164,17 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating }: AngebotDet
 
       {/* Positionen */}
       <div>
-        <p className="text-xs font-semibold text-ink-muted uppercase tracking-wide mb-2">Positionen</p>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-ink-muted uppercase tracking-wide">Positionen</p>
+          {bearbeitbar && <Button size="sm" variant="secondary" onClick={onBearbeiten}>✎ Bearbeiten</Button>}
+        </div>
+        {(angebot.auftrag || (lsGeladen && !bearbeitbar)) && (
+          <p className="mb-2 text-xs text-ink-muted">
+            {angebot.auftrag
+              ? 'Aus diesem Angebot ist schon ein Auftrag geworden. Änderungen machst du im Auftrag.'
+              : 'Zu diesem Angebot gibt es schon einen Lieferschein. Zum Bearbeiten zuerst den Lieferschein stornieren.'}
+          </p>
+        )}
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-line text-xs text-ink-muted">
@@ -234,6 +247,11 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating }: AngebotDet
             Lieferscheine
           </p>
           <span className="flex flex-wrap justify-end gap-2">
+          {angebot.auftrag ? (
+            <Button size="sm" onClick={() => navigate(`/auftraege?id=${angebot.auftrag!.id}`)}>
+              → Auftrag {formatBelegnummer('auftrag', angebot.auftrag.nummer)} öffnen
+            </Button>
+          ) : (<>
           <Button size="sm" onClick={() => auftragMutation.mutate()} loading={auftragMutation.isPending}>
             → Auftrag anlegen
           </Button>
@@ -245,6 +263,7 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating }: AngebotDet
           >
             → In Lieferschein übernehmen
           </Button>
+          </>)}
           </span>
         </div>
         {(auftragMutation.error ?? lieferscheinMutation.error ?? sammelrechnungMutation.error) && (
@@ -388,6 +407,7 @@ export function AngebotePage() {
   const [statusFilter, setStatusFilter] = useState<AngebotStatus | 'alle'>('alle')
   const [gewaehlt, setGewaehlt] = useState<AngebotResponse | null>(null)
   const [neu, setNeu] = useState(false)
+  const [bearbeiten, setBearbeiten] = useState(false)
 
   const angeboteQuery = useQuery({
     queryKey: ['angebote', statusFilter],
@@ -415,8 +435,9 @@ export function AngebotePage() {
         </span>
       </div>
       <BelegErfassenDialog
-        art={neu ? 'angebot' : null}
-        onClose={() => setNeu(false)}
+        art={neu || (bearbeiten && gewaehlt) ? 'angebot' : null}
+        {...(bearbeiten && gewaehlt ? { angebot: gewaehlt } : {})}
+        onClose={() => { setNeu(false); setBearbeiten(false) }}
         onFertig={(e) => { void qc.invalidateQueries({ queryKey: ['angebote'] }); if (e.art === 'angebot') setGewaehlt(e.beleg) }}
       />
 
@@ -513,7 +534,7 @@ export function AngebotePage() {
 
       {/* Detail-Modal */}
       <Modal
-        open={!!gewaehlt}
+        open={!!gewaehlt && !bearbeiten}
         onClose={() => setGewaehlt(null)}
         title={gewaehlt ? `Angebot ${formatBelegnummer('angebot', gewaehlt.nummer)}` : ''}
         size="lg"
@@ -524,6 +545,7 @@ export function AngebotePage() {
             onClose={() => setGewaehlt(null)}
             onUpdate={(id, input) => updateMutation.mutate({ id, input })}
             updating={updateMutation.isPending}
+            onBearbeiten={() => setBearbeiten(true)}
           />
         )}
       </Modal>

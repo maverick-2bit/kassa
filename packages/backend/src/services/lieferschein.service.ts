@@ -1,14 +1,18 @@
-import { and, desc, eq, inArray, ne } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import { belegsumme, formatBelegnummer, istNettobeleg, mitPreisbasis } from '@kassa/shared'
 import type {
   AngebotPosition,
+  LiferscheinInhalt,
   LiferscheinInput,
   LiferscheinResponse,
   LiferscheinStatus,
   LiferscheinUpdate,
   KundeSnapshot,
+  OffenerPostenStatus,
   SammelrechnungInput,
+  SammelrechnungKorrektur,
   SammelrechnungResponse,
+  Zahlungseingang,
 } from '@kassa/shared'
 import type { Db } from '../db/client.js'
 import {
@@ -162,7 +166,7 @@ interface Quelle {
 async function ladeQuelle(tx: DbOrTx, mandantId: string, input: LiferscheinInput): Promise<Quelle> {
   if (input.angebotId) {
     const [a] = await tx.select().from(angebote)
-      .where(and(eq(angebote.id, input.angebotId), eq(angebote.mandantId, mandantId))).limit(1)
+      .where(and(eq(angebote.id, input.angebotId), eq(angebote.mandantId, mandantId))).for('update').limit(1)
     if (!a) throw new LiferscheinError(404, 'Angebot nicht gefunden')
     // Gibt es schon einen Auftrag, muss die Lieferung dort laufen — sonst stimmt sein Lieferstand nicht
     const [auftrag] = await tx.select({ nummer: kundenauftraege.nummer }).from(kundenauftraege)
@@ -200,7 +204,8 @@ async function ladeQuelle(tx: DbOrTx, mandantId: string, input: LiferscheinInput
  * Nummer wird immer abgelehnt.
  */
 async function weiseSeriennummernZu(
-  tx: DbOrTx, mandantId: string, positionen: AngebotPosition[], input: LiferscheinInput,
+  tx: DbOrTx, mandantId: string, positionen: AngebotPosition[],
+  input: Pick<LiferscheinInput, 'serialZuweisungen' | 'seriennummernErfassen'>,
 ): Promise<void> {
   const vergeben = new Set<string>()
   for (const z of input.serialZuweisungen ?? []) {
@@ -264,6 +269,27 @@ async function weiseSeriennummernZu(
   }
 }
 
+/** Gewählte Seriennummern als verkauft markieren und mit dem Lieferschein verknüpfen */
+async function verkaufeSeriennummern(tx: DbOrTx, mandantId: string, lieferscheinId: string, positionen: AngebotPosition[]): Promise<void> {
+  for (const pos of positionen) {
+    if (!pos.seriennummern?.length) continue
+    await tx.update(seriennummern)
+      .set({ status: 'verkauft', verkauftAm: new Date(), lieferscheinId })
+      .where(and(
+        eq(seriennummern.mandantId, mandantId),
+        eq(seriennummern.artikelId, pos.artikelId!),
+        inArray(seriennummern.seriennummer, pos.seriennummern),
+        eq(seriennummern.status, 'verfuegbar'),
+      ))
+  }
+}
+
+async function gibSeriennummernFrei(tx: DbOrTx, mandantId: string, lieferscheinId: string): Promise<void> {
+  await tx.update(seriennummern)
+    .set({ status: 'verfuegbar', verkauftAm: null, lieferscheinId: null })
+    .where(and(eq(seriennummern.mandantId, mandantId), eq(seriennummern.lieferscheinId, lieferscheinId)))
+}
+
 export async function erstelleLiferschein(
   db:        Db,
   mandantId: string,
@@ -296,19 +322,7 @@ export async function erstelleLiferschein(
       .returning({ id: lieferscheine.id })
     if (!row) throw new LiferscheinError(500, 'Lieferschein konnte nicht erstellt werden')
 
-    // Gewählte Seriennummern als verkauft markieren + mit dem Lieferschein verknüpfen
-    for (const pos of positionen) {
-      if (!pos.seriennummern?.length) continue
-      await tx
-        .update(seriennummern)
-        .set({ status: 'verkauft', verkauftAm: new Date(), lieferscheinId: row.id })
-        .where(and(
-          eq(seriennummern.mandantId, mandantId),
-          eq(seriennummern.artikelId, pos.artikelId!),
-          inArray(seriennummern.seriennummer, pos.seriennummern),
-          eq(seriennummern.status, 'verfuegbar'),
-        ))
-    }
+    await verkaufeSeriennummern(tx, mandantId, row.id, positionen)
     await bucheLieferungAb(tx, mandantId, positionen)
     if (quelle.auftragId) await aktualisiereLieferstand(tx, quelle.auftragId)
     return holeLiferschein(tx, row.id, mandantId)
@@ -329,13 +343,57 @@ export async function storniereLiferschein(db: Db, mandantId: string, id: string
     if (ls.wartungsvertragId)      throw new LiferscheinError(409, 'Wartungslieferscheine lassen sich nicht stornieren, sie gehören zum Vertrag')
 
     await tx.update(lieferscheine).set({ status: 'storniert', lagerGebucht: false, updatedAt: new Date() }).where(eq(lieferscheine.id, id))
-    await tx.update(seriennummern)
-      .set({ status: 'verfuegbar', verkauftAm: null, lieferscheinId: null })
-      .where(and(eq(seriennummern.mandantId, mandantId), eq(seriennummern.lieferscheinId, id)))
+    await gibSeriennummernFrei(tx, mandantId, id)
     if (ls.lagerGebucht) await bucheLieferungZurueck(tx, mandantId, ls.positionen as AngebotPosition[])
     if (ls.auftragId)    await aktualisiereLieferstand(tx, ls.auftragId)
     return holeLiferschein(tx, id, mandantId)
   })
+}
+
+/** Stornierte Rechnungen zeigen ihre Lieferscheine: vor deren Änderung festhalten, was verrechnet war */
+async function friereStornierteRechnungenEin(tx: DbOrTx, mandantId: string, lieferscheinId: string): Promise<void> {
+  const rechnungen = await tx.select().from(sammelrechnungen).where(and(
+    eq(sammelrechnungen.mandantId, mandantId), sql`${sammelrechnungen.lieferscheinIds} ? ${lieferscheinId}`,
+    isNotNull(sammelrechnungen.storniertAm), isNull(sammelrechnungen.lieferscheineSnapshot),
+  )).for('update')
+  for (const sr of rechnungen) {
+    const rows = await lsBasis(tx).where(and(eq(lieferscheine.mandantId, mandantId), inArray(lieferscheine.id, sr.lieferscheinIds as string[])))
+    await tx.update(sammelrechnungen).set({ lieferscheineSnapshot: rows.map(toDto) }).where(eq(sammelrechnungen.id, sr.id))
+  }
+}
+
+/**
+ * Inhalt eines noch nicht verrechneten Lieferscheins ersetzen. Lager, Seriennummern und Lieferstand des Auftrags gehen
+ * mit: erst alles zurück, dann neu gebucht. Mehr als bestellt ist hier erlaubt — geliefert ist, was geliefert wurde.
+ */
+async function ersetzeInhalt(tx: DbOrTx, mandantId: string, id: string, inhalt: LiferscheinInhalt): Promise<void> {
+  const [ls] = await tx.select().from(lieferscheine)
+    .where(and(eq(lieferscheine.id, id), eq(lieferscheine.mandantId, mandantId))).for('update').limit(1)
+  if (!ls) throw new LiferscheinError(404, 'Lieferschein nicht gefunden')
+  if (ls.status === 'storniert') throw new LiferscheinError(409, 'Dieser Lieferschein ist storniert')
+  const [verrechnet] = await tx.select({ nummer: sammelrechnungen.nummer }).from(sammelrechnungen).where(and(
+    eq(sammelrechnungen.mandantId, mandantId), sql`${sammelrechnungen.lieferscheinIds} ? ${id}`, isNull(sammelrechnungen.storniertAm),
+  )).limit(1)
+  if (verrechnet) {
+    throw new LiferscheinError(409, `Dieser Lieferschein ist mit Rechnung ${formatBelegnummer('rechnung', verrechnet.nummer)} verrechnet. Bitte die Rechnung korrigieren`)
+  }
+  if (ls.status !== 'offen') throw new LiferscheinError(409, 'Dieser Lieferschein ist abgeschlossen')
+
+  const alt = ls.positionen as AngebotPosition[]
+  // Auftragsbezug nur für Positionen, die ihn auf diesem Lieferschein schon hatten und denselben Artikel liefern
+  const bezug = (p: AngebotPosition) =>
+    p.auftragPos !== undefined && alt.some(a => a.auftragPos === p.auftragPos && a.artikelId === p.artikelId) ? { auftragPos: p.auftragPos } : {}
+  const neu = (await bereitePositionenVor(tx, mandantId, inhalt.positionen, istNettobeleg(alt)))
+    .map((p, i): AngebotPosition => ({ ...p, ...bezug(inhalt.positionen[i]!) }))
+
+  await friereStornierteRechnungenEin(tx, mandantId, id)
+  await gibSeriennummernFrei(tx, mandantId, id)
+  if (ls.lagerGebucht) await bucheLieferungZurueck(tx, mandantId, alt)
+  await weiseSeriennummernZu(tx, mandantId, neu, inhalt)
+  await verkaufeSeriennummern(tx, mandantId, id, neu)
+  if (ls.lagerGebucht) await bucheLieferungAb(tx, mandantId, neu)
+  await tx.update(lieferscheine).set({ positionen: neu, updatedAt: new Date() }).where(eq(lieferscheine.id, id))
+  if (ls.auftragId) await aktualisiereLieferstand(tx, ls.auftragId)
 }
 
 export async function aktualisiereLiferschein(
@@ -344,6 +402,14 @@ export async function aktualisiereLiferschein(
   mandantId: string,
   input:     LiferscheinUpdate,
 ): Promise<LiferscheinResponse> {
+  const { inhalt } = input
+  if (inhalt) {
+    return db.transaction(async (tx) => {
+      await ersetzeInhalt(tx, mandantId, id, inhalt)
+      if (input.notiz !== undefined) await tx.update(lieferscheine).set({ notiz: input.notiz || null }).where(eq(lieferscheine.id, id))
+      return holeLiferschein(tx, id, mandantId)
+    })
+  }
   const [row] = await db
     .update(lieferscheine)
     .set({
@@ -400,6 +466,7 @@ export async function erstelleSammelrechnung(
 
   // Eine Rechnung zeigt nur eine Preisbasis: Stammen einzelne Lieferscheine noch aus der Zeit vor der Umstellung auf
   // Nettopreise, rechnen sie ab jetzt ebenfalls netto.
+  const gelesen       = new Map(rows.map(r => [r.id, JSON.stringify(r.positionen)]))
   const positionenVon = (r: (typeof rows)[number]) => r.positionen as AngebotPosition[]
   const alleNetto     = rows.every(r => istNettobeleg(positionenVon(r)))
   const umzustellen   = !alleNetto && rows.some(r => positionenVon(r).some(p => p.einzelpreisNettoCent !== undefined))
@@ -424,11 +491,15 @@ export async function erstelleSammelrechnung(
         inArray(lieferscheine.id, input.lieferscheinIds),
         eq(lieferscheine.status, 'offen'),
       ))
-      .returning({ id: lieferscheine.id })
+      .returning({ id: lieferscheine.id, positionen: lieferscheine.positionen })
     if (eingeloest.length !== rows.length)
       throw new LiferscheinError(409, 'Die Lieferscheine wurden inzwischen schon verrechnet')
+    // Zwischen Lesen und Einlösen korrigiert? Dann stimmte die Summe nicht mehr
+    if (eingeloest.some(l => JSON.stringify(l.positionen) !== gelesen.get(l.id)))
+      throw new LiferscheinError(409, 'Ein Lieferschein wurde gerade geändert. Bitte noch einmal versuchen')
 
     for (const r of umzustellen) {
+      await friereStornierteRechnungenEin(tx, mandantId, r.id)
       await tx.update(lieferscheine).set({ positionen: r.positionen }).where(eq(lieferscheine.id, r.id))
     }
 
@@ -500,16 +571,27 @@ async function srZuDto(
   row: typeof sammelrechnungen.$inferSelect,
   mandantId: string,
 ): Promise<SammelrechnungResponse> {
-  const ids = (row.lieferscheinIds as string[]) ?? []
-  const lsRows = ids.length === 0 ? [] : await lsBasis(db)
-    .where(and(eq(lieferscheine.mandantId, mandantId), inArray(lieferscheine.id, ids)))
+  const ids       = (row.lieferscheinIds as string[]) ?? []
+  const verrechnet = row.lieferscheineSnapshot as LiferscheinResponse[] | null
+    ?? (ids.length === 0 ? [] : (await lsBasis(db)
+      .where(and(eq(lieferscheine.mandantId, mandantId), inArray(lieferscheine.id, ids)))).map(toDto))
+
+  const [op] = await db.select({
+    id: offenePosten.id, status: offenePosten.status, betrag: offenePosten.betragCent, bezahlt: offenePosten.bezahltCent, zahlungen: offenePosten.zahlungen,
+  }).from(offenePosten).where(eq(offenePosten.sammelrechnungId, row.id)).limit(1)
 
   return {
     id:               row.id,
     nummer:           row.nummer,
     datum:            row.datum.toISOString(),
+    ...(op && {
+      zahlung: {
+        postenId: op.id, status: op.status as OffenerPostenStatus, restCent: Math.max(0, op.betrag - op.bezahlt),
+        zahlungen: op.zahlungen as Zahlungseingang[],
+      },
+    }),
     ...(row.kundeSnapshot ? { kunde: row.kundeSnapshot as KundeSnapshot } : {}),
-    lieferscheine:    [...lsRows].sort((a, b) => a.nummer - b.nummer).map(toDto),
+    lieferscheine:    [...verrechnet].sort((a, b) => a.nummer - b.nummer),
     gesamtbetragCent: row.gesamtbetragCent,
     ...(row.wartungsvertragId && { wartungsvertragId: row.wartungsvertragId }),
     ...(row.emailEmpfaenger   && { emailEmpfaenger:   row.emailEmpfaenger }),
@@ -538,6 +620,8 @@ export async function storniereSammelrechnung(
   mandantId: string,
   id:        string,
   grund?:    string,
+  /** Ware kommt zurück: die Lieferscheine gleich mitstornieren */
+  lieferscheineStornieren = false,
 ): Promise<SammelrechnungResponse> {
   await db.transaction(async (tx) => {
     const [sr] = await tx.select().from(sammelrechnungen)
@@ -548,7 +632,7 @@ export async function storniereSammelrechnung(
 
     const [op] = await tx.select().from(offenePosten).where(eq(offenePosten.sammelrechnungId, id)).limit(1)
     if (op && op.bezahltCent > 0) {
-      throw new LiferscheinError(409, 'Zu dieser Rechnung wurde schon eine Zahlung erfasst — bitte zuerst die Zahlung klären')
+      throw new LiferscheinError(409, 'Zu dieser Rechnung ist eine Zahlung erfasst. Bitte zuerst die Zahlung bei der Rechnung zurücknehmen')
     }
     if (op) await tx.delete(offenePosten).where(eq(offenePosten.id, op.id))
 
@@ -565,8 +649,38 @@ export async function storniereSammelrechnung(
         .set({ status: 'offen', manuellVerrechnen: true, updatedAt: new Date() })
         .where(and(eq(lieferscheine.mandantId, mandantId), inArray(lieferscheine.id, ids)))
     }
+    if (lieferscheineStornieren) {
+      const zugehoerig = await tx.select({ id: lieferscheine.id }).from(lieferscheine).where(and(
+        eq(lieferscheine.mandantId, mandantId), inArray(lieferscheine.id, ids), isNull(lieferscheine.wartungsvertragId),
+      )).orderBy(lieferscheine.nummer)
+      for (const l of zugehoerig) await storniereLiferschein(tx as unknown as Db, mandantId, l.id)
+    }
   })
   return holeSammelrechnung(db, id, mandantId)
+}
+
+/**
+ * Rechnung korrigieren: Die alte wird storniert und bleibt unverändert erhalten, die Lieferscheine bekommen den neuen
+ * Inhalt und daraus entsteht eine neue Rechnung. Alles oder nichts, damit nie eine stornierte ohne Nachfolger bleibt.
+ */
+export async function korrigiereSammelrechnung(
+  db: Db, mandantId: string, id: string, input: SammelrechnungKorrektur,
+): Promise<{ alt: SammelrechnungResponse; neu: SammelrechnungResponse }> {
+  const neuId = await db.transaction(async (t) => {
+    const tx  = t as unknown as Db
+    const alt = await holeSammelrechnung(tx, id, mandantId)
+    const ids = new Set(alt.lieferscheine.map(l => l.id))
+    if (input.lieferscheine.some(l => !ids.has(l.id))) throw new LiferscheinError(400, 'Dieser Lieferschein gehört nicht zur Rechnung')
+    await storniereSammelrechnung(tx, mandantId, id, input.grund || 'Korrektur')
+    for (const l of input.lieferscheine) await ersetzeInhalt(tx, mandantId, l.id, l)
+    const neu = await erstelleSammelrechnung(tx, mandantId, { lieferscheinIds: [...ids] }, {
+      postenNotiz: `Korrektur von ${formatBelegnummer('rechnung', alt.nummer)}`,
+      ...(alt.wartungsvertragId ? { wartungsvertragId: alt.wartungsvertragId } : {}),
+      ...(alt.wartungsvertragId && alt.emailEmpfaenger ? { emailEmpfaenger: alt.emailEmpfaenger } : {}),
+    })
+    return neu.id
+  })
+  return { alt: await holeSammelrechnung(db, id, mandantId), neu: await holeSammelrechnung(db, neuId, mandantId) }
 }
 
 export async function listeSammelrechnungen(

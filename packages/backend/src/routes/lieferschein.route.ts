@@ -5,6 +5,7 @@ import {
   LiferscheinInputSchema,
   LiferscheinUpdateSchema,
   SammelrechnungInputSchema,
+  SammelrechnungKorrekturSchema,
   SammelrechnungStornoSchema,
   type LiferscheinStatus,
 } from '@kassa/shared'
@@ -19,6 +20,7 @@ import {
   storniereLiferschein,
   erstelleSammelrechnung,
   storniereSammelrechnung,
+  korrigiereSammelrechnung,
   listeSammelrechnungen,
   holeSammelrechnung,
   LiferscheinError,
@@ -180,13 +182,29 @@ export const lieferscheinRoute: FastifyPluginAsync<LiferscheinRouteOptions> = as
     const parsed = SammelrechnungStornoSchema.safeParse(request.body ?? {})
     if (!parsed.success) return reply.status(400).send({ fehler: parsed.error.issues })
     try {
-      const sr = await storniereSammelrechnung(opts.db, request.user.mandantId, id, parsed.data.grund)
+      const sr = await storniereSammelrechnung(opts.db, request.user.mandantId, id, parsed.data.grund, parsed.data.lieferscheineStornieren)
       // Ging die Rechnung per Mail raus, bekommt der Kunde automatisch die Stornorechnung (Fehler wird vermerkt + wiederholt)
       if (sr.emailVersandtAm) {
         await versendeStornoMail(opts.db, opts.config, request.user.mandantId, id, request.log)
         return reply.send(await holeSammelrechnung(opts.db, id, request.user.mandantId))
       }
       return reply.send(sr)
+    } catch (err) {
+      if (err instanceof LiferscheinError) return reply.status(err.httpStatus).send({ fehler: err.message })
+      throw err
+    }
+  })
+
+  /** Korrektur: alte Rechnung stornieren, Lieferscheine ändern, neu verrechnen — in einem Zug */
+  fastify.post('/sammelrechnungen/:id/korrigieren', auth, async (request, reply) => {
+    const id     = uuidParam(request.params)
+    const parsed = SammelrechnungKorrekturSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ fehler: parsed.error.issues })
+    try {
+      const { alt, neu } = await korrigiereSammelrechnung(opts.db, request.user.mandantId, id, parsed.data)
+      // Wie beim Storno: Ging die alte Rechnung per Mail raus, bekommt der Kunde die Stornorechnung
+      if (alt.emailVersandtAm) await versendeStornoMail(opts.db, opts.config, request.user.mandantId, id, request.log)
+      return reply.status(201).send(neu)
     } catch (err) {
       if (err instanceof LiferscheinError) return reply.status(err.httpStatus).send({ fehler: err.message })
       throw err

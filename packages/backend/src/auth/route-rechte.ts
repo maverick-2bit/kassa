@@ -282,6 +282,7 @@ export const ROUTEN_RECHTE: ReadonlyArray<readonly [Zugriff, readonly RoutenSchl
       'GET /api/offene-posten',
       'GET /api/offene-posten/:id',
       'POST /api/offene-posten/:id/zahlung',
+      'POST /api/offene-posten/:id/zahlung/zuruecknehmen',
     ],
   ],
   // Eines dieser Rechte genügt: „Artikel verwalten", „Schnellkasse".
@@ -401,6 +402,7 @@ export const ROUTEN_RECHTE: ReadonlyArray<readonly [Zugriff, readonly RoutenSchl
       'POST /api/sammelrechnungen/:id/drucken',
       'POST /api/sammelrechnungen/:id/email',
       'POST /api/sammelrechnungen/:id/stornieren',
+      'POST /api/sammelrechnungen/:id/korrigieren',
       'GET /api/sammelrechnungen/buchhaltung',
       'POST /api/sammelrechnungen/buchhaltung/gedruckt',
       'POST /api/sammelrechnungen/freigeben',

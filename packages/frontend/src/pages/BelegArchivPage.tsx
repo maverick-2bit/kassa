@@ -3,19 +3,20 @@
  *
  * Drei Reiter mit je einer Liste der letzten Belege, Detailansicht und dem einheitlichen Ausgabe-Dialog zum
  * Nachdrucken/Versenden. Die Suche geht über den ganzen Bestand (auch Aufträge und Seriennummern) am Server.
- * Offene Lieferscheine lassen sich verrechnen oder stornieren, Rechnungen stornieren.
+ * Offene Lieferscheine lassen sich ändern, verrechnen oder stornieren; Rechnungen korrigieren, stornieren und als
+ * bezahlt markieren.
  */
 
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import type { AngebotStatus, BelegSucheTreffer, KundenauftragStatus, LiferscheinStatus, SammelrechnungResponse, SeriennummerTreffer } from '@kassa/shared'
+import type { AngebotStatus, BelegSucheTreffer, KundenauftragStatus, LiferscheinStatus, LiferscheinResponse, SammelrechnungResponse, SeriennummerTreffer } from '@kassa/shared'
 import {
-  ANGEBOT_STATUS_LABELS, belegsumme, einzelbetrag, einzelpreis, formatBelegnummer, formatMenge, formatRabatt, istNettobeleg,
+  ANGEBOT_STATUS_LABELS, belegsumme, formatDatumDe, einzelbetrag, einzelpreis, formatBelegnummer, formatMenge, formatRabatt, istNettobeleg,
   KUNDENAUFTRAG_STATUS_LABELS, LIEFERSCHEIN_STATUS_LABELS,
 } from '@kassa/shared'
 import { angebotApi, auftragsbelegSucheApi, lieferscheinApi, sammelrechnungApi } from '../lib/api'
-import { getAuth } from '../lib/auth'
+import { getAuth, hasBerechtigung } from '../lib/auth'
 import { fehlerText } from '../lib/fehler'
 import { formatPreis } from '../lib/format'
 import { Modal } from '../components/ui/Modal'
@@ -24,6 +25,9 @@ import { useLieferscheinStorno, useVerrechnen } from '../components/Lieferschein
 import { druckeSammelrechnungAuftraege } from '../lib/rechnung'
 import { SammelrechnungStornoDialog } from '../components/SammelrechnungStornoDialog'
 import { ladeRechnungMandant } from '../lib/rechnung-mandant'
+import { BelegErfassenDialog } from '../components/BelegErfassenDialog'
+import { RechnungKorrigierenDialog } from '../components/RechnungKorrigierenDialog'
+import { useZahlungZuruecknehmen, ZahlungDialog, zahlungenText, type ZahlbarerPosten } from '../components/ZahlungDialog'
 
 type Reiter = 'angebote' | 'lieferscheine' | 'rechnungen'
 
@@ -115,7 +119,24 @@ export function BelegArchivPage() {
   const aktionFehler = verrechnen.error ?? lsStorno.error
   const zeige = (e: Eintrag | null) => { verrechnen.reset(); lsStorno.reset(); setDetail(e) }
 
+  const [lsAendern, setLsAendern]   = useState<LiferscheinResponse | null>(null)
+  const [korrektur, setKorrektur]   = useState<SammelrechnungResponse | null>(null)
+  const [zahlung,   setZahlung]     = useState<ZahlbarerPosten | null>(null)
+  const darfZahlung = hasBerechtigung('kunden.verwalten')
+  // Nach einer Zahlung zeigt der offene Beleg sofort den neuen Stand
+  const detailNeu     = () => { if (detail) void oeffne(detail.art, detail.beleg.id) }
+  const zuruecknehmen = useZahlungZuruecknehmen(detailNeu)
+
+  const zahlungsBadge = (sr: SammelrechnungResponse) => {
+    if (!sr.zahlung || sr.storniertAm) return null
+    const { status, zahlungen } = sr.zahlung
+    const letzte = zahlungen.at(-1)
+    return status === 'bezahlt'
+      ? <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700">Bezahlt{letzte ? ` am ${formatDatumDe(letzte.datum)}` : ''}</span>
+      : <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{status === 'teilbezahlt' ? 'Teilbezahlt' : 'Offen'}</span>
+  }
   const statusBadge = (e: Eintrag) => {
+    if (e.art === 'rechnung') { const z = zahlungsBadge(e.beleg); if (z) return z }
     const status    = e.art === 'rechnung' ? (e.beleg.storniertAm ? 'storniert' : '') : e.beleg.status
     const farbe     = status === 'storniert' ? 'bg-red-100 font-semibold text-red-700'
       : e.art === 'rechnung' ? 'bg-emerald-100 text-emerald-700' : 'bg-panel-2 text-ink-muted'
@@ -156,6 +177,11 @@ export function BelegArchivPage() {
           placeholder="Alle Belege durchsuchen: Nummer, Kunde oder Seriennummer …"
           className="flex-1 min-w-[12rem] rounded-md border border-line-strong px-3 py-2 text-sm"
         />
+        {darfZahlung && (
+          <button type="button" onClick={() => navigate('/offene-posten')} className="rounded-lg border border-line-strong px-3 py-2 text-sm font-medium text-ink hover:bg-panel-2">
+            Offene Rechnungen
+          </button>
+        )}
       </div>
 
       {ladeFehler && <p className="text-sm text-red-600" role="alert">{ladeFehler}</p>}
@@ -217,7 +243,7 @@ export function BelegArchivPage() {
 
       {/* Detail: Positionen des gewählten Belegs */}
       <Modal
-        open={detail !== null}
+        open={detail !== null && !lsAendern && !korrektur && !zahlung}
         onClose={() => zeige(null)}
         title={detail ? `${ART_LABEL[detail.art]} ${belegLabel(detail)}` : ''}
         size="lg"
@@ -274,8 +300,28 @@ export function BelegArchivPage() {
             {detail.art === 'rechnung' && detail.beleg.storniertAm && (
               <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
                 Storniert am {new Date(detail.beleg.storniertAm).toLocaleDateString('de-AT')}
-                {detail.beleg.stornoGrund ? ` — ${detail.beleg.stornoGrund}` : ''}. Die Lieferscheine sind wieder offen.
+                {detail.beleg.stornoGrund ? ` — ${detail.beleg.stornoGrund}` : ''}. {detail.beleg.lieferscheine.every(l => l.status === 'storniert') ? 'Die Lieferscheine sind mitstorniert.' : 'Die Lieferscheine wurden dabei wieder geöffnet.'}
               </p>
+            )}
+            {detail.art === 'rechnung' && detail.beleg.zahlung && !detail.beleg.storniertAm && (
+              <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-panel-2 px-3 py-2 text-sm" data-testid="rechnung-zahlung">
+                <span className="text-ink">
+                  {detail.beleg.zahlung.zahlungen.length > 0 && <>Zahlungseingang: <strong>{zahlungenText(detail.beleg.zahlung.zahlungen)}</strong></>}
+                  {detail.beleg.zahlung.zahlungen.length === 0 && (detail.beleg.zahlung.status === 'offen' ? 'Noch nicht bezahlt' : 'Zahlung ohne Datum erfasst')}
+                  {detail.beleg.zahlung.status === 'teilbezahlt' && <> · noch offen {formatPreis(detail.beleg.zahlung.restCent)}</>}
+                </span>
+                {darfZahlung && detail.beleg.zahlung.status !== 'offen' && (
+                  <button type="button" disabled={zuruecknehmen.isPending} onClick={() => zuruecknehmen.mutate(detail.beleg.zahlung!.postenId)}
+                          className="ml-auto text-xs text-ink-muted hover:underline">Zahlung zurücknehmen</button>
+                )}
+                {darfZahlung && detail.beleg.zahlung.status !== 'bezahlt' && (
+                  <button type="button" className="ml-auto rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700"
+                          onClick={() => setZahlung({
+                            id: detail.beleg.zahlung!.postenId, titel: `Rechnung ${belegLabel(detail)}`,
+                            bezahltCent: detail.beleg.gesamtbetragCent - detail.beleg.zahlung!.restCent, restCent: detail.beleg.zahlung!.restCent,
+                          })}>✓ Bezahlt …</button>
+                )}
+              </div>
             )}
             {aktionFehler && <p className="text-sm text-red-600" role="alert">{fehlerText(aktionFehler)}</p>}
             <div className="flex flex-wrap justify-end gap-2 pt-1">
@@ -290,6 +336,8 @@ export function BelegArchivPage() {
                   >
                     Lieferschein stornieren
                   </button>}
+                  <button type="button" onClick={() => setLsAendern(detail.beleg)}
+                          className="rounded-lg border border-line-strong px-3 py-2 text-sm font-medium text-ink hover:bg-panel-2">✎ Bearbeiten</button>
                   <button
                     type="button"
                     disabled={lsStorno.isPending || verrechnen.isPending}
@@ -301,13 +349,20 @@ export function BelegArchivPage() {
                 </>
               )}
               {detail.art === 'rechnung' && !detail.beleg.storniertAm && (
-                <button
-                  type="button"
-                  onClick={() => setStornoZiel(detail.beleg)}
-                  className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
-                >
-                  Rechnung stornieren
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setStornoZiel(detail.beleg)}
+                    className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+                  >
+                    Rechnung stornieren
+                  </button>
+                  {/* Mit Zahlung erst zurücknehmen, sonst passte der Betrag nicht mehr zum Geld */}
+                  {(!detail.beleg.zahlung || detail.beleg.zahlung.status === 'offen') && detail.beleg.lieferscheine.length > 0 && (
+                    <button type="button" onClick={() => setKorrektur(detail.beleg)}
+                            className="rounded-lg border border-line-strong px-3 py-2 text-sm font-medium text-ink hover:bg-panel-2">✎ Korrigieren</button>
+                  )}
+                </>
               )}
               {detail.art === 'rechnung' && detail.beleg.storniertAm && auth && (
                 <button
@@ -331,6 +386,12 @@ export function BelegArchivPage() {
       </Modal>
 
       <SammelrechnungStornoDialog rechnung={stornoZiel} onClose={() => setStornoZiel(null)} onFertig={() => setDetail(null)} />
+
+      <BelegErfassenDialog art={lsAendern ? 'lieferschein' : null} {...(lsAendern ? { lieferschein: lsAendern } : {})}
+                           onClose={() => setLsAendern(null)} onFertig={e => { if (e.art === 'lieferschein') setDetail(e) }} />
+      <RechnungKorrigierenDialog rechnung={korrektur} onClose={() => setKorrektur(null)}
+                                 onFertig={neu => { setDetail(null); setAusgabe({ art: 'rechnung', beleg: neu }) }} />
+      <ZahlungDialog posten={zahlung} onClose={() => setZahlung(null)} onFertig={detailNeu} />
 
       {/* Einheitlicher Ausgabe-Dialog (nachdrucken / versenden) */}
       <BelegAusgabe eintrag={ausgabe} onClose={() => setAusgabe(null)} />

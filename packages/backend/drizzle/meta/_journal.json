@@ -673,6 +673,13 @@
       "when": 1794441600000,
       "tag": "0097_auftragskette",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1794528000000,
+      "tag": "0098_rechnung_korrektur",
+      "breakpoints": true
     }
   ]
 }
