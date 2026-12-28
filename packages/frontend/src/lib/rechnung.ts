@@ -381,7 +381,8 @@ export function generiereSammelrechnungHtml(srOriginal: SammelrechnungResponse, 
   const sr = istStorno ? stornoAnsicht(srOriginal) : srOriginal
   const origNr = `SR-${String(srOriginal.nummer).padStart(4, '0')}`
   const srNr = istStorno ? `ST-${String(srOriginal.stornoNummer ?? 0).padStart(4, '0')}` : origNr
-  const titel = istStorno ? 'Stornorechnung' : 'Sammelrechnung'
+  // Ein einzelner Lieferschein ist eine gewöhnliche Rechnung — „Sammelrechnung" nur, wenn wirklich gesammelt wird
+  const titel = istStorno ? 'Stornorechnung' : sr.lieferscheine.length > 1 ? 'Sammelrechnung' : 'Rechnung'
   const storniert = !istStorno && !!sr.storniertAm
 
   // Kundeblock (vom ersten Lieferschein / Snapshot)
@@ -453,20 +454,28 @@ export function generiereSammelrechnungHtml(srOriginal: SammelrechnungResponse, 
 
   // Zahlungsangaben: Fälligkeit, Bankverbindung, Verwendungszweck
   const zahlungHtml = mandant.zahlungszielTage === undefined || storniert || istStorno ?'' : (() => {
-    const faellig = new Date(Date.parse(sr.datum) + mandant.zahlungszielTage * 86_400_000).toISOString()
+    // Auf der Rechnung eingefroren; ältere Rechnungen kennen nur die Vorgabe des Betriebs
+    const tage    = sr.zahlungszielTage ?? mandant.zahlungszielTage
+    const faellig = new Date(Date.parse(sr.datum) + tage * 86_400_000).toISOString()
     return `
   <div class="zahlungsblock">
-    <strong>Zahlbar bis ${formatDatumDe(faellig)}</strong> (${mandant.zahlungszielTage} Tage ab Rechnungsdatum)<br>
+    <strong>Zahlbar bis ${formatDatumDe(faellig)}</strong>${tage > 0 ? ` (${tage} Tag${tage === 1 ? '' : 'e'} ab Rechnungsdatum)` : ''}<br>
     ${mandant.iban ? `IBAN: ${esc(formatiereIban(mandant.iban))}<br>` : ''}
     ${mandant.bic ? `BIC: ${esc(mandant.bic)}<br>` : ''}
     Verwendungszweck: ${srNr}
   </div>`
   })()
 
+  // Fester Hinweis des Kunden (z. B. Übergang der Steuerschuld) — gehört auch auf die Stornorechnung
+  const hinweisHtml   = sr.rechnungshinweis
+    ? `\n    <div class="rechnungshinweis">${esc(sr.rechnungshinweis).replace(/\n/g, '<br>')}</div>` : ''
+  // Platzbedarf vorsichtig geschätzt: rund 85 Zeichen je Zeile
+  const hinweisZeilen = (sr.rechnungshinweis ?? '').split('\n').reduce((n, z) => n + Math.max(1, Math.ceil(z.length / 85)), 0)
+
   // ---- Seitenaufteilung ----
   const kopftextZeilen = mandant.kopftext ? mandant.kopftext.split('\n').length : 0
   const kopfbereichMm  = 76 + 4.2 * kopftextZeilen + (storniert ? 8 : 0)
-  const abschlussMm    = 8 + Math.max(32, 10 + 6 * steuer.length) + (zahlungHtml ? 38 : 0)
+  const abschlussMm    = 8 + Math.max(32, 10 + 6 * steuer.length) + (zahlungHtml ? 38 : 0) + (hinweisHtml ? 6 + 5.5 * hinweisZeilen : 0)
   const seiten = paginiere(zeilen, {
     erste:     NUTZHOEHE_MM - kopfbereichMm - TABELLENKOPF_MM,
     folge:     NUTZHOEHE_MM - FOLGEKOPF_MM - TABELLENKOPF_MM,
@@ -581,7 +590,7 @@ export function generiereSammelrechnungHtml(srOriginal: SammelrechnungResponse, 
           </div>
         </div>
       </div>
-    </div>
+    </div>${hinweisHtml}
     ${zahlungHtml}` : ''
 
     return `
@@ -644,6 +653,7 @@ ${generiereBaseCss()}
   .zeile-zwischen td { border-top: 1px solid #999; font-weight: 600; }
   .zeile-uebertrag td:first-child, .zeile-zwischen td:first-child { text-align: right; padding-right: 6mm; }
   .abschluss-gesamt { margin-top: 4mm; padding-top: 3mm; border-top: 3px solid #1a1a1a; }
+  .rechnungshinweis { margin-top: 4mm; font-size: 10pt; line-height: 1.5; }
   .zahlungsblock {
     margin-top: 4mm; padding: 3mm 5mm; border: 1px solid #c7d7f5; border-radius: 2mm;
     font-size: 10pt; line-height: 1.5;

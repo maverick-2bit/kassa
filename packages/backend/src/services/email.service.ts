@@ -548,6 +548,8 @@ export interface BelegzweigEmailDaten {
   kundeName?: string | undefined
   positionen: Array<{ bezeichnung: string; menge: number; einzelpreisBreutto: number; seriennummern?: string[] | undefined }>
   gesamtbetragCent?: number | undefined
+  /** Fester Rechnungshinweis des Kunden (nur Rechnung), z. B. Übergang der Steuerschuld */
+  hinweis?: string | undefined
   /** Zahlungsangaben (nur Rechnung): erscheinen unter der Summe */
   zahlung?: {
     iban?:             string | undefined
@@ -583,6 +585,9 @@ export async function sendeBelegzweigEmail(
   const faellig = daten.zahlung
     ? new Date(daten.zahlung.faelligAm).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric' })
     : ''
+  const hinweis     = istRechnung ? daten.hinweis : undefined
+  const hinweisHtml = hinweis ? `
+    <div style="padding:14px 28px;border-top:1px solid #e5e7eb;font-size:13px;color:#374151">${esc(hinweis).replace(/\n/g, '<br>')}</div>` : ''
   const zahlungsHtml = istRechnung && daten.zahlung ? `
     <div style="padding:14px 28px 22px;border-top:1px solid #e5e7eb;font-size:13px;color:#374151;line-height:1.6">
       <strong>Zahlbar bis ${faellig}</strong> (${daten.zahlung.zahlungszielTage} Tage)<br>
@@ -622,7 +627,7 @@ export async function sendeBelegzweigEmail(
     <div style="padding:16px 28px">
       <p style="margin:0;font-size:12px;color:#6b7280">${daten.positionen.length} Position${daten.positionen.length === 1 ? '' : 'en'} — die Abrechnung erfolgt über die Rechnung.</p>
     </div>`}
-    ${zahlungsHtml}
+    ${hinweisHtml}${zahlungsHtml}
   </div>
 </body></html>`
 
@@ -631,7 +636,7 @@ export async function sendeBelegzweigEmail(
     to:      empfaenger,
     subject: `${titel} ${kuerzel} — ${daten.firmenname}`,
     html,
-    text: `${titel} ${kuerzel} (${datum})\n${daten.firmenname}\n\n${daten.positionen.map(p => `${p.menge}x ${p.bezeichnung}${p.seriennummern && p.seriennummern.length > 0 ? ` (SN: ${p.seriennummern.join(', ')})` : ''}${istRechnung ? ` — ${fmt(p.einzelpreisBreutto * p.menge)}` : ''}`).join('\n')}${istRechnung && daten.gesamtbetragCent !== undefined ? `\n\nSumme: ${fmt(daten.gesamtbetragCent)}` : ''}${zahlungsText}`,
+    text: `${titel} ${kuerzel} (${datum})\n${daten.firmenname}\n\n${daten.positionen.map(p => `${p.menge}x ${p.bezeichnung}${p.seriennummern && p.seriennummern.length > 0 ? ` (SN: ${p.seriennummern.join(', ')})` : ''}${istRechnung ? ` — ${fmt(p.einzelpreisBreutto * p.menge)}` : ''}`).join('\n')}${istRechnung && daten.gesamtbetragCent !== undefined ? `\n\nSumme: ${fmt(daten.gesamtbetragCent)}` : ''}${hinweis ? `\n\n${hinweis}` : ''}${zahlungsText}`,
   })
 }
 

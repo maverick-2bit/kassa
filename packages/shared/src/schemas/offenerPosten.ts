@@ -44,6 +44,8 @@ export const OffenerPostenResponseSchema = z.object({
   kunde:       KundeSnapshotSchema.optional(),
   belegId:     z.string().guid().nullable().optional(),
   belegNummer: z.number().int().nullable().optional(),
+  /** Rechnung aus dem Angebotszweig (SR-…), zu der dieser Posten gehört */
+  sammelrechnungNummer: z.number().int().optional(),
   betragCent:  z.number().int(),
   bezahltCent: z.number().int(),
   restCent:    z.number().int(),

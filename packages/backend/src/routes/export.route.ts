@@ -1,19 +1,21 @@
 /**
  * Buchhaltungs-Export-Routen
  *
- *  GET /api/export/bmd?kasseId=&vonDatum=&bisDatum=
- *    → CSV im BMD NTCS-Format (Buchungsjournal)
+ *  GET /api/export/bmd?kasseId=&vonDatum=&bisDatum=&rechnungen=true
+ *    → CSV im BMD NTCS-Format (Buchungsjournal). Mit `rechnungen=true` zusätzlich die Rechnungen aus dem
+ *      Angebotszweig (SR-/ST-Nummern) gegen das Forderungskonto.
  */
 
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
 import { and, eq, inArray, sql } from 'drizzle-orm'
-import { geschaeftstagVon, heuteGeschaeftstag, istStandardRegel } from '@kassa/shared'
+import { MWST_PROZENT_SATZ, geschaeftstagVon, heuteGeschaeftstag, istStandardRegel, type MwStSatz } from '@kassa/shared'
 import type { Db } from '../db/client.js'
 import { datumsBereich } from '../db/datum.js'
 import { belege, kassen, mandanten } from '../db/schema.js'
 import { pruefeKasseGehoertZuMandant } from '../auth/scope.js'
 import { ladeTagesRegel } from '../services/geschaeftstag.service.js'
+import { holeRechnungsBuchungen } from '../services/rechnungs-buchungen.service.js'
 
 export interface ExportRouteOptions { db: Db }
 
@@ -21,6 +23,8 @@ const BmdQuerySchema = z.object({
   kasseId:  z.string().guid(),
   vonDatum: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   bisDatum: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  /** Rechnungen aus dem Angebotszweig mit ausgeben */
+  rechnungen: z.enum(['true', 'false']).default('false').transform(v => v === 'true'),
 })
 
 // BMD-Konten (vereinfachte Standardzuordnung)
@@ -29,6 +33,12 @@ const ZAHLUNGSART_KONTO: Record<string, string> = {
   karte:    '2600', // Bank
   sonstige: '3800', // Sonstige Verbindlichkeiten → Gutscheine etc.
 }
+
+/** Gegenkonto der Zielrechnungen — eigenes Konto, weil 2000 in dieser Zuordnung schon die Kasse ist */
+const FORDERUNGEN_KONTO = '2001'
+
+/** Freitext im CSV: Trennzeichen, Anführungszeichen und Umbrüche entfernen; führendes =+-@ nicht als Formel öffnen */
+const csvText = (t: string) => t.replace(/[;"\s]+/g, ' ').replace(/^[=+\-@]+/, '').trim()
 
 /**
  * EIN wiederverwendeter Formatter statt `toLocaleDateString` je Beleg — der
@@ -150,12 +160,28 @@ export const exportRoute: FastifyPluginAsync<ExportRouteOptions> = async (fastif
       }
     }
 
+    // Zielrechnungen: stehen in keinem Kassenbeleg, sind also nie schon oben enthalten
+    const rechnungen = q.data.rechnungen
+      ? await holeRechnungsBuchungen(opts.db, request.user.mandantId, [q.data.kasseId], von, bis)
+      : []
+    for (const r of rechnungen) {
+      const kunde = r.kunde ? ` ${csvText(r.kunde)}` : ''
+      const text  = `${r.art === 'storno' ? 'Stornorechnung' : 'Rechnung'} ${r.nummer}${kunde}`
+      for (const z of r.mwst) {
+        const cfg = MWST_ERLOES_KONTO[`${MWST_PROZENT_SATZ[z.satzKey as MwStSatz]}%`] ?? { konto: '4000', steuercode: '000' }
+        csvZeilen.push([
+          fmtDatum(new Date(r.datum)), r.nummer, text, fmt(z.bruttoCent), cfg.steuercode, fmt(z.nettoCent), fmt(z.ustCent),
+          cfg.konto, FORDERUNGEN_KONTO,
+        ].join(';'))
+      }
+    }
+
     const dateiname = `BMD_${kasse.kassenId}_${von}_${bis}.csv`
 
     return reply
       .header('Content-Type', 'text/csv; charset=utf-8')
       .header('Content-Disposition', `attachment; filename="${dateiname}"`)
-      .header('X-Anzahl-Belege', String(rows.length))
+      .header('X-Anzahl-Belege', String(rows.length + rechnungen.length))
       .send(String.fromCharCode(0xFEFF) + csvZeilen.join('\r\n'))  // BOM für Excel-UTF-8-Erkennung
   })
 }

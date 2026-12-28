@@ -301,7 +301,8 @@ export const lieferscheinRoute: FastifyPluginAsync<LiferscheinRouteOptions> = as
           bezeichnung: p.bezeichnung, menge: p.menge, einzelpreisBreutto: p.einzelpreisBreutto, ...(p.seriennummern ? { seriennummern: p.seriennummern } : {}),
         })),
         gesamtbetragCent: sr.gesamtbetragCent,
-        zahlung: await ladeZahlungsangaben(opts.db, request.user.mandantId, sr.datum),
+        ...(sr.rechnungshinweis ? { hinweis: sr.rechnungshinweis } : {}),
+        zahlung: await ladeZahlungsangaben(opts.db, request.user.mandantId, sr.datum, sr.zahlungszielTage),
       }, opts.config)
       return reply.send({ erfolgreich: true })
     } catch (err) {

@@ -36,6 +36,8 @@ function toDto(row: KundeRow) {
     rechnungPerMail: row.rechnungPerMail,
     notizen:     row.notizen ?? null,
     preislisteId: row.preislisteId ?? null,
+    zahlungszielTage: row.zahlungszielTage ?? null,
+    rechnungshinweis: row.rechnungshinweis ?? null,
     createdAt:   row.createdAt.toISOString(),
     updatedAt:   row.updatedAt.toISOString(),
   }
@@ -142,6 +144,8 @@ export async function erstelleKunde(db: Db, mandantId: string, input: KundeInput
     rechnungPerMail: input.rechnungPerMail ?? false,
     notizen:     input.notizen   || null,
     preislisteId: input.preislisteId ?? null,
+    zahlungszielTage: input.zahlungszielTage ?? null,
+    rechnungshinweis: input.rechnungshinweis || null,
   }).returning()
 
   if (!row) throw new KundeError(500, 'Kunde konnte nicht angelegt werden')
@@ -184,6 +188,8 @@ export async function aktualisiereKunde(
       ...(input.rechnungPerMail !== undefined && { rechnungPerMail: input.rechnungPerMail }),
       ...(input.notizen     !== undefined && { notizen:    input.notizen || null }),
       ...(input.preislisteId !== undefined && { preislisteId: input.preislisteId }),
+      ...(input.zahlungszielTage !== undefined && { zahlungszielTage: input.zahlungszielTage }),
+      ...(input.rechnungshinweis !== undefined && { rechnungshinweis: input.rechnungshinweis || null }),
       updatedAt: new Date(),
     })
     .where(and(eq(kunden.id, id), eq(kunden.mandantId, mandantId)))

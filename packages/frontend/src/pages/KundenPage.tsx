@@ -897,6 +897,8 @@ function KundeFormular({ initial, onSubmit, onAbbrechen, loading, fehler }: Kund
   const [rechnungPerMail, setRechnungPerMail] = useState(initial?.rechnungPerMail ?? false)
   const [notizen,     setNotizen]     = useState(initial?.notizen     ?? '')
   const [preislisteId, setPreislisteId] = useState(initial?.preislisteId ?? '')
+  const [zahlungsziel, setZahlungsziel] = useState(initial?.zahlungszielTage != null ? String(initial.zahlungszielTage) : '')
+  const [rechnungshinweis, setRechnungshinweis] = useState(initial?.rechnungshinweis ?? '')
   const [lokal,       setLokal]       = useState<string | null>(null)
   // Preislisten zur Auswahl (Lesen darf auch die Kundenverwaltung); fehlt die Berechtigung, bleibt das Feld weg
   const { data: preislisten = [] } = useQuery({ queryKey: ['preislisten'], queryFn: preislisteApi.liste, retry: false })
@@ -908,6 +910,11 @@ function KundeFormular({ initial, onSubmit, onAbbrechen, loading, fehler }: Kund
     }
     if (rechnungPerMail && !email.trim()) {
       setLokal('Für den Rechnungsversand per E-Mail ist eine E-Mail-Adresse nötig')
+      return
+    }
+    const ziel = zahlungsziel.trim()
+    if (ziel !== '' && (!/^\d{1,3}$/.test(ziel) || Number(ziel) > 365)) {
+      setLokal('Zahlungsziel: bitte 0 bis 365 Tage eintragen oder leer lassen')
       return
     }
     setLokal(null)
@@ -926,6 +933,8 @@ function KundeFormular({ initial, onSubmit, onAbbrechen, loading, fehler }: Kund
       rechnungPerMail,
       notizen: notizen.trim() || null,
       preislisteId: preislisteId || null,
+      zahlungszielTage: ziel === '' ? null : Number(ziel),
+      rechnungshinweis: rechnungshinweis.trim() || null,
     })
   }
 
@@ -973,6 +982,20 @@ function KundeFormular({ initial, onSubmit, onAbbrechen, loading, fehler }: Kund
         <label className="block">
           <span className="text-xs font-medium text-ink">UID (USt-ID)</span>
           <Input value={uid} onChange={e => setUid(e.target.value)} placeholder="ATU12345678" className="mt-0.5" />
+        </label>
+      </div>
+
+      {/* Zielrechnungen */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <label className="block">
+          <span className="text-xs font-medium text-ink">Zahlungsziel (Tage)</span>
+          <Input value={zahlungsziel} onChange={e => setZahlungsziel(e.target.value)} inputMode="numeric"
+            placeholder="wie Betrieb" className="mt-0.5" data-testid="kunde-zahlungsziel" />
+        </label>
+        <label className="block sm:col-span-2">
+          <span className="text-xs font-medium text-ink">Hinweis auf jeder Rechnung</span>
+          <Input value={rechnungshinweis} onChange={e => setRechnungshinweis(e.target.value)} maxLength={500}
+            placeholder="z. B. Steuerschuldnerschaft des Leistungsempfängers" className="mt-0.5" data-testid="kunde-rechnungshinweis" />
         </label>
       </div>
 

@@ -44,6 +44,7 @@ import type { Db } from '../db/client.js'
 import { datumsBereich, geschaeftstagAusdruck } from '../db/datum.js'
 import { kassen } from '../db/schema.js'
 import { ladeTagesRegel } from './geschaeftstag.service.js'
+import { holeRechnungsBuchungen, summiereRechnungen } from './rechnungs-buchungen.service.js'
 
 /** Steuersätze in Prozent (eine Tabelle für alle: @kassa/shared) */
 const MWST_SAETZE: Record<MwStSatz, number> = MWST_PROZENT_SATZ
@@ -235,7 +236,12 @@ export async function holeUmsatzbericht(
       }),
   }
 
-  return { von: filter.von, bis: filter.bis, kasseIds, zeilen, gesamt }
+  const mitUhrzeit = !!(filter.zeitVon && filter.zeitBis)
+  const rechnungen = mitUhrzeit
+    ? undefined
+    : summiereRechnungen(await holeRechnungsBuchungen(deps.db, mandantId, kasseIds, filter.von, filter.bis))
+
+  return { von: filter.von, bis: filter.bis, kasseIds, zeilen, gesamt, ...(rechnungen ? { rechnungen } : {}) }
 }
 
 // ---------------------------------------------------------------------------

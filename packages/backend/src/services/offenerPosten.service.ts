@@ -7,7 +7,9 @@ import type {
   OffenerPostenZahlung,
 } from '@kassa/shared'
 import type { Db } from '../db/client.js'
-import { belege, kunden, offenePosten } from '../db/schema.js'
+import { belege, kunden, offenePosten, sammelrechnungen } from '../db/schema.js'
+
+type DbOrTx = Db | Parameters<Parameters<Db['transaction']>[0]>[0]
 
 export class OffenerPostenError extends Error {
   constructor(public readonly httpStatus: number, message: string) {
@@ -21,6 +23,7 @@ export class OffenerPostenError extends Error {
 
 type OpRow = Omit<typeof offenePosten.$inferSelect, 'sammelrechnungId'> & {
   belegNummer: number | null
+  sammelrechnungNummer: number | null
 }
 
 function toDto(row: OpRow): OffenerPostenResponse {
@@ -34,6 +37,7 @@ function toDto(row: OpRow): OffenerPostenResponse {
     ...(row.kundeSnapshot != null ? { kunde: row.kundeSnapshot as KundeSnapshot } : {}),
     ...(row.belegId     ? { belegId: row.belegId }           : {}),
     ...(row.belegNummer ? { belegNummer: row.belegNummer }   : {}),
+    ...(row.sammelrechnungNummer != null ? { sammelrechnungNummer: row.sammelrechnungNummer } : {}),
     betragCent:  row.betragCent,
     bezahltCent: row.bezahltCent,
     restCent,
@@ -67,6 +71,7 @@ async function listeQuery(
       kundeSnapshot: offenePosten.kundeSnapshot,
       belegId:       offenePosten.belegId,
       belegNummer:   belege.belegNummer,
+      sammelrechnungNummer: sammelrechnungen.nummer,
       betragCent:    offenePosten.betragCent,
       bezahltCent:   offenePosten.bezahltCent,
       notiz:         offenePosten.notiz,
@@ -75,6 +80,7 @@ async function listeQuery(
     })
     .from(offenePosten)
     .leftJoin(belege, eq(offenePosten.belegId, belege.id))
+    .leftJoin(sammelrechnungen, eq(offenePosten.sammelrechnungId, sammelrechnungen.id))
     .where(and(...conditions))
     .orderBy(desc(offenePosten.datum))
     .limit(opts.limit ?? 500)
@@ -96,7 +102,7 @@ export async function listeOffenePosten(
 }
 
 export async function holeOffenerPosten(
-  db:        Db,
+  db:        DbOrTx,
   id:        string,
   mandantId: string,
 ): Promise<OffenerPostenResponse> {
@@ -111,6 +117,7 @@ export async function holeOffenerPosten(
       kundeSnapshot: offenePosten.kundeSnapshot,
       belegId:       offenePosten.belegId,
       belegNummer:   belege.belegNummer,
+      sammelrechnungNummer: sammelrechnungen.nummer,
       betragCent:    offenePosten.betragCent,
       bezahltCent:   offenePosten.bezahltCent,
       notiz:         offenePosten.notiz,
@@ -119,6 +126,7 @@ export async function holeOffenerPosten(
     })
     .from(offenePosten)
     .leftJoin(belege, eq(offenePosten.belegId, belege.id))
+    .leftJoin(sammelrechnungen, eq(offenePosten.sammelrechnungId, sammelrechnungen.id))
     .where(and(eq(offenePosten.id, id), eq(offenePosten.mandantId, mandantId)))
     .limit(1)
 
@@ -127,9 +135,11 @@ export async function holeOffenerPosten(
 }
 
 export async function erstelleOffenerPosten(
-  db:        Db,
+  db:        DbOrTx,
   mandantId: string,
   input:     OffenerPostenInput,
+  /** Rechnung, zu der der Posten gehört — er entfällt mit ihrem Storno */
+  sammelrechnungId?: string,
 ): Promise<OffenerPostenResponse> {
   // Kunden-Snapshot aufbauen
   const [kunde] = await db
@@ -173,6 +183,7 @@ export async function erstelleOffenerPosten(
       kundeSnapshot,
       betragCent:    input.betragCent,
       ...(input.belegId ? { belegId: input.belegId } : {}),
+      ...(sammelrechnungId ? { sammelrechnungId } : {}),
       ...(input.notiz   ? { notiz:   input.notiz   } : {}),
     })
     .returning()
