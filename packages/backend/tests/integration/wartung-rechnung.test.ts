@@ -379,4 +379,22 @@ describe('Wartungsrechnungen: Freigabe, Mailversand, Storno (Integration)', () =
     expect(ergebnisse.filter(e => e.status === 'fulfilled')).toHaveLength(1)
     expect(ergebnisse.filter(e => e.status === 'rejected')).toHaveLength(1)
   })
+
+  it('Nettopreis, Rabatt, Zusatztext und Einheit gehen vom Vertrag bis auf die Rechnung', async () => {
+    const setzeNetto = (auftragNettoPreise: boolean) =>
+      srv.fastify.inject({ method: 'PATCH', url: '/api/mandanten/stammdaten', headers: auth(), payload: { auftragNettoPreise } })
+    expect((await setzeNetto(true)).statusCode).toBe(200)
+    const kunde   = await neuerKunde({ firma: 'Netto-Vertrag GmbH', email: 'netto@vertrag.at', rechnungPerMail: true })
+    const vertrag = await neuerVertrag(kunde.id, {
+      positionen: [{ bezeichnung: 'Miete', menge: 3, einzelpreisBreutto: 1199, einzelpreisNettoCent: 999, rabattProzent: 10, zusatz: 'Kassa + Drucker', einheit: 'Monat', mwstSatz: 'normal' }],
+    })
+    await fuehreWartungslaufDurch(idb.db, { jetzt: am('2026-10-02'), mandantId })
+    await fuehreAutoRechnungenDurch(idb.db, CONFIG, am('2026-10-02'))
+    const [sr] = await holeSr(vertrag.id)
+    // 3 × 9,99 − 10 % = 26,97 netto; + 20 % = 32,36 — vom Nettobetrag, nicht 3 × 11,99 − 10 % = 32,37
+    expect(sr!.gesamtbetragCent).toBe(3236)
+    const res = await srv.fastify.inject({ method: 'GET', url: `/api/sammelrechnungen/${sr!.id}`, headers: auth() })
+    expect(res.json().lieferscheine[0].positionen[0]).toMatchObject({ einzelpreisNettoCent: 999, rabattProzent: 10, zusatz: 'Kassa + Drucker', einheit: 'Monat' })
+    await setzeNetto(false)
+  })
 })

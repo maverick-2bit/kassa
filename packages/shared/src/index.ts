@@ -852,6 +852,7 @@ export {
   LiferscheinUpdateSchema,
   LiferscheinResponseSchema,
   SerialZuweisungSchema,
+  LieferMengeSchema,
   SammelrechnungInputSchema,
   SammelrechnungResponseSchema,
   SammelrechnungStornoSchema,
@@ -863,6 +864,7 @@ export type {
   LiferscheinUpdate,
   LiferscheinResponse,
   SerialZuweisung,
+  LieferMenge,
   SammelrechnungInput,
   SammelrechnungResponse,
   SammelrechnungStorno,
@@ -1019,6 +1021,41 @@ export type {
   OffenerPostenZahlung,
   OffenerPostenResponse,
 } from './schemas/offenerPosten.js'
+
+// Auftragsbelege: Rechenregeln, Nummern, Auftrag
+export {
+  runde,
+  einzelpreis,
+  einzelbetrag,
+  istNettobeleg,
+  bruttoAusNetto,
+  nettoAusBrutto,
+  mitPreisbasis,
+  belegsumme,
+  formatMenge,
+  formatRabatt,
+  formatBelegnummer,
+  jahresnummernBereich,
+  JAHRESNUMMER_AB,
+} from './auftragsbeleg.js'
+export type { AuftragsbelegArt, BelegnummernFormat } from './auftragsbeleg.js'
+export {
+  KundenauftragStatusSchema,
+  KUNDENAUFTRAG_STATUS_LABELS,
+  AuftragInputSchema,
+  AuftragUpdateSchema,
+  AuftragResponseSchema,
+  BelegSucheTrefferSchema,
+  SeriennummerTrefferSchema,
+} from './schemas/auftrag.js'
+export type {
+  KundenauftragStatus,
+  AuftragInput,
+  AuftragUpdate,
+  AuftragResponse,
+  BelegSucheTreffer,
+  SeriennummerTreffer,
+} from './schemas/auftrag.js'
 
 // Angebot
 export {

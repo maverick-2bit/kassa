@@ -4,7 +4,7 @@
  * Der Benutzer kann direkt drucken oder als PDF speichern.
  */
 
-import type { AngebotResponse, BelegResponse, GutscheinResponse, LiferscheinResponse, RechnungMandantInfo, SammelrechnungResponse } from '@kassa/shared'
+import type { AngebotPosition, AngebotResponse, AuftragResponse, BelegResponse, GutscheinResponse, LiferscheinResponse, RechnungMandantInfo, SammelrechnungResponse } from '@kassa/shared'
 import {
   MWST_SAETZE,
   formatMwstProzent,
@@ -16,7 +16,14 @@ import {
   generiereBaseCss,
   generiereRechnungHtml,
   formatiereIban,
+  formatBelegnummer,
+  formatMenge,
+  formatRabatt,
+  einzelbetrag,
+  einzelpreis,
+  istNettobeleg,
 } from '@kassa/shared'
+import { angebotBrief, auftragBrief, istBrief, lieferscheinBrief, rechnungBrief } from './beleg-brief'
 import { MASSE, SN_ZEILENHOEHE, paginiere, positionsHoehe, seriennummernText, type SeitenZeile } from './sammelrechnung-seiten'
 
 type MandantInfo = RechnungMandantInfo
@@ -43,18 +50,27 @@ export function druckeRechnung(beleg: BelegResponse, mandant: MandantInfo): void
 // Angebot-PDF
 // ---------------------------------------------------------------------------
 
+/** Einzelpreis mit Rabatt darunter; netto oder brutto wie die Position */
+const preisHtml = (p: AngebotPosition) =>
+  `€ ${centZuEuro(einzelpreis(p))}${p.rabattProzent ? `<div style="font-size:8pt;color:#666">− ${formatRabatt(p.rabattProzent)}</div>` : ''}`
+
+const zusatzHtml = (p: AngebotPosition) =>
+  p.zusatz ? `<div style="font-size:8.5pt;color:#555">${esc(p.zusatz).replace(/\n/g, '<br>')}</div>` : ''
+
 export function generiereAngebotHtml(angebot: AngebotResponse, mandant: MandantInfo): string {
+  if (istBrief(mandant)) return angebotBrief(angebot, mandant)
+  const netto     = istNettobeleg(angebot.positionen) ? ' netto' : ''
   const steuer    = berechneSteueraufteilungVonPositionen(angebot.positionen)
   const gesamtNetto = steuer.reduce((s, z) => s + z.nettoCent, 0)
   const gesamtUst   = steuer.reduce((s, z) => s + z.ustCent,   0)
 
   const positionenHtml = angebot.positionen.map(p => `
     <tr>
-      <td class="pos-bezeichnung">${esc(p.bezeichnung)}</td>
-      <td class="pos-menge">${p.menge}</td>
-      <td class="pos-einzelpreis">€ ${centZuEuro(p.einzelpreisBreutto)}</td>
+      <td class="pos-bezeichnung">${esc(p.bezeichnung)}${zusatzHtml(p)}</td>
+      <td class="pos-menge">${formatMenge(p.menge)}</td>
+      <td class="pos-einzelpreis">${preisHtml(p)}</td>
       <td class="pos-mwst">${formatMwstProzent(MWST_SAETZE[p.mwstSatz] ?? 0)} %</td>
-      <td class="pos-gesamt">€ ${centZuEuro(p.einzelpreisBreutto * p.menge)}</td>
+      <td class="pos-gesamt">€ ${centZuEuro(einzelbetrag(p))}</td>
     </tr>`).join('')
 
   const steuerHtml = steuer.map(z => `
@@ -83,7 +99,7 @@ export function generiereAngebotHtml(angebot: AngebotResponse, mandant: MandantI
 <html lang="de">
 <head>
 <meta charset="UTF-8">
-<title>Angebot A-${String(angebot.nummer).padStart(4, '0')} – ${mandant.firmenname}</title>
+<title>Angebot ${formatBelegnummer('angebot', angebot.nummer)} – ${mandant.firmenname}</title>
 <style>${css}
   .angebot-hinweis {
     background: #fffbeb; border: 1px solid #fbbf24;
@@ -104,7 +120,7 @@ export function generiereAngebotHtml(angebot: AngebotResponse, mandant: MandantI
     <div class="rechnungstitel">
       <h1>Angebot</h1>
       <div class="meta">
-        Nr. A-${String(angebot.nummer).padStart(4, '0')}<br>
+        Nr. ${formatBelegnummer('angebot', angebot.nummer)}<br>
         Datum: ${formatDatumDe(angebot.datum)}<br>
         ${angebot.gueltigBis ? `Gültig bis: <strong>${formatDatumDe(angebot.gueltigBis + 'T00:00:00Z')}</strong>` : 'Gültigkeitsdatum: auf Anfrage'}
       </div>
@@ -134,9 +150,9 @@ export function generiereAngebotHtml(angebot: AngebotResponse, mandant: MandantI
       <tr>
         <th class="pos-bezeichnung">Bezeichnung</th>
         <th class="pos-menge">Menge</th>
-        <th class="pos-einzelpreis">Einzelpreis</th>
+        <th class="pos-einzelpreis">Einzelpreis${netto}</th>
         <th class="pos-mwst">MwSt</th>
-        <th class="pos-gesamt">Gesamt</th>
+        <th class="pos-gesamt">Gesamt${netto}</th>
       </tr>
     </thead>
     <tbody>${positionenHtml}</tbody>
@@ -191,6 +207,14 @@ export function generiereAngebotHtml(angebot: AngebotResponse, mandant: MandantI
 <script>window.onload = () => window.print()</script>
 </body>
 </html>`
+}
+
+/** Auftragsbestätigung (immer als Geschäftsbrief) */
+export function druckeAuftrag(auftrag: AuftragResponse, mandant: MandantInfo): void {
+  const win = window.open('', '_blank', 'width=900,height=1200')
+  if (!win) { alert('Bitte Pop-ups für diese Seite erlauben.'); return }
+  win.document.write(auftragBrief(auftrag, mandant))
+  win.document.close()
 }
 
 export function druckeAngebot(angebot: AngebotResponse, mandant: MandantInfo): void {
@@ -258,19 +282,22 @@ const LIEFERSCHEIN_CSS = `
 `
 
 export function generiereLiferscheinHtml(ls: LiferscheinResponse, mandant: MandantInfo): string {
-  const lieferNr  = `L-${String(ls.nummer).padStart(4, '0')}`
-  const angebotNr = `A-${String(ls.angebotNummer).padStart(4, '0')}`
+  if (istBrief(mandant)) return lieferscheinBrief(ls, mandant)
+  const lieferNr  = formatBelegnummer('lieferschein', ls.nummer)
+  // Woraus der Lieferschein entstanden ist; direkte Lieferscheine und Wartung haben keinen solchen Bezug
+  const bezug = ls.auftragNummer !== undefined ? ['Auftrag', formatBelegnummer('auftrag', ls.auftragNummer)]
+    : ls.angebotNummer !== undefined ? ['Angebot', formatBelegnummer('angebot', ls.angebotNummer)] : null
 
   const positionenHtml = ls.positionen.map((p, i) => `
     <tr>
       <td class="ls-pos">${i + 1}</td>
-      <td class="ls-bezeichnung">${esc(p.bezeichnung)}${
+      <td class="ls-bezeichnung">${esc(p.bezeichnung)}${zusatzHtml(p)}${
         p.seriennummern && p.seriennummern.length > 0
           ? `<div style="font-size:9px;color:#555;margin-top:2px">Seriennummern: ${p.seriennummern.map(esc).join(', ')}</div>`
           : ''
       }</td>
-      <td class="ls-menge">${p.menge % 1 === 0 ? p.menge.toFixed(0) : p.menge}</td>
-      <td class="ls-einheit">Stk.</td>
+      <td class="ls-menge">${formatMenge(p.menge)}</td>
+      <td class="ls-einheit">${esc(p.einheit || 'Stk.')}</td>
     </tr>`).join('')
 
   return `<!DOCTYPE html>
@@ -291,9 +318,10 @@ export function generiereLiferscheinHtml(ls: LiferscheinResponse, mandant: Manda
       <h1>Lieferschein</h1>
       <div class="meta">
         Nr. ${lieferNr}<br>
-        Datum: ${formatDatumDe(ls.datum)}<br>
-        Zu Angebot: ${angebotNr}
+        Datum: ${formatDatumDe(ls.datum)}${bezug ? `<br>
+        Zu ${bezug[0]}: ${bezug[1]}` : ''}
       </div>
+      ${ls.status === 'storniert' ? '<div style="color:#b91c1c;font-weight:bold">STORNIERT</div>' : ''}
     </div>
   </div>
   <div class="adressen">
@@ -306,10 +334,9 @@ export function generiereLiferscheinHtml(ls: LiferscheinResponse, mandant: Manda
       ${formatDatumDe(ls.datum)}
     </div>
   </div>
-  <div class="referenz-box">
-    Dieser Lieferschein bezieht sich auf Angebot <strong>${angebotNr}</strong>.
-    ${ls.notiz ? `<br>Hinweis: ${esc(ls.notiz)}` : ''}
-  </div>
+  ${bezug || ls.notiz ? `<div class="referenz-box">
+    ${[bezug ? `Dieser Lieferschein bezieht sich auf ${bezug[0]} <strong>${bezug[1]}</strong>.` : '', ls.notiz ? `Hinweis: ${esc(ls.notiz)}` : ''].filter(Boolean).join('<br>')}
+  </div>` : ''}
   <table class="ls-tabelle">
     <thead>
       <tr>
@@ -364,7 +391,10 @@ function stornoAnsicht(sr: SammelrechnungResponse): SammelrechnungResponse {
     gesamtbetragCent: -sr.gesamtbetragCent,
     lieferscheine: sr.lieferscheine.map(ls => ({
       ...ls,
-      positionen: ls.positionen.map(p => ({ ...p, einzelpreisBreutto: -p.einzelpreisBreutto })),
+      positionen: ls.positionen.map(p => ({
+        ...p, einzelpreisBreutto: -p.einzelpreisBreutto,
+        ...(p.einzelpreisNettoCent !== undefined && { einzelpreisNettoCent: -p.einzelpreisNettoCent }),
+      })),
     })),
   }
 }
@@ -379,8 +409,9 @@ export interface SammelrechnungDruckOptionen {
 export function generiereSammelrechnungHtml(srOriginal: SammelrechnungResponse, mandant: MandantInfo, opts: SammelrechnungDruckOptionen = {}): string {
   const istStorno = !!opts.storno
   const sr = istStorno ? stornoAnsicht(srOriginal) : srOriginal
-  const origNr = `SR-${String(srOriginal.nummer).padStart(4, '0')}`
-  const srNr = istStorno ? `ST-${String(srOriginal.stornoNummer ?? 0).padStart(4, '0')}` : origNr
+  if (istBrief(mandant)) return rechnungBrief(sr, srOriginal, mandant, opts)
+  const origNr = formatBelegnummer('rechnung', srOriginal.nummer)
+  const srNr = istStorno ? formatBelegnummer('storno', srOriginal.stornoNummer ?? 0) : origNr
   // Ein einzelner Lieferschein ist eine gewöhnliche Rechnung — „Sammelrechnung" nur, wenn wirklich gesammelt wird
   const titel = istStorno ? 'Stornorechnung' : sr.lieferscheine.length > 1 ? 'Sammelrechnung' : 'Rechnung'
   const storniert = !istStorno && !!sr.storniertAm
@@ -400,6 +431,7 @@ export function generiereSammelrechnungHtml(srOriginal: SammelrechnungResponse, 
 
   // Alle Positionen aus allen Lieferscheinen für die Gesamt-Steueraufteilung
   const allePositionen = sr.lieferscheine.flatMap(ls => ls.positionen)
+  const netto          = istNettobeleg(allePositionen) ? ' netto' : ''
   const steuer         = berechneSteueraufteilungVonPositionen(allePositionen)
   const gesamtNetto    = steuer.reduce((s, z) => s + z.nettoCent, 0)
   const gesamtUst      = steuer.reduce((s, z) => s + z.ustCent, 0)
@@ -413,9 +445,11 @@ export function generiereSammelrechnungHtml(srOriginal: SammelrechnungResponse, 
         zeilen.push({ art: 'leer', hoehe: MASSE.leer, html: `<tr class="zeile-leer" style="height:${MASSE.leer}mm"><td colspan="5"></td></tr>` })
       }
     }
-    const lsNr = `L-${String(ls.nummer).padStart(4, '0')}`
-    const bezug = ls.angebotNummer !== undefined
-      ? ` · zu Angebot A-${String(ls.angebotNummer).padStart(4, '0')}`
+    const lsNr = formatBelegnummer('lieferschein', ls.nummer)
+    const bezug = ls.auftragNummer !== undefined
+      ? ` · zu Auftrag ${formatBelegnummer('auftrag', ls.auftragNummer)}`
+      : ls.angebotNummer !== undefined
+      ? ` · zu Angebot ${formatBelegnummer('angebot', ls.angebotNummer)}`
       : ls.wartungsvertragNummer !== undefined
         ? ` · Wartungsvertrag W-${String(ls.wartungsvertragNummer).padStart(4, '0')}${ls.periode ? `, ${ls.periode.slice(5, 7)}/${ls.periode.slice(0, 4)}` : ''}`
         : ''
@@ -424,20 +458,21 @@ export function generiereSammelrechnungHtml(srOriginal: SammelrechnungResponse, 
       html: `<tr class="zeile-kopf" style="height:${MASSE.kopf}mm"><td colspan="5">LS ${lsNr} vom ${formatDatumDe(ls.datum)}<span class="kopf-bezug">${esc(bezug)}</span></td></tr>`,
     })
     for (const p of ls.positionen) {
-      const hoehe = positionsHoehe(p.bezeichnung, p.seriennummern)
+      const zusatzZeilen = p.zusatz ? p.zusatz.split('\n').reduce((n, z) => n + Math.max(1, Math.ceil(z.length / 40)), 0) : 0
+      const hoehe = Math.max(positionsHoehe(p.bezeichnung, p.seriennummern) + zusatzZeilen * MASSE.zusatzZeile, p.rabattProzent ? 12.5 : 0)
       const sn = seriennummernText(p.seriennummern)
-      const brutto = Math.round(p.einzelpreisBreutto * p.menge)
+      const betrag = einzelbetrag(p)
       zeilen.push({
-        art: 'pos', hoehe, betragCent: brutto,
+        art: 'pos', hoehe, betragCent: betrag,
         html: `
       <tr class="zeile-pos" style="height:${hoehe}mm">
-        <td class="pos-bezeichnung"><div class="zelle" style="max-height:${hoehe - 3}mm">${esc(p.bezeichnung)}${
+        <td class="pos-bezeichnung"><div class="zelle" style="max-height:${hoehe - 3}mm">${esc(p.bezeichnung)}${zusatzHtml(p)}${
           sn ? `<div class="sn">${esc(sn)}</div>` : ''
         }</div></td>
-        <td class="pos-menge">${p.menge % 1 === 0 ? p.menge.toFixed(0) : p.menge}</td>
-        <td class="pos-einzelpreis">€ ${centZuEuro(p.einzelpreisBreutto)}</td>
+        <td class="pos-menge">${formatMenge(p.menge)}</td>
+        <td class="pos-einzelpreis">${preisHtml(p)}</td>
         <td class="pos-mwst">${formatMwstProzent(MWST_SAETZE[p.mwstSatz] ?? 0)} %</td>
-        <td class="pos-gesamt">€ ${centZuEuro(brutto)}</td>
+        <td class="pos-gesamt">€ ${centZuEuro(betrag)}</td>
       </tr>`,
       })
     }
@@ -488,9 +523,9 @@ export function generiereSammelrechnungHtml(srOriginal: SammelrechnungResponse, 
             <tr>
               <th class="pos-bezeichnung">Bezeichnung</th>
               <th class="pos-menge">Menge</th>
-              <th class="pos-einzelpreis">Einzelpreis</th>
+              <th class="pos-einzelpreis">Einzelpreis${netto}</th>
               <th class="pos-mwst">MwSt</th>
-              <th class="pos-gesamt">Gesamt</th>
+              <th class="pos-gesamt">Gesamt${netto}</th>
             </tr>
           </thead>`
 

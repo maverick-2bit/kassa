@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { ArtikelInputSchema, KundeInputSchema, LieferantInputSchema } from '@kassa/shared'
+import { ArtikelInputSchema, KundeInputSchema, LieferantInputSchema, WartungsvertragInputSchema, ersteVertragsperiode, positionFaellig, rechnungFaellig } from '@kassa/shared'
 import {
-  landCode, mwstAusProzent, nettoZuBruttoCent, parseArtikel, parseKunden, parseLieferanten, parsePreisgruppen, text, zahl,
+  beginnFuerErstenMonat, landCode, mwstAusProzent, parseVertraege, vertragInput, vertragJahresnettoCent, nettoZuBruttoCent, parseArtikel, parseKunden, parseLieferanten, parsePreisgruppen, text, zahl,
 } from './selectline-import'
 
 describe('Spaltenzugriff', () => {
@@ -108,6 +108,11 @@ describe('Artikel', () => {
     expect(a.lieferantNummer).toBe('70001')
     expect(a.hatVerkaufspreis).toBe(true)
   })
+  it('Seriennummernpflicht kommt aus der eigenen Spalte; ohne Spalte bleibt sie aus', () => {
+    const { eintraege } = parseArtikel(['ja', 'nein', ''].map((Seriennummern, i) => ({ Artikelnummer: `S${i}`, Bezeichnung: `Drucker ${i}`, 'Steuer %': 20, 'VK brutto': 10, Seriennummern })))
+    expect(eintraege.map(e => e.input.seriennummernAktiv)).toEqual([true, false, false])
+    expect(r.eintraege[0]!.input.seriennummernAktiv).toBe(false)
+  })
   it('rechnet Netto-Listenpreis mit Steuersatz auf Brutto um', () => {
     expect(r.eintraege[1]!.input.preisBruttoCent).toBe(1100)
     expect(r.eintraege[1]!.input.mwstSatz).toBe('ermaessigt1')
@@ -154,5 +159,49 @@ describe('Preisgruppen → Preislisten', () => {
     expect(nettoZuBruttoCent(33.33, 'normal')).toBe(4000)
     expect(nettoZuBruttoCent(0, 'normal')).toBe(0)
     expect(nettoZuBruttoCent(10, 'null')).toBe(1000)
+  })
+})
+
+describe('Wartungsverträge', () => {
+  const zeile = (z: Record<string, unknown>) => ({
+    Vertragsnummer: 'W2022001', Kundennummer: '1001', Kunde: 'Muster GmbH', 'Übernehmen': 'ja', 'Erster Monat': '2027-01', Rechnung: 'vierteljährlich',
+    Artikelnummer: '2500100', Bezeichnung: 'Monatslizenz', Menge: 1, Einheit: 'Stk.', 'Einzelpreis netto': 23, 'Rabatt %': null, 'Steuer %': 20,
+    Intervall: 'monatlich', 'Fällig im Monat': null, Vertragsbeginn: '2022-08-01', Hinweis: 'Zertifikat ergänzt', ...z,
+  })
+  const KASSE = '11111111-1111-4111-8111-111111111111'
+  const KUNDE = '22222222-2222-4222-8222-222222222222'
+  const zertifikat = { Artikelnummer: '7007451', Bezeichnung: 'Zertifikat B', 'Einzelpreis netto': 59, Intervall: 'jährlich', 'Fällig im Monat': 7, Hinweis: '' }
+
+  it('monatliche Lizenz mit jährlichem Zertifikat: erster Lieferschein im Jänner, Rechnung im März, Zertifikat im Juli', () => {
+    const { eintraege, uebersprungen } = parseVertraege([zeile({}), zeile(zertifikat)])
+    expect(uebersprungen).toEqual([])
+    const input = vertragInput(eintraege[0]!, KASSE, KUNDE, new Map([['2500100', KASSE]]))
+    expect(WartungsvertragInputSchema.safeParse(input).success).toBe(true)
+    expect(input).toMatchObject({ beginn: '2026-12-31', rechnungsIntervall: 'quartal', notiz: 'SelectLine-Vertrag W2022001\nBeginn in SelectLine: 2022-08-01\nZertifikat ergänzt' })
+    expect(input.positionen[0]).toMatchObject({ artikelId: KASSE, einzelpreisNettoCent: 2300, einzelpreisBreutto: 2760, mwstSatz: 'normal', intervall: 'monatlich' })
+    const erste = ersteVertragsperiode(input.beginn)
+    expect(erste).toBe('2027-01')
+    const monate = Array.from({ length: 12 }, (_, i) => `2027-${String(i + 1).padStart(2, '0')}`)
+    const faellig = (i: number) => monate.filter(m => positionFaellig({ ...input.positionen[i]!, intervall: input.positionen[i]!.intervall! }, m, erste))
+    expect(faellig(0)).toEqual(monate)
+    expect(faellig(1)).toEqual(['2027-07'])
+    expect(monate.filter(m => rechnungFaellig('quartal', m, erste))).toEqual(['2027-03', '2027-06', '2027-09', '2027-12'])
+    expect(vertragJahresnettoCent(eintraege[0]!)).toBe(12 * 2300 + 5900)
+  })
+  it('Jahresvertrag im Voraus: Lieferung und Rechnung im selben Monat', () => {
+    const { eintraege } = parseVertraege([zeile({ 'Erster Monat': '2027-03', Rechnung: 'monatlich', Menge: 12, 'Rabatt %': 20, Intervall: 'jährlich', 'Fällig im Monat': 3 })])
+    const input = vertragInput(eintraege[0]!, KASSE, KUNDE, new Map())
+    expect(input.beginn).toBe('2027-02-28')
+    expect(ersteVertragsperiode(input.beginn)).toBe('2027-03')
+    expect(rechnungFaellig('monatlich', '2027-03', '2027-03')).toBe(true)
+    expect(vertragJahresnettoCent(eintraege[0]!)).toBe(22080)
+  })
+  it('lässt einen Vertrag mit unlesbarer Zeile ganz aus und nennt den Grund', () => {
+    const r = parseVertraege([zeile({}), zeile({ ...zertifikat, 'Einzelpreis netto': '' }), zeile({ Vertragsnummer: 'W2', 'Übernehmen': 'nein' })])
+    expect(r.eintraege.map(v => [v.nummer, v.uebernehmen])).toEqual([['W2', false]])
+    expect(r.uebersprungen).toEqual(['W2022001: Position „Zertifikat B": ohne Einzelpreis'])
+  })
+  it('Beginn liegt immer am letzten Tag des Vormonats', () => {
+    expect(beginnFuerErstenMonat('2028-03')).toBe('2028-02-29')
   })
 })

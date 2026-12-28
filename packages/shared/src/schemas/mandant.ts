@@ -156,6 +156,12 @@ export const MandantStammdatenSchema = z.object({
   rechnungIban:             z.string().nullable(),
   rechnungBic:              z.string().nullable(),
   rechnungZahlungszielTage: z.number().int(),
+  auftragNettoPreise:       z.boolean(),
+  belegnummernFormat:       z.enum(['laufend', 'jahr']),
+  rechnungLogo:             z.string().nullable(),
+  rechnungEinleitung:       z.string().nullable(),
+  rechnungSchlusstext:      z.string().nullable(),
+  rechnungFusszeile:        z.string().nullable(),
 })
 export type MandantStammdaten = z.infer<typeof MandantStammdatenSchema>
 
@@ -170,6 +176,17 @@ export const MandantStammdatenUpdateSchema = z.object({
   rechnungBic:             z.string().trim().toUpperCase().regex(/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/, 'Ungültiger BIC')
     .nullable().optional(),
   rechnungZahlungszielTage: z.number().int().min(0).max(365).optional(),
+  /** Angebote, Aufträge, Lieferscheine und Rechnungen mit Nettopreisen */
+  auftragNettoPreise:      z.boolean().optional(),
+  /** laufend = SR-0001, jahr = R2027001 (jedes Jahr neu) */
+  belegnummernFormat:      z.enum(['laufend', 'jahr']).optional(),
+  /** Bild als Data-URL; null entfernt es */
+  rechnungLogo:            z.string().max(700_000, 'Das Logo ist zu groß (höchstens 500 KB)')
+    .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Das Logo muss ein PNG-, JPEG- oder WebP-Bild sein')
+    .nullable().optional(),
+  rechnungEinleitung:      z.string().trim().max(500).nullable().optional(),
+  rechnungSchlusstext:     z.string().trim().max(1000).nullable().optional(),
+  rechnungFusszeile:       z.string().trim().max(1000).nullable().optional(),
 })
 export type MandantStammdatenUpdate = z.infer<typeof MandantStammdatenUpdateSchema>
 

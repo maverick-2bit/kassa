@@ -8,10 +8,11 @@
  * Doppelte Übernahme wird über eine Markierung verhindert, die in Notiz/Notizen steht:
  *   Lieferant: „SelectLine-Nr. 70001"        Kunde: „SelectLine Kd.-Nr. 5053"
  *   Artikel:   Artikelnummer beim Lieferanten = SelectLine-Artikelnummer
+ *   Vertrag:   „SelectLine-Vertrag W2022001"
  */
 
-import { MWST_PROZENT_SATZ, eanFehler, eanSchluessel } from '@kassa/shared'
-import type { ArtikelInput, KundeInput, LieferantInput, MwStSatz } from '@kassa/shared'
+import { MWST_PROZENT_SATZ, WARTUNGS_INTERVALL_MONATE, eanFehler, eanSchluessel } from '@kassa/shared'
+import type { ArtikelInput, KundeInput, LieferantInput, MwStSatz, WartungsIntervall, WartungsPositionInput, WartungsvertragInput } from '@kassa/shared'
 
 export type Zeile = Record<string, unknown>
 
@@ -231,7 +232,8 @@ export function parseArtikel(zeilen: Zeile[]): { eintraege: ParsedArtikel[]; ueb
         lagerstandAktiv: false,
         lagerstandMenge: null,
         mindestbestand:  null,
-        seriennummernAktiv: false,
+        // Spalte aus dem Export: Artikel, für die SelectLine beim Verkauf eine Seriennummer verlangt
+        seriennummernAktiv: /^ja$/i.test(text(z, 'Seriennummern').trim()),
         istFavorit:      false,
         bonierBeiDirektverkauf: false,
         istBestandteil:  false,
@@ -291,4 +293,120 @@ export function parsePreisgruppen(zeilen: Zeile[]): ParsedPreisgruppe[] {
 export function nettoZuBruttoCent(nettoEuro: number, mwstSatz: MwStSatz): number {
   const prozent = MWST_PROZENT_SATZ[mwstSatz] ?? 20
   return Math.round(nettoEuro * 100 * (1 + prozent / 100))
+}
+
+// ---------------------------------------------------------------------------
+// Wartungsverträge (Datei „Wartungsvertraege.xlsx": eine Zeile je Position)
+// ---------------------------------------------------------------------------
+
+export interface ParsedVertragPosition extends Omit<WartungsPositionInput, 'artikelId'> {
+  /** SelectLine-Artikelnummer — in der Kassa die „Artikelnummer beim Lieferanten" */
+  artikelNr: string
+}
+
+export interface ParsedVertrag {
+  nummer:             string
+  kundeNummer:        string
+  kundeName:          string
+  /** Vorschlag aus dem Export: laut Lieferscheinen noch laufend */
+  uebernehmen:        boolean
+  /** Erster Monat, den die Kassa abrechnet („2027-01") */
+  ersterMonat:        string
+  rechnungsIntervall: WartungsIntervall
+  vertragsbeginn:     string
+  hinweis:            string
+  positionen:         ParsedVertragPosition[]
+}
+
+export const vertragMarke = (nummer: string) => `SelectLine-Vertrag ${nummer}`
+
+const INTERVALL_TEXT: Record<string, WartungsIntervall> = {
+  monatlich: 'monatlich', vierteljaehrlich: 'quartal', quartal: 'quartal', halbjaehrlich: 'halbjahr', jaehrlich: 'jahr',
+}
+
+/** Der Startmonat eines Kassa-Vertrags zählt nicht mit → Beginn ist der letzte Tag des Monats davor. */
+export function beginnFuerErstenMonat(ersterMonat: string): string {
+  const [j, m] = ersterMonat.split('-').map(Number) as [number, number]
+  return new Date(Date.UTC(j, m - 1, 0)).toISOString().slice(0, 10)
+}
+
+export function parseVertraege(zeilen: Zeile[]): { eintraege: ParsedVertrag[]; uebersprungen: string[] } {
+  const vertraege = new Map<string, ParsedVertrag>()
+  const fehlerhaft = new Map<string, string>()
+  for (const z of zeilen) {
+    const nummer = text(z, 'Vertragsnummer')
+    if (!nummer) continue
+    const fehler = (grund: string) => { if (!fehlerhaft.has(nummer)) fehlerhaft.set(nummer, `${nummer}: ${grund}`) }
+
+    let v = vertraege.get(nummer)
+    if (!v) {
+      const ersterMonat = text(z, 'Erster Monat')
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ersterMonat)) fehler(`Erster Monat „${ersterMonat}" ist nicht lesbar (Beispiel: 2027-01)`)
+      const rechnung = INTERVALL_TEXT[norm(text(z, 'Rechnung'))]
+      if (!rechnung) fehler(`Rechnung „${text(z, 'Rechnung')}" ist nicht lesbar (monatlich, vierteljährlich, halbjährlich, jährlich)`)
+      v = {
+        nummer, kundeNummer: text(z, 'Kundennummer'), kundeName: text(z, 'Kunde'),
+        uebernehmen: text(z, 'Übernehmen').toLowerCase() === 'ja',
+        ersterMonat, rechnungsIntervall: rechnung ?? 'monatlich',
+        vertragsbeginn: text(z, 'Vertragsbeginn'), hinweis: text(z, 'Hinweis'), positionen: [],
+      }
+      vertraege.set(nummer, v)
+    }
+
+    const bezeichnung = text(z, 'Bezeichnung')
+    const menge       = zahl(z, 'Menge')
+    const netto       = zahl(z, 'Einzelpreis netto')
+    const mwstSatz    = mwstAusProzent(zahl(z, 'Steuer %'))
+    const rabatt      = zahl(z, 'Rabatt %') ?? 0
+    const intervall   = INTERVALL_TEXT[norm(text(z, 'Intervall'))]
+    const monat       = zahl(z, 'Fällig im Monat')
+    const zeile       = `Position „${bezeichnung || text(z, 'Artikelnummer')}"`
+    if (!bezeichnung) { fehler(`${zeile}: ohne Bezeichnung`); continue }
+    if (menge === null || !Number.isInteger(menge) || menge < 1) { fehler(`${zeile}: Menge muss eine ganze Zahl ab 1 sein`); continue }
+    if (netto === null) { fehler(`${zeile}: ohne Einzelpreis`); continue }
+    if (!mwstSatz) { fehler(`${zeile}: Steuersatz nicht lesbar`); continue }
+    if (rabatt < 0 || rabatt > 100) { fehler(`${zeile}: Rabatt muss zwischen 0 und 100 liegen`); continue }
+    if (!intervall) { fehler(`${zeile}: Intervall nicht lesbar`); continue }
+    if (monat !== null && (!Number.isInteger(monat) || monat < 1 || monat > 12)) { fehler(`${zeile}: „Fällig im Monat" muss 1 bis 12 sein`); continue }
+    const einheit = text(z, 'Einheit')
+    const zusatz  = text(z, 'Zusatz')
+    v.positionen.push({
+      artikelNr: text(z, 'Artikelnummer'),
+      bezeichnung: bezeichnung.slice(0, 200), menge, mwstSatz,
+      einzelpreisNettoCent: eurZuCent(netto),
+      einzelpreisBreutto:   nettoZuBruttoCent(netto, mwstSatz),
+      ...(rabatt > 0 && { rabattProzent: rabatt }),
+      ...(einheit && { einheit: einheit.slice(0, 20) }),
+      ...(zusatz  && { zusatz:  zusatz.slice(0, 500) }),
+      intervall,
+      ...(monat !== null && { ankerMonat: monat }),
+    })
+  }
+  // Ein Vertrag mit einer unlesbaren Zeile wird ganz ausgelassen — sonst fehlte still eine Position auf der Rechnung
+  return {
+    eintraege: [...vertraege.values()].filter(v => !fehlerhaft.has(v.nummer) && v.positionen.length > 0),
+    uebersprungen: [...fehlerhaft.values()],
+  }
+}
+
+/** Nettobetrag je Jahr in Cent (für die Vorschau) */
+export function vertragJahresnettoCent(v: ParsedVertrag): number {
+  return v.positionen.reduce((summe, p) =>
+    summe + Math.round(p.menge * (p.einzelpreisNettoCent ?? 0) * (1 - (p.rabattProzent ?? 0) / 100)) * (12 / WARTUNGS_INTERVALL_MONATE[p.intervall ?? 'monatlich']), 0)
+}
+
+/** Eingabe für die Kassa; Artikel ohne Treffer bleiben als freie Position erhalten. */
+export function vertragInput(v: ParsedVertrag, kasseId: string, kundeId: string, artikelIdJeNr: ReadonlyMap<string, string>): WartungsvertragInput {
+  return {
+    kasseId, kundeId,
+    bezeichnung:        v.positionen[0]!.bezeichnung,
+    beginn:             beginnFuerErstenMonat(v.ersterMonat),
+    rechnungsIntervall: v.rechnungsIntervall,
+    status:             'aktiv',
+    notiz: [vertragMarke(v.nummer), v.vertragsbeginn && `Beginn in SelectLine: ${v.vertragsbeginn}`, v.hinweis].filter(Boolean).join('\n').slice(0, 2000),
+    positionen: v.positionen.map(({ artikelNr, ...p }) => {
+      const artikelId = artikelIdJeNr.get(artikelNr)
+      return { ...p, ...(artikelId && { artikelId }) }
+    }),
+  }
 }

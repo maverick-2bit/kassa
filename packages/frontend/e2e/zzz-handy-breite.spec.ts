@@ -55,7 +55,7 @@ test.setTimeout(600_000)
 export const SEITEN = [
   '/dashboard', '/tische', '/kasse', '/artikel', '/wareneingang', '/lagerstand', '/inventur', '/modifikatoren', '/preisregeln',
   '/pos-konfiguration', '/belege', '/einstellungen', '/module', '/benutzer', '/tagesabschluss', '/kassenbuch', '/berichte',
-  '/kunden', '/angebote', '/beleg-archiv', '/wartungsvertraege', '/offene-posten', '/gutscheine', '/sb-bestellungen',
+  '/kunden', '/angebote', '/auftraege', '/beleg-archiv', '/wartungsvertraege', '/offene-posten', '/gutscheine', '/sb-bestellungen',
   '/lieferungen', '/reservierungen', '/tickets', '/zeiterfassung', '/lieferanten', '/preislisten', '/einkaufsbestellungen',
   '/uebernahme', '/bestellliste', '/dep-export', '/bmd-export', '/werbefolien', '/dienstplan', '/finanzpruefung',
 ]

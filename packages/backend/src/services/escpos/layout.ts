@@ -30,8 +30,11 @@
  */
 
 import { Buffer } from 'node:buffer'
-import { MWST_LABELS, MWST_PROZENT_SATZ, LIEFERBESTELLUNG_PROVIDER_LABELS, wienerZeit } from '@kassa/shared'
-import type { BelegResponse, KassenbuchResponse, LieferbestellungResponse, MwStSatz, Tagesabschluss } from '@kassa/shared'
+import {
+  MWST_LABELS, MWST_PROZENT_SATZ, LIEFERBESTELLUNG_PROVIDER_LABELS, wienerZeit,
+  berechneSteueraufteilungVonPositionen, einzelbetrag, einzelpreis, formatBelegnummer, formatRabatt,
+} from '@kassa/shared'
+import type { AngebotPosition, BelegResponse, KassenbuchResponse, LieferbestellungResponse, MwStSatz, Tagesabschluss } from '@kassa/shared'
 import * as ep from './commands.js'
 
 /** Steuersätze in Prozent gemäß österr. UStG (eine Tabelle für alle: @kassa/shared) */
@@ -602,13 +605,7 @@ function qrSizeFuerBreite(breite: number): number {
 // Belegzweig: Lieferschein- und Rechnungs-Bon
 // ---------------------------------------------------------------------------
 
-export interface BelegzweigPosition {
-  bezeichnung:        string
-  menge:              number
-  einzelpreisBreutto: number
-  mwstSatz:           MwStSatz
-  seriennummern?:     string[] | undefined
-}
+export type BelegzweigPosition = AngebotPosition
 
 export interface KundeBlock {
   bezeichnung: string
@@ -639,12 +636,12 @@ function positionsZeilen(
     if (mitPreisen) {
       add(ep.textLine(truncate(`${menge}x ${p.bezeichnung}`, W)))
       add(ep.textLine(zweispaltig(
-        `   à ${formatCent(p.einzelpreisBreutto)}`,
-        formatCent(p.einzelpreisBreutto * p.menge),
+        `   à ${formatCent(einzelpreis(p))}${p.rabattProzent ? ` -${formatRabatt(p.rabattProzent)}` : ''}`,
+        formatCent(einzelbetrag(p)),
         W,
       )))
     } else {
-      add(ep.textLine(zweispaltig(truncate(p.bezeichnung, W - 6), `${menge} St`, W)))
+      add(ep.textLine(zweispaltig(truncate(p.bezeichnung, W - 6), `${menge} ${p.einheit ? truncate(p.einheit, 4) : 'St'}`, W)))
     }
     for (const sn of p.seriennummern ?? []) {
       add(ep.textLine(truncate(`   SN: ${sn}`, W)))
@@ -660,6 +657,7 @@ export interface LieferscheinBonOptionen {
   /** ISO-Zeitpunkt */
   datum:       string
   angebotNummer?: number | undefined
+  auftragNummer?: number | undefined
   kunde?:      KundeBlock | undefined
   positionen:  BelegzweigPosition[]
   notiz?:      string | undefined
@@ -686,11 +684,13 @@ export function baueLieferscheinBon(opts: LieferscheinBonOptionen): Buffer {
   add(ep.textSize(2, 2))
   add(ep.textLine('LIEFERSCHEIN'))
   add(ep.textSize(1, 1))
-  add(ep.textLine(`L-${String(opts.nummer).padStart(4, '0')}`))
+  add(ep.textLine(formatBelegnummer('lieferschein', opts.nummer)))
   add(ep.bold(false))
   add(ep.textLine(formatDatum(opts.datum)))
-  if (opts.angebotNummer !== undefined) {
-    add(ep.textLine(`zu Angebot A-${String(opts.angebotNummer).padStart(4, '0')}`))
+  if (opts.auftragNummer !== undefined) {
+    add(ep.textLine(`zu Auftrag ${formatBelegnummer('auftrag', opts.auftragNummer)}`))
+  } else if (opts.angebotNummer !== undefined) {
+    add(ep.textLine(`zu Angebot ${formatBelegnummer('angebot', opts.angebotNummer)}`))
   }
   add(trennlinie(W))
 
@@ -760,7 +760,7 @@ export function baueRechnungBon(opts: RechnungBonOptionen): Buffer {
   add(ep.textSize(2, 2))
   add(ep.textLine('RECHNUNG'))
   add(ep.textSize(1, 1))
-  add(ep.textLine(`SR-${String(opts.nummer).padStart(4, '0')}`))
+  add(ep.textLine(formatBelegnummer('rechnung', opts.nummer)))
   add(ep.bold(false))
   add(ep.textLine(formatDatum(opts.datum)))
   add(trennlinie(W))
@@ -775,14 +775,10 @@ export function baueRechnungBon(opts: RechnungBonOptionen): Buffer {
   add(trennlinie(W))
 
   // USt-Aufteilung aus den Positionen
-  const proSatz = new Map<MwStSatz, number>()
-  for (const p of opts.positionen) {
-    proSatz.set(p.mwstSatz, (proSatz.get(p.mwstSatz) ?? 0) + p.einzelpreisBreutto * p.menge)
-  }
-  for (const [satz, brutto] of proSatz) {
-    const prozent = MWST_SAETZE[satz]
-    const netto   = Math.round(brutto / (1 + prozent / 100))
-    add(ep.textLine(`${MWST_LABELS[satz]}: Netto ${formatCent(netto)} USt ${formatCent(brutto - netto)}`))
+  for (const satz of new Set(opts.positionen.map(p => p.mwstSatz))) {
+    for (const z of berechneSteueraufteilungVonPositionen(opts.positionen.filter(p => p.mwstSatz === satz))) {
+      add(ep.textLine(`${MWST_LABELS[satz]}: Netto ${formatCent(z.nettoCent)} USt ${formatCent(z.ustCent)}`))
+    }
   }
 
   add(ep.newline())
@@ -796,7 +792,7 @@ export function baueRechnungBon(opts: RechnungBonOptionen): Buffer {
     add(ep.newline())
     add(ep.textLine('Enthaltene Lieferscheine:'))
     add(ep.textLine(truncate(
-      opts.lieferscheinNummern.map(n => `L-${String(n).padStart(4, '0')}`).join(', '), W * 2)))
+      opts.lieferscheinNummern.map(n => formatBelegnummer('lieferschein', n)).join(', '), W * 2)))
   }
 
   add(ep.newline())

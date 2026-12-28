@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { TICKET_BESTELLUNG_STATUS_LABELS, type TicketBestellungStatus, type TicketEventDetail } from '@kassa/shared'
 import { ticketingApi } from '../../lib/api'
 import { formatPreis } from '../../lib/format'
-import { fehlerText } from '../../lib/ticketing'
+import { fehlerText } from '../../lib/fehler'
 
 const ZEIT = new Intl.DateTimeFormat('de-AT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 

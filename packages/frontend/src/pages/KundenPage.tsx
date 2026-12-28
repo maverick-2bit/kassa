@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { belegsumme, formatBelegnummer } from '@kassa/shared'
 import type { Kunde, KundeBelegVorschau, KundeInput, KundeUpdate, LiferscheinResponse, LiferscheinStatus, OffenerPostenResponse, OffenerPostenStatus } from '@kassa/shared'
 import { LIEFERSCHEIN_STATUS_LABELS, OFFENER_POSTEN_STATUS_LABELS } from '@kassa/shared'
 import { kundeApi, lieferscheinApi, offenerPostenApi, preislisteApi, sammelrechnungApi } from '../lib/api'
@@ -488,6 +489,7 @@ const STATUS_FILTER_LS: Array<{ label: string; value: LiferscheinStatus | 'alle'
 const LS_STATUS_FARBE: Record<LiferscheinStatus, string> = {
   offen:         'bg-blue-100 text-blue-800 border-blue-200',
   abgeschlossen: 'bg-panel-2 text-ink-muted border-line',
+  storniert:     'bg-red-100 text-red-700 border-red-200',
 }
 
 function LiferscheineTab({ kunde }: { kunde: Kunde }) {
@@ -591,7 +593,7 @@ function LiferscheineTab({ kunde }: { kunde: Kunde }) {
                   </th>
                   <th className="px-3 py-2 text-left text-xs font-semibold text-ink-muted uppercase tracking-wide">Nr.</th>
                   <th className="px-3 py-2 text-left text-xs font-semibold text-ink-muted uppercase tracking-wide">Datum</th>
-                  <th className="px-3 py-2 text-left text-xs font-semibold text-ink-muted uppercase tracking-wide">Angebot</th>
+                  <th className="px-3 py-2 text-left text-xs font-semibold text-ink-muted uppercase tracking-wide">Bezug</th>
                   <th className="px-3 py-2 text-left text-xs font-semibold text-ink-muted uppercase tracking-wide">Status</th>
                   <th className="px-3 py-2 text-right text-xs font-semibold text-ink-muted uppercase tracking-wide">Betrag</th>
                   <th className="px-3 py-2 w-16" />
@@ -599,7 +601,7 @@ function LiferscheineTab({ kunde }: { kunde: Kunde }) {
               </thead>
               <tbody className="divide-y divide-line">
                 {lieferscheine.map(ls => {
-                  const summe     = ls.positionen.reduce((s, p) => s + Math.round(p.einzelpreisBreutto * p.menge), 0)
+                  const summe     = belegsumme(ls.positionen)
                   const isOffen   = ls.status === 'offen'
                   const isChecked = ausgewaehlt.has(ls.id)
                   return (
@@ -617,13 +619,14 @@ function LiferscheineTab({ kunde }: { kunde: Kunde }) {
                         )}
                       </td>
                       <td className="px-3 py-2.5 font-mono font-medium text-ink">
-                        L-{String(ls.nummer).padStart(4, '0')}
+                        {formatBelegnummer('lieferschein', ls.nummer)}
                       </td>
                       <td className="px-3 py-2.5 text-ink-muted">
                         {new Date(ls.datum).toLocaleDateString('de-AT')}
                       </td>
                       <td className="px-3 py-2.5 text-ink-muted font-mono text-xs">
-                        A-{String(ls.angebotNummer).padStart(4, '0')}
+                        {ls.auftragNummer !== undefined ? formatBelegnummer('auftrag', ls.auftragNummer)
+                          : ls.angebotNummer !== undefined ? formatBelegnummer('angebot', ls.angebotNummer) : '–'}
                       </td>
                       <td className="px-3 py-2.5">
                         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${LS_STATUS_FARBE[ls.status as LiferscheinStatus]}`}>

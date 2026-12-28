@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { bruttoAusNetto, einzelpreis, formatBelegnummer, formatMenge, istNettobeleg, nettoAusBrutto } from '@kassa/shared'
 import type {
   MwStSatz,
   SammelrechnungResponse,
@@ -15,10 +16,11 @@ import {
   ersteVertragsperiode,
   letzterVertragsmonat,
 } from '@kassa/shared'
-import { artikelApi, kundeApi, sammelrechnungApi, wartungsvertragApi, ApiError } from '../lib/api'
+import { artikelApi, kundeApi, mandantApi, sammelrechnungApi, wartungsvertragApi, ApiError } from '../lib/api'
 import { getAuth } from '../lib/auth'
 import { getKasseIdentity } from '../lib/kasse'
-import { formatPreis, parseEuroToCent } from '../lib/format'
+import { formatPreis } from '../lib/format'
+import { leseZahl } from '../lib/positionen'
 import { Button } from '../components/ui/Button'
 import { Field } from '../components/ui/Field'
 import { Input } from '../components/ui/Input'
@@ -47,14 +49,17 @@ interface PosEntwurf {
   artikelId:  string
   bezeichnung: string
   menge:      string
-  preis:      string          // Euro, wie getippt
+  preis:      string          // Euro, wie getippt (netto oder brutto laut Einstellung)
+  rabatt:     string
+  zusatz:     string
+  einheit:    string
   mwstSatz:   MwStSatz
   intervall:  WartungsIntervall | ''   // '' = wie das Rechnungsintervall des Vertrags
   ankerMonat: string          // '' = Monat nach dem Beginn
 }
 
 const leerePosition = (): PosEntwurf => ({
-  artikelId: '', bezeichnung: '', menge: '1', preis: '', mwstSatz: 'normal', intervall: '', ankerMonat: '',
+  artikelId: '', bezeichnung: '', menge: '1', preis: '', rabatt: '', zusatz: '', einheit: '', mwstSatz: 'normal', intervall: '', ankerMonat: '',
 })
 
 function VertragFormular({ vertrag, onFertig }: { vertrag: WartungsvertragResponse | null; onFertig: () => void }) {
@@ -83,7 +88,10 @@ function VertragFormular({ vertrag, onFertig }: { vertrag: WartungsvertragRespon
           artikelId:   p.artikelId ?? '',
           bezeichnung: p.bezeichnung,
           menge:       String(p.menge),
-          preis:       (p.einzelpreisBreutto / 100).toFixed(2).replace('.', ','),
+          preis:       (einzelpreis(p) / 100).toFixed(2).replace('.', ','),
+          rabatt:      p.rabattProzent ? formatMenge(p.rabattProzent) : '',
+          zusatz:      p.zusatz ?? '',
+          einheit:     p.einheit ?? '',
           mwstSatz:    p.mwstSatz,
           intervall:   p.intervall ?? '',
           ankerMonat:  p.ankerMonat ? String(p.ankerMonat) : '',
@@ -91,6 +99,10 @@ function VertragFormular({ vertrag, onFertig }: { vertrag: WartungsvertragRespon
       : [leerePosition()],
   )
   const [fehler, setFehler] = useState<string | null>(null)
+
+  // Ein bestehender Vertrag behält seine Preisbasis; neue folgen der Einstellung des Betriebs
+  const stammdaten = useQuery({ queryKey: ['mandant-stammdaten'], queryFn: mandantApi.getStammdaten, enabled: !bearbeite })
+  const netto = vertrag ? istNettobeleg(vertrag.positionen) : stammdaten.data?.auftragNettoPreise ?? false
 
   // Letzte Abrechnung aus Häufigkeit bzw. Ende — nur zur Anzeige
   const anzahlAnzeige = parseInt(anzahl, 10)
@@ -107,7 +119,7 @@ function VertragFormular({ vertrag, onFertig }: { vertrag: WartungsvertragRespon
     setPos(i, {
       artikelId:   a.id,
       bezeichnung: a.bezeichnung,
-      preis:       (a.preisBruttoCent / 100).toFixed(2).replace('.', ','),
+      preis:       ((netto ? nettoAusBrutto(a.preisBruttoCent, a.mwstSatz) : a.preisBruttoCent) / 100).toFixed(2).replace('.', ','),
       mwstSatz:    a.mwstSatz as MwStSatz,
     })
   }
@@ -115,16 +127,23 @@ function VertragFormular({ vertrag, onFertig }: { vertrag: WartungsvertragRespon
   const speichern = useMutation({
     mutationFn: async () => {
       const pos: WartungsPositionInput[] = positionen.map((p, i) => {
-        const cent  = parseEuroToCent(p.preis)
+        const euro  = leseZahl(p.preis)
+        const cent  = euro === null ? null : Math.round(euro * 100)
+        const rabatt = p.rabatt.trim() ? leseZahl(p.rabatt) : 0
         const menge = parseInt(p.menge, 10)
         if (!p.bezeichnung.trim()) throw new Error(`Position ${i + 1}: Bezeichnung fehlt`)
         if (cent === null)        throw new Error(`Position ${i + 1}: Preis ungültig`)
         if (!(menge >= 1))        throw new Error(`Position ${i + 1}: Menge ungültig`)
+        if (rabatt === null || rabatt < 0 || rabatt > 100) throw new Error(`Position ${i + 1}: Rabatt muss zwischen 0 und 100 % liegen`)
         return {
           ...(p.artikelId && { artikelId: p.artikelId }),
           bezeichnung:        p.bezeichnung.trim(),
           menge,
-          einzelpreisBreutto: cent,
+          einzelpreisBreutto: netto ? bruttoAusNetto(cent, p.mwstSatz) : cent,
+          ...(netto && { einzelpreisNettoCent: cent }),
+          ...(rabatt && { rabattProzent: rabatt }),
+          ...(p.zusatz.trim() && { zusatz: p.zusatz.trim() }),
+          ...(p.einheit.trim() && { einheit: p.einheit.trim() }),
           mwstSatz:           p.mwstSatz,
           ...(p.intervall && { intervall: p.intervall }),
           ...((p.intervall || rechnungsIntervall) !== 'monatlich' && p.ankerMonat && { ankerMonat: parseInt(p.ankerMonat, 10) }),
@@ -233,12 +252,19 @@ function VertragFormular({ vertrag, onFertig }: { vertrag: WartungsvertragRespon
                 </div>
                 <Input aria-label={`Menge Position ${i + 1}`} inputMode="numeric" placeholder="Menge" value={p.menge}
                        onChange={e => setPos(i, { menge: e.target.value })} className="w-full" />
-                <Input aria-label={`Einzelpreis Position ${i + 1}`} inputMode="decimal" placeholder="Preis brutto €" value={p.preis}
+                <Input aria-label={`Einzelpreis Position ${i + 1}`} inputMode="decimal" placeholder={netto ? 'Preis netto €' : 'Preis brutto €'} value={p.preis}
                        onChange={e => setPos(i, { preis: e.target.value })} className="w-full" />
                 <Select aria-label={`MwSt Position ${i + 1}`} value={p.mwstSatz}
                         onChange={e => setPos(i, { mwstSatz: e.target.value as MwStSatz })} className="w-full">
                   {(Object.keys(MWST_LABELS) as MwStSatz[]).map(s => <option key={s} value={s}>{MWST_LABELS[s]}</option>)}
                 </Select>
+                <textarea aria-label={`Zusatztext Position ${i + 1}`} rows={1} maxLength={500} placeholder="Zusatztext (steht unter der Bezeichnung)" value={p.zusatz}
+                          onChange={e => setPos(i, { zusatz: e.target.value })}
+                          className="w-full rounded-md border border-line-strong bg-panel px-3 py-2 text-sm sm:col-span-4" />
+                <Input aria-label={`Einheit Position ${i + 1}`} maxLength={20} placeholder="Einheit" value={p.einheit}
+                       onChange={e => setPos(i, { einheit: e.target.value })} className="w-full" />
+                <Input aria-label={`Rabatt Position ${i + 1}`} inputMode="decimal" placeholder="Rabatt %" value={p.rabatt}
+                       onChange={e => setPos(i, { rabatt: e.target.value })} className="w-full" />
               </div>
               <div className="flex flex-wrap items-end gap-3">
                 <Field label="Abgerechnet" htmlFor={`wv-pi-${i}`}
@@ -369,7 +395,7 @@ function LaufDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
 
 type Reiter = 'vertraege' | 'verrechnung' | 'rechnungen'
 
-const rechnungNr = (n: number) => `SR-${String(n).padStart(4, '0')}`
+const rechnungNr = (n: number) => formatBelegnummer('rechnung', n)
 
 type Ton = 'warn' | 'ok' | 'fehler' | 'neutral'
 
@@ -551,7 +577,7 @@ function RechnungenListe({ hinweis }: { hinweis: string | null }) {
                       <div className="text-ink">{r.kunde?.bezeichnung ?? '—'}</div>
                       <div className="mt-0.5 text-xs text-ink-subtle">
                         {r.lieferscheine.map(ls =>
-                          `L-${String(ls.nummer).padStart(4, '0')}${ls.periode ? ` (${periodeText(ls.periode)})` : ''}`,
+                          `${formatBelegnummer('lieferschein', ls.nummer)}${ls.periode ? ` (${periodeText(ls.periode)})` : ''}`,
                         ).join(', ')}
                       </div>
                     </td>

@@ -666,6 +666,13 @@
       "when": 1794355200000,
       "tag": "0096_zielrechnungen",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1794441600000,
+      "tag": "0097_auftragskette",
+      "breakpoints": true
     }
   ]
 }

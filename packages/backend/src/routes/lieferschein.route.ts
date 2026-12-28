@@ -16,6 +16,7 @@ import {
   holeLiferschein,
   erstelleLiferschein,
   aktualisiereLiferschein,
+  storniereLiferschein,
   erstelleSammelrechnung,
   storniereSammelrechnung,
   listeSammelrechnungen,
@@ -24,7 +25,7 @@ import {
 } from '../services/lieferschein.service.js'
 import { uuidParam, uuidQuery } from './uuid-param.js'
 import { resolveZielDrucker, sendBytes, DruckerError, type DruckerConfig } from '../services/drucker.service.js'
-import { baueLieferscheinBon, baueRechnungBon, type BelegzweigPosition } from '../services/escpos/layout.js'
+import { baueLieferscheinBon, baueRechnungBon } from '../services/escpos/layout.js'
 import { EmailVersandError, isEmailAktiv, sendeBelegzweigEmail } from '../services/email.service.js'
 import { ladeZahlungsangaben } from '../services/zahlungsangaben.js'
 import { versendeStornoMail } from '../services/wartungsvertrag.service.js'
@@ -74,20 +75,6 @@ export const lieferscheinRoute: FastifyPluginAsync<LiferscheinRouteOptions> = as
     }
   }
 
-  const alsBonPositionen = (
-    positionen: Array<{
-      bezeichnung: string; menge: number; einzelpreisBreutto: number
-      mwstSatz: string; seriennummern?: string[] | undefined
-    }>,
-  ): BelegzweigPosition[] =>
-    positionen.map(p => ({
-      bezeichnung:        p.bezeichnung,
-      menge:              p.menge,
-      einzelpreisBreutto: p.einzelpreisBreutto,
-      mwstSatz:           p.mwstSatz as BelegzweigPosition['mwstSatz'],
-      ...(p.seriennummern ? { seriennummern: p.seriennummern } : {}),
-    }))
-
   // ---------------------------------------------------------------------------
   // Lieferscheine
   // ---------------------------------------------------------------------------
@@ -134,6 +121,17 @@ export const lieferscheinRoute: FastifyPluginAsync<LiferscheinRouteOptions> = as
     if (!parsed.success) return reply.status(400).send({ fehler: parsed.error.issues })
     try {
       return reply.send(await aktualisiereLiferschein(opts.db, id, request.user.mandantId, parsed.data))
+    } catch (err) {
+      if (err instanceof LiferscheinError) return reply.status(err.httpStatus).send({ fehler: err.message })
+      throw err
+    }
+  })
+
+  /** Storno eines offenen Lieferscheins: Seriennummern wieder frei, Ware zurück im Lager, Auftrag wieder offen */
+  fastify.post('/lieferscheine/:id/stornieren', auth, async (request, reply) => {
+    const id = uuidParam(request.params)
+    try {
+      return reply.send(await storniereLiferschein(opts.db, request.user.mandantId, id))
     } catch (err) {
       if (err instanceof LiferscheinError) return reply.status(err.httpStatus).send({ fehler: err.message })
       throw err
@@ -212,8 +210,9 @@ export const lieferscheinRoute: FastifyPluginAsync<LiferscheinRouteOptions> = as
         nummer: ls.nummer,
         datum:  ls.datum,
         angebotNummer: ls.angebotNummer,
+        auftragNummer: ls.auftragNummer,
         ...(ls.kunde ? { kunde: ls.kunde } : {}),
-        positionen: alsBonPositionen(ls.positionen),
+        positionen: ls.positionen,
         ...(ls.notiz ? { notiz: ls.notiz } : {}),
       })
       await druckeUndLogge(bytes, config, request.user.mandantId, body.data.kasseId, 'lieferschein')
@@ -241,9 +240,7 @@ export const lieferscheinRoute: FastifyPluginAsync<LiferscheinRouteOptions> = as
         nummer:     ls.nummer,
         datum:      ls.datum,
         ...(ls.kunde?.bezeichnung ? { kundeName: ls.kunde.bezeichnung } : {}),
-        positionen: ls.positionen.map(p => ({
-          bezeichnung: p.bezeichnung, menge: p.menge, einzelpreisBreutto: p.einzelpreisBreutto, ...(p.seriennummern ? { seriennummern: p.seriennummern } : {}),
-        })),
+        positionen: ls.positionen,
       }, opts.config)
       return reply.send({ erfolgreich: true })
     } catch (err) {
@@ -267,7 +264,7 @@ export const lieferscheinRoute: FastifyPluginAsync<LiferscheinRouteOptions> = as
         nummer: sr.nummer,
         datum:  sr.datum,
         ...(sr.kunde ? { kunde: sr.kunde } : {}),
-        positionen: alsBonPositionen(sr.lieferscheine.flatMap(ls => ls.positionen)),
+        positionen: sr.lieferscheine.flatMap(ls => ls.positionen),
         lieferscheinNummern: sr.lieferscheine.map(ls => ls.nummer),
         gesamtbetragCent:    sr.gesamtbetragCent,
       })
@@ -297,9 +294,7 @@ export const lieferscheinRoute: FastifyPluginAsync<LiferscheinRouteOptions> = as
         nummer:     sr.nummer,
         datum:      sr.datum,
         ...(sr.kunde?.bezeichnung ? { kundeName: sr.kunde.bezeichnung } : {}),
-        positionen: sr.lieferscheine.flatMap(ls => ls.positionen).map(p => ({
-          bezeichnung: p.bezeichnung, menge: p.menge, einzelpreisBreutto: p.einzelpreisBreutto, ...(p.seriennummern ? { seriennummern: p.seriennummern } : {}),
-        })),
+        positionen: sr.lieferscheine.flatMap(ls => ls.positionen),
         gesamtbetragCent: sr.gesamtbetragCent,
         ...(sr.rechnungshinweis ? { hinweis: sr.rechnungshinweis } : {}),
         zahlung: await ladeZahlungsangaben(opts.db, request.user.mandantId, sr.datum, sr.zahlungszielTage),

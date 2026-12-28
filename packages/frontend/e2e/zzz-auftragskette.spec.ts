@@ -1,0 +1,175 @@
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
+
+/**
+ * Auftrag → Teillieferung mit eingetippter Seriennummer → Rechnung → Suche, dazu direkter Lieferschein und Layout-Einstellungen,
+ * alles durch die Oberfläche. Läuft auch solo (richtet die Instanz selbst ein).
+ */
+
+const ADMIN_EMAIL    = 'e2e-onboarding@test.at'
+const ADMIN_PASSWORT = 'e2e-passwort-12345'
+
+test.use({ serviceWorkers: 'block' })
+test.setTimeout(150_000)
+
+interface Login { token: string; user: unknown; mandant: { id: string } & Record<string, unknown>; kassen: { id: string }[] }
+
+/** /api/auth/login ist auf 10 Anmeldungen je Minute begrenzt (429): abwarten statt fälschlich in /api/setup zu fallen. */
+async function loginAbwarten(request: APIRequestContext) {
+  const body = { data: { email: ADMIN_EMAIL, passwort: ADMIN_PASSWORT } }
+  for (let versuch = 0; versuch < 6; versuch++) {
+    const res = await request.post('/api/auth/login', body)
+    if (res.status() !== 429) return res
+    const sekunden = Math.min(Math.max(Number(res.headers()['retry-after']) || 10, 2), 65)
+    await new Promise(r => setTimeout(r, sekunden * 1000))
+  }
+  return request.post('/api/auth/login', body)
+}
+
+async function adminLogin(request: APIRequestContext): Promise<Login> {
+  let res = await loginAbwarten(request)
+  if (!res.ok()) {
+    const setup = await request.post('/api/setup', {
+      data: {
+        firmenname: 'E2E Zielrechnung GmbH', uid: 'ATU87654331', kassenId: 'E2E-ZIEL-001',
+        finanzOnline: { teilnehmerId: 'TID-E2E', benutzerkennung: 'BID-E2E', pin: 'PIN-E2E' },
+        umgebung: 'test', admin: { name: 'E2E Admin', email: ADMIN_EMAIL, passwort: ADMIN_PASSWORT },
+      },
+    })
+    if (!setup.ok()) throw new Error(`Setup fehlgeschlagen (${setup.status()}): ${await setup.text()}`)
+    res = await loginAbwarten(request)
+  }
+  return (await res.json()) as Login
+}
+
+/** A4-Ausgabe öffnet ein Druckfenster; Inhalt lesen, bevor gedruckt wird */
+async function druckfenster(page: Page, ausloesen: () => Promise<void>) {
+  const [fenster] = await Promise.all([page.waitForEvent('popup'), ausloesen()])
+  await expect(fenster.locator('.seite').first()).toBeVisible()
+  return fenster
+}
+
+test('Auftrag, Teillieferung mit Seriennummer, Rechnung und Suche', async ({ page, request }) => {
+  const login   = await adminLogin(request)
+  const headers = { Authorization: `Bearer ${login.token}` }
+  const module  = await (await request.get('/api/mandanten/module', { headers })).json()
+  expect((await request.patch('/api/mandanten/module', { headers, data: { ...module, modulAngeboteAktiv: true } })).ok()).toBe(true)
+  await page.addInitScript((d: Record<string, string>) => {
+    for (const [k, v] of Object.entries(d)) localStorage.setItem(`kassa:${k}`, v)
+    window.print = () => undefined
+  }, {
+    token: login.token,
+    auth: JSON.stringify({ user: login.user, mandant: { ...login.mandant, modulAngeboteAktiv: true }, kassen: login.kassen }),
+    mandantId: login.mandant.id, kasseId: login.kassen[0]!.id,
+  })
+
+  const marke = String(Date.now())
+  const erstelle = async (url: string, data: object) => {
+    const res = await request.post(url, { headers, data })
+    expect(res.status(), await res.text()).toBe(201)
+    return res.json()
+  }
+  const firma  = `Auftragskunde ${marke}`
+  await erstelle('/api/kunden', { firma, strasse: 'Dorfplatz 3', plz: '8700', ort: 'Leoben' })
+  await erstelle('/api/artikel', {
+    mandantId: login.mandant.id, bezeichnung: `Bondrucker ${marke}`, preisBruttoCent: 24000, mwstSatz: 'normal', seriennummernAktiv: true, lagerstandAktiv: true, lagerstandMenge: 0,
+  })
+
+  try {
+    // Einstellungen: netto, Jahresnummern, Logo
+    await page.goto('/einstellungen?bereich=beleg')
+    const einst = page.getByTestId('auftragsbeleg-einstellungen')
+    await einst.getByLabel(/Nettopreise/).check()
+    await einst.getByLabel('Belegnummern').selectOption('jahr')
+    await einst.getByLabel('Logo-Datei').setInputFiles({
+      name: 'logo.png', mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
+    })
+    await expect(einst.getByAltText('Logo')).toBeVisible()
+    await einst.getByLabel('Schlusstext auf Rechnungen').fill('Die Ware bleibt unser Eigentum.')
+    await einst.getByRole('button', { name: 'Speichern' }).click()
+    await expect(einst.getByRole('status')).toHaveText('Gespeichert')
+    await page.screenshot({ path: 'test-results/auftragskette-einstellungen.png', fullPage: true })
+
+    // Auftrag erfassen: Artikel + freie Position
+    await page.goto('/auftraege')
+    await page.getByRole('button', { name: '+ Neuer Auftrag' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('Kunde suchen…').fill(firma)
+    await dialog.getByRole('button', { name: new RegExp(firma) }).click()
+    await dialog.getByLabel('Artikel suchen').fill(marke)
+    await dialog.getByRole('button', { name: new RegExp(`Bondrucker ${marke}`) }).click()
+    await expect(dialog.getByLabel('Preis Position 1')).toHaveValue('200,00')
+    await dialog.getByLabel('Menge Position 1').fill('2')
+    await dialog.getByLabel('Rabatt Position 1').fill('25')
+    await dialog.getByRole('button', { name: '+ Freie Position' }).click()
+    await dialog.getByLabel('Bezeichnung Position 2').fill('Einrichtung')
+    await dialog.getByLabel('Menge Position 2').fill('1,5')
+    await dialog.getByLabel('Einheit Position 2').fill('Std.')
+    await dialog.getByLabel('Preis Position 2').fill('95')
+    await dialog.getByLabel('Zusatztext Position 2').fill('vor Ort')
+    // (2 × 200 − 25 % + 1,5 × 95) × 1,2
+    await expect(dialog.getByTestId('positionen-summe')).toContainText('531,00')
+    await page.screenshot({ path: 'test-results/auftragskette-erfassen.png' })
+    await dialog.getByRole('button', { name: 'Anlegen' }).click()
+    await expect(dialog.getByText('Auftragssumme inkl. MwSt')).toBeVisible()
+
+    // Teillieferung: 1 Drucker mit getippter Seriennummer
+    await dialog.getByLabel(`Liefermenge Bondrucker ${marke}`).fill('3')
+    await dialog.getByRole('button', { name: 'Lieferschein erstellen' }).click()
+    await expect(dialog.getByRole('alert')).toContainText('höchstens 2 offen')
+    await dialog.getByLabel(`Liefermenge Bondrucker ${marke}`).fill('1')
+    await page.screenshot({ path: 'test-results/auftragskette-auftrag.png' })
+    await dialog.getByRole('button', { name: 'Lieferschein erstellen' }).click()
+    const sn = `SN-${marke}`
+    await dialog.getByLabel(`Seriennummer für Bondrucker ${marke}`).fill(sn)
+    await dialog.getByLabel(`Seriennummer für Bondrucker ${marke}`).press('Enter')
+    await expect(dialog.getByRole('button', { name: `${sn} ×` })).toBeVisible()
+    await page.screenshot({ path: 'test-results/auftragskette-seriennummer.png' })
+    await dialog.getByRole('button', { name: 'Lieferschein erstellen' }).click()
+    await expect(dialog.getByText(/^L\d{7} ausgeben$/)).toBeVisible()
+    await dialog.getByRole('button', { name: 'Ohne Druck fortfahren' }).click()
+    await expect(dialog.getByText('Teilgeliefert')).toBeVisible()
+
+    // Rechnung im Brieflayout
+    await dialog.getByRole('button', { name: /Rechnung erstellen/ }).click()
+    const titel = dialog.getByText(/^R\d{7} ausgeben$/)
+    await expect(titel).toBeVisible()
+    const rechnungNr = (await titel.textContent())!.split(' ')[0]!
+    const a4 = await druckfenster(page, () => dialog.getByRole('button', { name: /A4/ }).click())
+    for (const text of [`RECHNUNG Nr. ${rechnungNr}`, firma, `Seriennummer: ${sn}`, 'vor Ort', 'Die Ware bleibt unser Eigentum.', 'EUR 351,00']) {
+      await expect(a4.locator('body')).toContainText(text)
+    }
+    await a4.screenshot({ path: 'test-results/auftragskette-rechnung.png', fullPage: true })
+    await a4.close()
+
+    // Suche nach der Seriennummer führt zu Kunde, Lieferschein und Rechnung
+    await page.goto('/beleg-archiv')
+    await page.getByLabel('Auftragsbelege suchen').fill(sn)
+    const treffer = page.getByTestId('treffer-seriennummern')
+    await expect(treffer).toContainText(firma)
+    await treffer.getByRole('button', { name: rechnungNr }).click()
+    await expect(page.getByRole('dialog')).toContainText(`Rechnung ${rechnungNr}`)
+    await page.keyboard.press('Escape')
+    await page.getByLabel('Auftragsbelege suchen').fill(firma)
+    await expect(page.getByTestId('treffer-belege').locator('tbody tr')).toHaveCount(3)
+    await page.screenshot({ path: 'test-results/auftragskette-suche.png', fullPage: true })
+
+    // Direkter Lieferschein öffnet sich danach unter „Auftragsbelege" und lässt sich stornieren
+    await page.goto('/auftraege')
+    await page.getByRole('button', { name: '+ Direkter Lieferschein' }).click()
+    await dialog.getByPlaceholder('Kunde suchen…').fill(firma)
+    await dialog.getByRole('button', { name: new RegExp(firma) }).click()
+    await dialog.getByRole('button', { name: '+ Freie Position' }).click()
+    await dialog.getByLabel('Bezeichnung Position 1').fill('Kabel')
+    await dialog.getByLabel('Preis Position 1').fill('10')
+    await dialog.getByRole('button', { name: 'Anlegen' }).click()
+    await expect(dialog.getByRole('button', { name: 'Rechnung erstellen' })).toBeVisible()
+    page.once('dialog', d => void d.accept())
+    await dialog.getByRole('button', { name: 'Lieferschein stornieren' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('tr', { hasText: firma }).first()).toContainText('Storniert')
+  } finally {
+    // Andere Specs erwarten die Standardwerte
+    await request.patch('/api/mandanten/stammdaten', { headers, data: { auftragNettoPreise: false, belegnummernFormat: 'laufend', rechnungLogo: null, rechnungSchlusstext: null } })
+  }
+})

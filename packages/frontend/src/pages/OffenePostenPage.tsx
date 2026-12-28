@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { formatBelegnummer } from '@kassa/shared'
 import type { OffenerPostenResponse, OffenerPostenStatus } from '@kassa/shared'
 import { OFFENER_POSTEN_STATUS_LABELS } from '@kassa/shared'
 import { offenerPostenApi } from '../lib/api'
@@ -213,7 +214,7 @@ export function OffenePostenPage() {
                   </td>
                   <td className="px-4 py-3 text-right font-mono text-ink-muted text-xs">
                     {op.belegNummer ? `#${op.belegNummer}`
-                      : op.sammelrechnungNummer ? `SR-${String(op.sammelrechnungNummer).padStart(4, '0')}` : '–'}
+                      : op.sammelrechnungNummer ? formatBelegnummer('rechnung', op.sammelrechnungNummer) : '–'}
                   </td>
                   <td className="px-4 py-3 text-right font-mono">{formatPreis(op.betragCent)}</td>
                   <td className="px-4 py-3 text-right font-mono text-green-700">

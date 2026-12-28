@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { formatBelegnummer } from '@kassa/shared'
 import type { SammelrechnungResponse } from '@kassa/shared'
 import { sammelrechnungApi } from '../lib/api'
 import { Modal } from './ui/Modal'
@@ -35,7 +36,7 @@ export function SammelrechnungStornoDialog({ rechnung, onClose, onFertig }: {
     <Modal
       open={rechnung !== null}
       onClose={onClose}
-      title={rechnung ? `SR-${String(rechnung.nummer).padStart(4, '0')} stornieren` : ''}
+      title={rechnung ? `${formatBelegnummer('rechnung', rechnung.nummer)} stornieren` : ''}
     >
       {rechnung && (
         <div className="space-y-3">

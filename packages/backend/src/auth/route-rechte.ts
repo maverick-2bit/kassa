@@ -382,8 +382,15 @@ export const ROUTEN_RECHTE: ReadonlyArray<readonly [Zugriff, readonly RoutenSchl
   [
     recht('kasse', 'kunden.verwalten'),
     [
+      'GET /api/kundenauftraege',
+      'POST /api/kundenauftraege',
+      'GET /api/kundenauftraege/:id',
+      'PATCH /api/kundenauftraege/:id',
+      'GET /api/auftragsbelege/suche',
+      'GET /api/seriennummern/suche',
       'GET /api/lieferscheine',
       'POST /api/lieferscheine',
+      'POST /api/lieferscheine/:id/stornieren',
       'GET /api/lieferscheine/:id',
       'PATCH /api/lieferscheine/:id',
       'POST /api/lieferscheine/:id/drucken',

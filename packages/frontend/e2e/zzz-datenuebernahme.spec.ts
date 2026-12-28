@@ -1,6 +1,8 @@
 import { test, expect, type APIRequestContext } from '@playwright/test'
 import * as XLSX from 'xlsx'
-import { eanPruefziffer } from '@kassa/shared'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { eanPruefziffer, ersteVertragsperiode, positionFaellig, type WartungsvertragResponse } from '@kassa/shared'
 
 /**
  * Datenübernahme aus SelectLine über die Oberfläche (/uebernahme):
@@ -151,7 +153,37 @@ test('Datenübernahme: Lieferanten, Kunden und Artikel mit Preisen aus Excel; zw
     expect(ohne).toHaveLength(1)
     expect(ohne[0]!.preisBruttoCent).toBe(0)
     expect(ohne[0]!.kategorieId).toBe(a[0]!.kategorieId) // Warengruppe nur einmal angelegt
+
+    // 5. Wartungsverträge: laufender Vertrag vorgeschlagen, beendeter nicht; der ohne Kunden wird gemeldet
+    const dateiVertraege = excel('Wartungsvertraege',
+      ['Vertragsnummer', 'Kundennummer', 'Kunde', 'Übernehmen', 'Erster Monat', 'Rechnung', 'Artikelnummer', 'Bezeichnung', 'Menge', 'Einheit',
+       'Einzelpreis netto', 'Rabatt %', 'Steuer %', 'Intervall', 'Fällig im Monat', 'Vertragsbeginn', 'Hinweis'],
+      [[`W${ts}`, kundeNr, kunde, 'ja', '2099-01', 'vierteljährlich', `SL-${ts}`, 'Monatslizenz', 1, 'Stk.', 23, 10, 20, 'monatlich', '', '2022-08-01', 'Zertifikat ergänzt'],
+       [`W${ts}`, kundeNr, kunde, 'ja', '2099-01', 'vierteljährlich', `SL-OHNE-${ts}`, 'Zertifikat', 1, 'Stk.', 59, '', 20, 'jährlich', 7, '2022-08-01', ''],
+       [`WX${ts}`, 'gibt-es-nicht', 'Unbekannt GmbH', 'ja', '2099-01', 'monatlich', `SL-${ts}`, 'Monatslizenz', 1, 'Stk.', 23, '', 20, 'monatlich', '', '2022-08-01', ''],
+       [`WE${ts}`, kundeNr, kunde, 'nein', '2099-01', 'monatlich', `SL-${ts}`, 'Alte Lizenz', 1, 'Stk.', 23, '', 20, 'monatlich', '', '2020-01-01', 'vermutlich beendet']])
+    await page.getByTestId('uebernahme-vertraege-datei').setInputFiles({ name: 'Wartungsvertraege.xlsx', mimeType: XLSX_MIME, buffer: dateiVertraege })
+    await expect(page.getByTestId('uebernahme-vertraege-summe')).toContainText('2 von 3 Verträgen ausgewählt')
+    await expect(page.getByTestId(`uebernahme-vertrag-WE${ts}`)).not.toBeChecked()
+    await page.getByTestId('uebernahme-vertraege-start').click()
+    const vertragErgebnis = page.getByTestId('uebernahme-ergebnis').nth(3)
+    await expect(vertragErgebnis).toContainText('1 neu angelegt')
+    await vertragErgebnis.getByText('1 Fehler').click()
+    await expect(vertragErgebnis).toContainText('Kunde nicht gefunden')
+    await page.getByTestId('uebernahme-vertraege-start').click()
+    await expect(vertragErgebnis).toContainText('0 neu angelegt, 1 waren schon vorhanden')
+
+    const vertraege = (await (await request.get('/api/wartungsvertraege', { headers: authHeader })).json() as WartungsvertragResponse[]).filter(v => v.kundeId === k[0]!.id)
+    expect(vertraege).toHaveLength(1)
+    expect(vertraege[0]).toMatchObject({ beginn: '2098-12-31', rechnungsIntervall: 'quartal', status: 'aktiv' })
+    expect(vertraege[0]!.positionen).toMatchObject([
+      { artikelId: a[0]!.id, einzelpreisNettoCent: 2300, rabattProzent: 10, intervall: 'monatlich' },
+      { artikelId: ohne[0]!.id, einzelpreisNettoCent: 5900, intervall: 'jahr', ankerMonat: 7 },
+    ])
   } finally {
+    for (const v of (await (await request.get('/api/wartungsvertraege', { headers: authHeader })).json() as WartungsvertragResponse[]).filter(v => v.notiz?.includes(`SelectLine-Vertrag W${ts}`))) {
+      await request.patch(`/api/wartungsvertraege/${v.id}`, { headers: authHeader, data: { status: 'beendet' } })
+    }
     for (const x of (await (await request.get(`/api/artikel?mandantId=${login.mandant.id}&nurAktive=false`, { headers: authHeader })).json() as { id: string; bezeichnung: string }[])
       .filter(x => [artikel, artikelOhne].includes(x.bezeichnung))) {
       await request.delete(`/api/artikel/${x.id}`, { headers: authHeader })
@@ -163,4 +195,59 @@ test('Datenübernahme: Lieferanten, Kunden und Artikel mit Preisen aus Excel; zw
       await request.delete(`/api/kunden/${x.id}`, { headers: authHeader })
     }
   }
+})
+
+/**
+ * Generalprobe mit einem echten Export, nur lokal: SELECTLINE_ORDNER = Ordner mit Kunden.xlsx, Artikel.xlsx und
+ * Wartungsvertraege.xlsx. In der CI (ohne die Variable) übersprungen — die Dateien enthalten Kundendaten.
+ */
+test('Generalprobe: echter Export geht vollständig in die Kassa', async ({ page, request }) => {
+  const ordner = process.env.SELECTLINE_ORDNER
+  test.skip(!ordner, 'SELECTLINE_ORDNER nicht gesetzt')
+  test.setTimeout(300_000)
+  const login      = await adminLogin(request)
+  const authHeader = { Authorization: `Bearer ${login.token}` }
+  await page.addInitScript((d: Record<string, string>) => { for (const [k, v] of Object.entries(d)) localStorage.setItem(k, v) }, {
+    'kassa:token': login.token, 'kassa:mandantId': login.mandant.id, 'kassa:kasseId': login.kassen[0]!.id,
+    'kassa:auth': JSON.stringify({ user: login.user, mandant: login.mandant, kassen: login.kassen }),
+  })
+  await page.goto('/uebernahme')
+  const lade = async (feld: string, datei: string) => {
+    await page.getByTestId(`uebernahme-${feld}-datei`).setInputFiles(join(ordner!, datei))
+    await page.getByTestId(`uebernahme-${feld}-start`).click({ timeout: 30_000 })
+  }
+  await lade('kunden', 'Kunden.xlsx')
+  await expect(page.getByTestId('uebernahme-ergebnis')).toHaveCount(1, { timeout: 120_000 })
+  await lade('artikel', 'Artikel.xlsx')
+  await expect(page.getByTestId('uebernahme-ergebnis')).toHaveCount(2, { timeout: 120_000 })
+  await lade('vertraege', 'Wartungsvertraege.xlsx')
+  await expect(page.getByTestId('uebernahme-ergebnis')).toHaveCount(3, { timeout: 60_000 })
+  console.log((await page.getByTestId('uebernahme-ergebnis').allInnerTexts()).join(' | '), '|', await page.getByTestId('uebernahme-vertraege-summe').innerText())
+  await expect(page.getByTestId('uebernahme-vertraege-unlesbar')).toHaveCount(0)
+  await expect(page.getByTestId('uebernahme-ergebnis').nth(2)).not.toContainText('Fehler')
+
+  // Jede Zeile der Datei muss mit Menge, Preis, Rabatt und Fälligkeit im Vertrag stehen
+  const wb     = XLSX.read(readFileSync(join(ordner!, 'Wartungsvertraege.xlsx')))
+  const zeilen = XLSX.utils.sheet_to_json<Record<string, string | number | undefined>>(wb.Sheets[wb.SheetNames[0]!]!).filter(z => z['Übernehmen'] === 'ja')
+  const vertraege = (await (await request.get('/api/wartungsvertraege', { headers: authHeader })).json() as WartungsvertragResponse[]).filter(v => v.status === 'aktiv' && v.notiz?.startsWith('SelectLine-Vertrag '))
+  const ist = vertraege.flatMap(v => v.positionen.map(p => [
+    v.notiz!.split('\n')[0]!.slice('SelectLine-Vertrag '.length), v.kunde?.firma || v.kunde?.nachname ? 'mit Kunde' : 'ohne Kunde', ersteVertragsperiode(v.beginn), v.rechnungsIntervall,
+    p.artikelId ? 'mit Artikel' : 'ohne Artikel', p.bezeichnung, p.menge, p.einzelpreisNettoCent, p.rabattProzent ?? 0, p.intervall, p.ankerMonat ?? 0].join(';'))).sort()
+  const kurz: Record<string, string> = { monatlich: 'monatlich', 'vierteljährlich': 'quartal', 'jährlich': 'jahr' }
+  const soll = zeilen.map(z => [
+    z['Vertragsnummer'], 'mit Kunde', z['Erster Monat'], kurz[z['Rechnung'] as string], 'mit Artikel', String(z['Bezeichnung']).trim(), z['Menge'],
+    Math.round(Number(z['Einzelpreis netto']) * 100), z['Rabatt %'] ?? 0, kurz[z['Intervall'] as string], z['Fällig im Monat'] ?? 0].join(';')).sort()
+  expect(ist).toEqual(soll)
+
+  // Was die Kassa im ersten vollen Jahr je Monat abrechnen würde
+  const jahr = [...vertraege.map(v => ersteVertragsperiode(v.beginn))].sort()[0]!.slice(0, 4)
+  for (let m = 1; m <= 12; m++) {
+    const periode = `${jahr}-${String(m).padStart(2, '0')}`
+    const faellig = vertraege.filter(v => ersteVertragsperiode(v.beginn) <= periode).map(v => v.positionen
+      .filter(p => positionFaellig({ ...p, intervall: p.intervall ?? v.rechnungsIntervall }, periode, ersteVertragsperiode(v.beginn)))
+      .reduce((s, p) => s + p.menge * (p.einzelpreisNettoCent ?? 0) * (1 - (p.rabattProzent ?? 0) / 100), 0)).filter(b => b > 0)
+    console.log(periode, `${faellig.length} Lieferscheine`, (faellig.reduce((s, b) => s + b, 0) / 100).toFixed(2), 'netto')
+  }
+  const lauf = await (await request.post('/api/wartungsvertraege/lauf', { headers: authHeader, data: { vorschau: true } })).json()
+  console.log('Monatslauf heute:', JSON.stringify(lauf).slice(0, 200))
 })

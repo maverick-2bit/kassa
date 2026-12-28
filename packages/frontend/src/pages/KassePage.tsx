@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useOffline } from '../lib/useOffline'
+import { einzelbetrag, formatBelegnummer } from '@kassa/shared'
 import type {
   Artikel,
   AngebotResponse,
@@ -1445,7 +1446,7 @@ export function KassePage() {
       <Modal
         open={!!letzterAngebot}
         onClose={() => setLetzterAngebot(null)}
-        title={`Angebot A-${String(letzterAngebot?.nummer ?? 0).padStart(4, '0')} erstellt`}
+        title={`Angebot ${formatBelegnummer('angebot', letzterAngebot?.nummer ?? 0)} erstellt`}
         size="lg"
       >
         {letzterAngebot && (
@@ -1453,7 +1454,7 @@ export function KassePage() {
             <div className="rounded-lg bg-amber-50 border border-amber-200 px-4 py-3 space-y-1.5 text-sm">
               <div className="flex justify-between">
                 <span className="text-ink-muted">Angebotsnummer</span>
-                <span className="font-mono font-medium">A-{String(letzterAngebot.nummer).padStart(4, '0')}</span>
+                <span className="font-mono font-medium">{formatBelegnummer('angebot', letzterAngebot.nummer)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-ink-muted">Datum</span>
@@ -1482,7 +1483,7 @@ export function KassePage() {
                 {letzterAngebot.positionen.map((p, i) => (
                   <li key={i} className="flex justify-between py-1.5">
                     <span className="text-ink">{p.bezeichnung} × {p.menge}</span>
-                    <span className="font-mono text-ink">{formatPreis(p.einzelpreisBreutto * p.menge)}</span>
+                    <span className="font-mono text-ink">{formatPreis(einzelbetrag(p))}{p.einzelpreisNettoCent !== undefined ? ' netto' : ''}</span>
                   </li>
                 ))}
               </ul>

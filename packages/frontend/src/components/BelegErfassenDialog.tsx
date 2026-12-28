@@ -1,0 +1,168 @@
+/**
+ * Angebot, Auftrag oder direkten Lieferschein von Hand erfassen; ein Auftrag, von dem noch nichts geliefert ist, lässt
+ * sich damit auch ändern. Führt ein Artikel Seriennummern, fragt der direkte Lieferschein sie vor dem Anlegen ab.
+ */
+
+import { useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { AngebotPosition, AngebotResponse, AuftragResponse, KundeInput, KundeSnapshot, LiferscheinResponse, SerialZuweisung } from '@kassa/shared'
+import { formatBelegnummer, istNettobeleg } from '@kassa/shared'
+import { angebotApi, artikelApi, auftragApi, kundeApi, lieferscheinApi, mandantApi, preislisteApi } from '../lib/api'
+import { fehlerText } from '../lib/fehler'
+import { getKasseIdentity } from '../lib/kasse'
+import { listenPreise } from '../lib/preisliste'
+import { positionZuZeile, serialPositionen, zeileZuPosition, type Zeile } from '../lib/positionen'
+import { KundePicker } from './KundePicker'
+import { useBelegeNeuLaden } from './LieferscheinAktionen'
+import { PositionenEditor } from './PositionenEditor'
+import { SerialAuswahlModal, type SerialPos } from './SerialAuswahlModal'
+import { Button } from './ui/Button'
+import { Field } from './ui/Field'
+import { Input } from './ui/Input'
+import { Modal } from './ui/Modal'
+
+export type ErfassArt = 'angebot' | 'auftrag' | 'lieferschein'
+export type Erfasst =
+  | { art: 'angebot';      beleg: AngebotResponse }
+  | { art: 'auftrag';      beleg: AuftragResponse }
+  | { art: 'lieferschein'; beleg: LiferscheinResponse }
+
+const TITEL: Record<ErfassArt, string> = { angebot: 'Neues Angebot', auftrag: 'Neuer Auftrag', lieferschein: 'Neuer Lieferschein' }
+
+export function BelegErfassenDialog(props: {
+  /** null = geschlossen */
+  art:      ErfassArt | null
+  /** Auftrag ändern statt neu anlegen */
+  auftrag?: AuftragResponse
+  onClose:  () => void
+  onFertig: (e: Erfasst) => void
+}) {
+  // Beim Öffnen frisch aufbauen, damit nichts vom letzten Beleg stehen bleibt
+  return props.art ? <Formular key={`${props.art}-${props.auftrag?.id ?? 'neu'}`} {...props} art={props.art} /> : null
+}
+
+function Formular({ art, auftrag, onClose, onFertig }: {
+  art: ErfassArt; auftrag?: AuftragResponse; onClose: () => void; onFertig: (e: Erfasst) => void
+}) {
+  const qc       = useQueryClient()
+  const neuLaden = useBelegeNeuLaden()
+  const identity = getKasseIdentity()!
+  const [kunde,      setKunde]      = useState<KundeSnapshot | null>(auftrag?.kunde ?? null)
+  const [neuerKunde, setNeuerKunde] = useState<KundeInput | null>(null)
+  const [zeilen,     setZeilen]     = useState<Zeile[]>(() => (auftrag?.positionen ?? []).map(positionZuZeile))
+  const [notiz,      setNotiz]      = useState(auftrag?.notiz ?? '')
+  const [gueltigBis, setGueltigBis] = useState('')
+  const [fehler,     setFehler]     = useState<string | null>(null)
+  const [serial,     setSerial]     = useState<{ positionen: AngebotPosition[]; offen: SerialPos[] } | null>(null)
+
+  const stammdaten = useQuery({ queryKey: ['mandant-stammdaten'], queryFn: mandantApi.getStammdaten })
+  const artikel    = useQuery({ queryKey: ['artikel', identity.mandantId, true], queryFn: () => artikelApi.list(identity.mandantId, true) })
+  const kundeId    = kunde && !neuerKunde ? kunde.id : null
+  const preisliste = useQuery({ queryKey: ['preisliste-kunde', kundeId], queryFn: () => preislisteApi.fuerKunde(kundeId!), enabled: !!kundeId })
+  // Einen bestehenden Auftrag in seiner eigenen Preisbasis bearbeiten; die Einstellung kann sich inzwischen geändert haben
+  const netto = auftrag ? istNettobeleg(auftrag.positionen) : stammdaten.data?.auftragNettoPreise ?? false
+
+  // Preise des Kunden stehen beim Übernehmen eines Artikels fest; ein späterer Kundenwechsel ändert sie nicht von selbst
+  const [preisHinweis, setPreisHinweis] = useState(false)
+  const kundeWaehlen = (k: KundeSnapshot | null, neu?: KundeInput) => {
+    setKunde(k); setNeuerKunde(neu ?? null); setFehler(null)
+    if (k && zeilen.some(z => z.artikelId)) setPreisHinweis(true)
+  }
+  useEffect(() => { if (zeilen.length === 0) setPreisHinweis(false) }, [zeilen.length])
+
+  const speichern = useMutation({
+    mutationFn: async ({ positionen, serialZuweisungen }: { positionen: AngebotPosition[]; serialZuweisungen?: SerialZuweisung[] }): Promise<Erfasst> => {
+      let id = kundeId
+      if (!id && neuerKunde) {
+        const k = await kundeApi.create(neuerKunde)
+        // Merken: scheitert danach der Beleg, legt der zweite Versuch den Kunden nicht noch einmal an
+        id = k.id; setNeuerKunde(null); setKunde(v => (v ? { ...v, id: k.id, nummer: k.nummer } : v))
+        void qc.invalidateQueries({ queryKey: ['kunden'] })
+      }
+      if (!id) throw new Error('Bitte einen Kunden wählen')
+      const kopf = { kasseId: identity.kasseId, kundeId: id, positionen, ...(notiz.trim() ? { notiz: notiz.trim() } : {}) }
+      if (art === 'angebot') return { art, beleg: await angebotApi.create({ ...kopf, ...(gueltigBis ? { gueltigBis } : {}) }) }
+      if (art === 'lieferschein') {
+        return { art, beleg: await lieferscheinApi.create({ ...kopf, ...(serialZuweisungen ? { serialZuweisungen, seriennummernErfassen: true } : {}) }) }
+      }
+      if (auftrag) return { art, beleg: await auftragApi.update(auftrag.id, { kundeId: id, positionen, notiz: notiz.trim() || null }) }
+      return { art, beleg: await auftragApi.create(kopf) }
+    },
+    onSuccess: (e) => {
+      neuLaden()
+      onFertig(e)
+      onClose()
+    },
+    onError: (err) => setFehler(fehlerText(err)),
+  })
+
+  const weiter = () => {
+    setFehler(null)
+    if (!kunde) { setFehler('Bitte einen Kunden wählen'); return }
+    if (zeilen.length === 0) { setFehler('Bitte mindestens eine Position erfassen'); return }
+    const positionen: AngebotPosition[] = []
+    for (const [i, z] of zeilen.entries()) {
+      const p = zeileZuPosition(z, netto)
+      if (typeof p === 'string') { setFehler(`Position ${i + 1}: ${p}`); return }
+      positionen.push(p)
+    }
+    const offen = art === 'lieferschein' ? serialPositionen(positionen, artikel.data ?? []) : []
+    if (offen.length > 0) setSerial({ positionen, offen })
+    else speichern.mutate({ positionen })
+  }
+
+  const schliessen = () => {
+    if (zeilen.length > 0 && !window.confirm('Eingaben verwerfen?')) return
+    onClose()
+  }
+  const laedt = stammdaten.isLoading || artikel.isLoading
+
+  return (
+    <>
+      <Modal open={!serial} onClose={schliessen} closeOnBackdrop={false} size="lg"
+             title={auftrag ? `Auftrag ${formatBelegnummer('auftrag', auftrag.nummer)} ändern` : TITEL[art]}>
+        {laedt ? <p className="py-6 text-center text-sm text-ink-subtle">Wird geladen…</p> : (
+          <div className="space-y-4">
+            <Field label="Kunde" required>
+              <KundePicker value={kunde} onChange={kundeWaehlen} />
+            </Field>
+            {preisHinweis && (
+              <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                Kunde geändert: Schon erfasste Artikel behalten ihren Preis. Bitte bei Sonderpreisen prüfen.
+              </p>
+            )}
+            <PositionenEditor zeilen={zeilen} onChange={z => { setZeilen(z); setFehler(null) }} netto={netto}
+                              artikel={artikel.data ?? []} preise={listenPreise(preisliste.data)} />
+            {art === 'angebot' && (
+              <Field label="Gültig bis (optional)" htmlFor="erfassen-gueltig">
+                <Input id="erfassen-gueltig" type="date" value={gueltigBis} onChange={e => setGueltigBis(e.target.value)} />
+              </Field>
+            )}
+            <Field label="Bemerkung (steht auf dem Beleg)" htmlFor="erfassen-notiz">
+              <textarea id="erfassen-notiz" rows={2} maxLength={2000} value={notiz} onChange={e => setNotiz(e.target.value)}
+                        className="w-full rounded-md border border-line-strong bg-panel px-3 py-2 text-sm" />
+            </Field>
+            {fehler && <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{fehler}</p>}
+            <div className="flex justify-end gap-2 border-t border-line pt-4">
+              <Button variant="secondary" onClick={schliessen}>Abbrechen</Button>
+              <Button loading={speichern.isPending} onClick={weiter}>{auftrag ? 'Speichern' : 'Anlegen'}</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+      {serial && (
+        <SerialAuswahlModal
+          open
+          erfassen
+          positionen={serial.offen}
+          loading={speichern.isPending}
+          title="Seriennummern für den Lieferschein"
+          confirmLabel="Lieferschein anlegen"
+          {...(fehler ? { fehler } : {})}
+          onClose={() => { setSerial(null); setFehler(null) }}
+          onConfirm={z => { setFehler(null); speichern.mutate({ positionen: serial.positionen, serialZuweisungen: z }) }}
+        />
+      )}
+    </>
+  )
+}

@@ -23,6 +23,12 @@ import type {
   AngebotResponse,
   AngebotStatus,
   AngebotUpdate,
+  AuftragInput,
+  AuftragResponse,
+  AuftragUpdate,
+  BelegSucheTreffer,
+  KundenauftragStatus,
+  SeriennummerTreffer,
   LiferscheinInput,
   LiferscheinResponse,
   LiferscheinStatus,
@@ -1459,11 +1465,37 @@ export const lieferscheinApi = {
     request<LiferscheinResponse>('POST', '/api/lieferscheine', input),
   update: (id: string, input: LiferscheinUpdate): Promise<LiferscheinResponse> =>
     request<LiferscheinResponse>('PATCH', `/api/lieferscheine/${id}`, input),
+  /** Offenen Lieferschein stornieren: Ware und Seriennummern sind wieder im Lager */
+  stornieren: (id: string): Promise<LiferscheinResponse> =>
+    request<LiferscheinResponse>('POST', `/api/lieferscheine/${id}/stornieren`, {}),
   drucken: (id: string, kasseId: string, druckerId?: string): Promise<{ erfolgreich: boolean }> =>
     request<{ erfolgreich: boolean }>('POST', `/api/lieferscheine/${id}/drucken`,
       { kasseId, ...(druckerId ? { druckerId } : {}) }),
   email: (id: string, empfaenger: string): Promise<{ erfolgreich: boolean }> =>
     request<{ erfolgreich: boolean }>('POST', `/api/lieferscheine/${id}/email`, { empfaenger }),
+}
+
+export const auftragApi = {
+  list: (opts: { status?: KundenauftragStatus[]; kundeId?: string } = {}): Promise<AuftragResponse[]> => {
+    const p = new URLSearchParams()
+    if (opts.status?.length) p.set('status', opts.status.join(','))
+    if (opts.kundeId)        p.set('kundeId', opts.kundeId)
+    return request<AuftragResponse[]>('GET', `/api/kundenauftraege?${p.toString()}`)
+  },
+  get: (id: string): Promise<AuftragResponse> =>
+    request<AuftragResponse>('GET', `/api/kundenauftraege/${id}`),
+  create: (input: AuftragInput): Promise<AuftragResponse> =>
+    request<AuftragResponse>('POST', '/api/kundenauftraege', input),
+  update: (id: string, input: AuftragUpdate): Promise<AuftragResponse> =>
+    request<AuftragResponse>('PATCH', `/api/kundenauftraege/${id}`, input),
+}
+
+/** Suche über den ganzen Bestand (nicht nur die zuletzt geladenen Belege) */
+export const auftragsbelegSucheApi = {
+  belege: (q: string): Promise<BelegSucheTreffer[]> =>
+    request<BelegSucheTreffer[]>('GET', `/api/auftragsbelege/suche?q=${encodeURIComponent(q)}`),
+  seriennummern: (q: string): Promise<SeriennummerTreffer[]> =>
+    request<SeriennummerTreffer[]>('GET', `/api/seriennummern/suche?q=${encodeURIComponent(q)}`),
 }
 
 export const sammelrechnungApi = {

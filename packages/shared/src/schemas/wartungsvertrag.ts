@@ -149,6 +149,11 @@ export const WartungsPositionInputSchema = z.object({
   menge:              z.number().int().min(1).max(9999).default(1),
   einzelpreisBreutto: z.number().int(),
   mwstSatz:           MwStSatzSchema,
+  /** Netto-Einzelpreis, Rabatt, Einheit und Zusatztext wie auf Angeboten und Lieferscheinen */
+  einzelpreisNettoCent: z.number().int().optional(),
+  rabattProzent:      z.number().min(0).max(100).optional(),
+  einheit:            z.string().trim().max(20).optional(),
+  zusatz:             z.string().trim().max(500).optional(),
   /** Abweichendes Intervall dieser Position; leer = wie das Rechnungsintervall des Vertrags */
   intervall:          WartungsIntervallSchema.optional(),
   /** Monat des Jahres (1–12), in dem die Position fällig wird; leer = Monat des Vertragsbeginns */

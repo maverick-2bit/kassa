@@ -4,6 +4,7 @@
  * (Kasse/Belege) und vom KDS (Rechnungsdruck zu SB-Bestellungen).
  */
 
+import { einzelbetrag, runde } from './auftragsbeleg.js'
 import type { AngebotPosition } from './schemas/angebot.js'
 import { MWST_PROZENT_SATZ } from './schemas/artikel.js'
 import type { BelegResponse } from './schemas/beleg.js'
@@ -17,6 +18,11 @@ export interface RechnungMandantInfo {
   iban?:             string | null | undefined
   bic?:              string | null | undefined
   zahlungszielTage?: number | undefined
+  /** Aufdruck der Auftragsbelege: Logo (Data-URL), Einleitung über und Text unter den Positionen, Fußzeile */
+  logo?:        string | null | undefined
+  einleitung?:  string | null | undefined
+  schlusstext?: string | null | undefined
+  fusszeile?:   string | null | undefined
 }
 
 // ---------------------------------------------------------------------------
@@ -72,7 +78,10 @@ export interface SteuerZeile {
   ustCent:    number
 }
 
-/** Steueraufteilung aus (Angebot-)Positionen berechnen (gruppiert nach MwSt-Satz) */
+/**
+ * Steueraufteilung aus (Angebot-)Positionen, gruppiert nach MwSt-Satz. Nettopositionen: Steuer auf die Nettosumme
+ * des Satzes; Bruttopositionen: Steuer aus der Bruttosumme herausgerechnet.
+ */
 export function berechneSteueraufteilungVonPositionen(positionen: AngebotPosition[]): SteuerZeile[] {
   const LABELS: Record<string, string> = {
     normal:      '20 % (Normal)',
@@ -82,16 +91,19 @@ export function berechneSteueraufteilungVonPositionen(positionen: AngebotPositio
     besonders:   '19 % (Sondersteuersatz)',
     null:        '0 % (Steuerfrei)',
   }
-  const gruppen = new Map<string, number>()
+  const gruppen = new Map<string, { netto: number; brutto: number }>()
   for (const p of positionen) {
-    const prev = gruppen.get(p.mwstSatz) ?? 0
-    gruppen.set(p.mwstSatz, prev + Math.round(p.einzelpreisBreutto * p.menge))
+    const g = gruppen.get(p.mwstSatz) ?? { netto: 0, brutto: 0 }
+    g[p.einzelpreisNettoCent !== undefined ? 'netto' : 'brutto'] += einzelbetrag(p)
+    gruppen.set(p.mwstSatz, g)
   }
   const zeilen: SteuerZeile[] = []
-  for (const [satz, bruttoCent] of gruppen) {
-    if (bruttoCent === 0) continue
-    const faktor    = mwstFaktor(satz)
-    const nettoCent = Math.round(bruttoCent / faktor)
+  for (const [satz, g] of gruppen) {
+    const faktor     = mwstFaktor(satz)
+    const ausNetto   = g.netto + runde(g.netto * (MWST_SAETZE[satz] ?? 0) / 100)
+    const bruttoCent = g.brutto + ausNetto
+    const nettoCent  = g.netto + runde(g.brutto / faktor)
+    if (bruttoCent === 0 && nettoCent === 0) continue
     zeilen.push({
       label:      LABELS[satz] ?? satz,
       satz:       MWST_SAETZE[satz] ?? 0,

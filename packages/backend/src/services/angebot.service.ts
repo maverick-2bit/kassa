@@ -1,4 +1,5 @@
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq } from 'drizzle-orm'
+import { belegsumme } from '@kassa/shared'
 import type {
   AngebotInput,
   AngebotResponse,
@@ -8,6 +9,7 @@ import type {
 } from '@kassa/shared'
 import type { Db } from '../db/client.js'
 import { angebote, kassen, kunden } from '../db/schema.js'
+import { bereitePositionenVor, ladeBelegvorgaben, naechsteBelegnummer } from './auftragsbeleg.service.js'
 import { erstelleKunde, ladeKundeSnapshot } from './kunde.service.js'
 
 export class AngebotError extends Error {
@@ -85,18 +87,10 @@ export async function erstelleAngebot(
     .limit(1)
   if (!kasse) throw new AngebotError(404, 'Kasse nicht gefunden')
 
-  // Nächste Angebotsnummer
-  const numRows = await db
-    .select({ n: sql<number>`COALESCE(MAX(${angebote.nummer}), 0) + 1` })
-    .from(angebote)
-    .where(eq(angebote.mandantId, mandantId))
-  const nummer = numRows[0]?.n ?? 1
-
-  // Gesamtbetrag berechnen
-  const gesamtbetragCent = input.positionen.reduce(
-    (s, p) => s + Math.round(p.einzelpreisBreutto * p.menge),
-    0,
-  )
+  const { netto, format } = await ladeBelegvorgaben(db, mandantId)
+  const nummer            = await naechsteBelegnummer(db, mandantId, 'angebot', format)
+  const positionen        = await bereitePositionenVor(db, mandantId, input.positionen, netto)
+  const gesamtbetragCent  = belegsumme(positionen)
 
   // Kunde auflösen
   let kundeId:       string | undefined
@@ -123,7 +117,7 @@ export async function erstelleAngebot(
     nummer,
     gueltigBis:       input.gueltigBis ?? null,
     notiz:            input.notiz      ?? null,
-    positionen:       input.positionen,
+    positionen,
     gesamtbetragCent,
     ...(kundeId       && { kundeId }),
     ...(kundeSnapshot && { kundeSnapshot }),

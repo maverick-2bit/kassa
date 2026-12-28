@@ -1,14 +1,18 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { einzelbetrag, einzelpreis, formatBelegnummer, formatMenge, formatRabatt, istNettobeleg } from '@kassa/shared'
 import type { AngebotResponse, AngebotStatus, AngebotUpdate, LiferscheinResponse, LiferscheinStatus, SammelrechnungResponse } from '@kassa/shared'
 import { ANGEBOT_STATUS_LABELS, LIEFERSCHEIN_STATUS_LABELS } from '@kassa/shared'
-import { angebotApi, artikelApi, lieferscheinApi } from '../lib/api'
+import { angebotApi, artikelApi, auftragApi, lieferscheinApi } from '../lib/api'
 import { getAuth } from '../lib/auth'
 import { getKasseIdentity } from '../lib/kasse'
 import { formatPreis } from '../lib/format'
 import { Button } from '../components/ui/Button'
 import { Modal } from '../components/ui/Modal'
 import { SerialAuswahlModal, type SerialPos } from '../components/SerialAuswahlModal'
+import { BelegErfassenDialog } from '../components/BelegErfassenDialog'
+import { fehlerText } from '../lib/fehler'
 import { AusgabeDialog } from '../components/AusgabeDialog'
 import { druckeAngebot, druckeLiferschein, druckeSammelrechnung } from '../lib/rechnung'
 import { ladeRechnungMandant } from '../lib/rechnung-mandant'
@@ -47,6 +51,7 @@ interface AngebotDetailProps {
 const LS_STATUS_FARBE: Record<LiferscheinStatus, string> = {
   offen:         'bg-blue-100 text-blue-800 border-blue-200',
   abgeschlossen: 'bg-panel-2 text-ink-muted border-line',
+  storniert:     'bg-red-100 text-red-700 border-red-200',
 }
 
 function AngebotDetailModal({ angebot, onClose, onUpdate, updating }: AngebotDetailProps) {
@@ -60,10 +65,21 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating }: AngebotDet
     queryFn:  () => lieferscheinApi.list({ angebotId: angebot.id }),
   })
 
-  const handleDrucken = () => {
+  const handleDrucken = async () => {
     if (!auth) return
-    druckeAngebot(angebot, { firmenname: auth.mandant.firmenname, uid: auth.mandant.uid })
+    druckeAngebot(angebot, await ladeRechnungMandant(auth.mandant))
   }
+
+  // Aus dem Angebot wird ein Auftrag; geliefert wird dann dort
+  const navigate = useNavigate()
+  const auftragMutation = useMutation({
+    mutationFn: () => auftragApi.create({ angebotId: angebot.id }),
+    onSuccess: (auftrag) => {
+      void qc.invalidateQueries({ queryKey: ['angebote'] })
+      void qc.invalidateQueries({ queryKey: ['auftraege'] })
+      navigate(`/auftraege?id=${auftrag.id}`)
+    },
+  })
 
   const identity = getKasseIdentity()!
   const [serialModalOffen, setSerialModalOffen] = useState(false)
@@ -88,7 +104,7 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating }: AngebotDet
 
   const lieferscheinMutation = useMutation({
     mutationFn: (serialZuweisungen?: { positionIndex: number; seriennummern: string[] }[]) =>
-      lieferscheinApi.create({ angebotId: angebot.id, ...(serialZuweisungen ? { serialZuweisungen } : {}) }),
+      lieferscheinApi.create({ angebotId: angebot.id, ...(serialZuweisungen ? { serialZuweisungen, seriennummernErfassen: true } : {}) }),
     onSuccess: (ls) => {
       qc.invalidateQueries({ queryKey: ['lieferscheine', 'angebot', angebot.id] })
       qc.invalidateQueries({ queryKey: ['seriennummern'] })
@@ -116,7 +132,7 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating }: AngebotDet
       <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
         <div>
           <span className="text-ink-muted block text-xs uppercase tracking-wide mb-0.5">Angebotsnummer</span>
-          <span className="font-mono font-semibold">A-{String(angebot.nummer).padStart(4, '0')}</span>
+          <span className="font-mono font-semibold">{formatBelegnummer('angebot', angebot.nummer)}</span>
         </div>
         <div>
           <span className="text-ink-muted block text-xs uppercase tracking-wide mb-0.5">Datum</span>
@@ -151,23 +167,23 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating }: AngebotDet
             <tr className="border-b border-line text-xs text-ink-muted">
               <th className="text-left pb-1.5 font-medium">Bezeichnung</th>
               <th className="text-center pb-1.5 font-medium w-16">Menge</th>
-              <th className="text-right pb-1.5 font-medium w-24">Einzelpreis</th>
-              <th className="text-right pb-1.5 font-medium w-24">Gesamt</th>
+              <th className="text-right pb-1.5 font-medium w-24">Einzelpreis{istNettobeleg(angebot.positionen) ? ' netto' : ''}</th>
+              <th className="text-right pb-1.5 font-medium w-24">Gesamt{istNettobeleg(angebot.positionen) ? ' netto' : ''}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
             {angebot.positionen.map((p, i) => (
               <tr key={i}>
-                <td className="py-1.5 text-ink">{p.bezeichnung}</td>
-                <td className="py-1.5 text-center text-ink-muted">{p.menge}</td>
-                <td className="py-1.5 text-right font-mono text-ink">{formatPreis(p.einzelpreisBreutto)}</td>
-                <td className="py-1.5 text-right font-mono font-medium">{formatPreis(p.einzelpreisBreutto * p.menge)}</td>
+                <td className="py-1.5 text-ink">{p.bezeichnung}{p.zusatz && <span className="block whitespace-pre-line text-xs text-ink-subtle">{p.zusatz}</span>}</td>
+                <td className="py-1.5 text-center text-ink-muted">{formatMenge(p.menge)}</td>
+                <td className="py-1.5 text-right font-mono text-ink">{formatPreis(einzelpreis(p))}{p.rabattProzent ? <span className="block text-xs text-ink-subtle">− {formatRabatt(p.rabattProzent)}</span> : null}</td>
+                <td className="py-1.5 text-right font-mono font-medium">{formatPreis(einzelbetrag(p))}</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-line-strong">
-              <td colSpan={3} className="pt-2 text-sm font-bold text-right pr-2">Angebotssumme</td>
+              <td colSpan={3} className="pt-2 text-sm font-bold text-right pr-2">Angebotssumme{istNettobeleg(angebot.positionen) ? ' inkl. MwSt' : ''}</td>
               <td className="pt-2 text-right font-mono font-bold text-base">{formatPreis(angebot.gesamtbetragCent)}</td>
             </tr>
           </tfoot>
@@ -217,6 +233,10 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating }: AngebotDet
           <p className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
             Lieferscheine
           </p>
+          <span className="flex flex-wrap justify-end gap-2">
+          <Button size="sm" onClick={() => auftragMutation.mutate()} loading={auftragMutation.isPending}>
+            → Auftrag anlegen
+          </Button>
           <Button
             variant="secondary"
             size="sm"
@@ -225,7 +245,13 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating }: AngebotDet
           >
             → In Lieferschein übernehmen
           </Button>
+          </span>
         </div>
+        {(auftragMutation.error ?? lieferscheinMutation.error ?? sammelrechnungMutation.error) && (
+          <p className="text-sm text-red-600" role="alert">
+            {fehlerText(auftragMutation.error ?? lieferscheinMutation.error ?? sammelrechnungMutation.error)}
+          </p>
+        )}
 
         {lieferscheine.length === 0 ? (
           <p className="text-xs text-ink-subtle py-2">Noch keine Lieferscheine erstellt.</p>
@@ -244,7 +270,7 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating }: AngebotDet
                 {lieferscheine.map((ls: LiferscheinResponse) => (
                   <tr key={ls.id} className="hover:bg-panel-2">
                     <td className="px-3 py-2 font-mono font-medium text-ink">
-                      L-{String(ls.nummer).padStart(4, '0')}
+                      {formatBelegnummer('lieferschein', ls.nummer)}
                     </td>
                     <td className="px-3 py-2 text-ink-muted">
                       {new Date(ls.datum).toLocaleDateString('de-AT')}
@@ -297,9 +323,9 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating }: AngebotDet
         open={ausgabe !== null}
         onClose={() => setAusgabe(null)}
         titel={ausgabe?.art === 'rechnung'
-          ? `Rechnung SR-${String(ausgabe.sr.nummer).padStart(4, '0')} ausgeben`
+          ? `Rechnung ${formatBelegnummer('rechnung', ausgabe.sr.nummer)} ausgeben`
           : ausgabe?.art === 'lieferschein'
-            ? `Lieferschein L-${String(ausgabe.ls.nummer).padStart(4, '0')} ausgeben`
+            ? `Lieferschein ${formatBelegnummer('lieferschein', ausgabe.ls.nummer)} ausgeben`
             : 'Ausgabe wählen'}
         beschreibung={ausgabe?.art === 'lieferschein'
           ? 'Der Bon zeigt Mengen und Seriennummern (ohne Preise) mit Unterschriftsfeld.'
@@ -337,6 +363,8 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating }: AngebotDet
         onConfirm={(zuweisungen) => lieferscheinMutation.mutate(zuweisungen)}
         onClose={() => setSerialModalOffen(false)}
         title="Seriennummern für den Lieferschein wählen"
+        erfassen
+        {...(lieferscheinMutation.error ? { fehler: fehlerText(lieferscheinMutation.error) } : {})}
         confirmLabel="Lieferschein erstellen"
       />
     </div>
@@ -359,6 +387,7 @@ export function AngebotePage() {
   const qc = useQueryClient()
   const [statusFilter, setStatusFilter] = useState<AngebotStatus | 'alle'>('alle')
   const [gewaehlt, setGewaehlt] = useState<AngebotResponse | null>(null)
+  const [neu, setNeu] = useState(false)
 
   const angeboteQuery = useQuery({
     queryKey: ['angebote', statusFilter],
@@ -378,10 +407,18 @@ export function AngebotePage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6">
-      <div className="flex items-center justify-between mb-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <h1 className="text-xl font-bold text-ink">Angebote</h1>
-        <span className="text-sm text-ink-muted">{angebote.length} Angebot{angebote.length !== 1 ? 'e' : ''}</span>
+        <span className="flex items-center gap-3 text-sm text-ink-muted">
+          {angebote.length} Angebot{angebote.length !== 1 ? 'e' : ''}
+          <Button size="sm" onClick={() => setNeu(true)}>+ Neues Angebot</Button>
+        </span>
       </div>
+      <BelegErfassenDialog
+        art={neu ? 'angebot' : null}
+        onClose={() => setNeu(false)}
+        onFertig={(e) => { void qc.invalidateQueries({ queryKey: ['angebote'] }); if (e.art === 'angebot') setGewaehlt(e.beleg) }}
+      />
 
       {/* Status-Filter */}
       <div className="mb-4 flex flex-wrap gap-2">
@@ -409,7 +446,7 @@ export function AngebotePage() {
           <div className="text-center py-16 text-ink-subtle">
             <p className="text-4xl mb-3">📋</p>
             <p className="text-sm font-medium">Keine Angebote vorhanden</p>
-            <p className="text-xs mt-1">Erstelle ein Angebot über die Kasse im Angebot-Modus.</p>
+            <p className="text-xs mt-1">Lege eines mit „Neues Angebot“ an oder erstelle es an der Kasse im Angebot-Modus.</p>
           </div>
         ) : (
           <table className="w-full text-sm">
@@ -434,7 +471,7 @@ export function AngebotePage() {
                     onClick={() => setGewaehlt(a)}
                   >
                     <td className="px-4 py-3 font-mono font-medium text-ink">
-                      A-{String(a.nummer).padStart(4, '0')}
+                      {formatBelegnummer('angebot', a.nummer)}
                     </td>
                     <td className="px-4 py-3 text-ink-muted">
                       {new Date(a.datum).toLocaleDateString('de-AT')}
@@ -478,7 +515,7 @@ export function AngebotePage() {
       <Modal
         open={!!gewaehlt}
         onClose={() => setGewaehlt(null)}
-        title={gewaehlt ? `Angebot A-${String(gewaehlt.nummer).padStart(4, '0')}` : ''}
+        title={gewaehlt ? `Angebot ${formatBelegnummer('angebot', gewaehlt.nummer)}` : ''}
         size="lg"
       >
         {gewaehlt && (
