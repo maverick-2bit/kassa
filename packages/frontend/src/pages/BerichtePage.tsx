@@ -608,8 +608,11 @@ function ArtikelBerichtTabelle({ data }: { data: ArtikelBerichtResponse }) {
 function BerichtErgebnis({ data, gruppierung }: { data: BerichtResponse; gruppierung: BerichtGruppierung }) {
   if (data.zeilen.length === 0) {
     return (
-      <div className="rounded-lg bg-panel shadow-sm border border-line p-8 text-center text-sm text-ink-muted">
-        Keine Belege im gewählten Zeitraum.
+      <div className="space-y-4">
+        <div className="rounded-lg bg-panel shadow-sm border border-line p-8 text-center text-sm text-ink-muted">
+          Keine Belege im gewählten Zeitraum.
+        </div>
+        <RechnungenOhneBeleg data={data} />
       </div>
     )
   }
@@ -831,6 +834,84 @@ function BerichtErgebnis({ data, gruppierung }: { data: BerichtResponse; gruppie
           </div>
         </div>
       )}
+
+      <RechnungenOhneBeleg data={data} />
+    </div>
+  )
+}
+
+/**
+ * Rechnungen aus dem Angebotszweig: haben keinen Kassenbeleg und stehen deshalb nicht im Umsatz darüber (der muss zum
+ * Tagesabschluss passen), gehören aber zum Umsatz des Betriebs.
+ */
+function RechnungenOhneBeleg({ data }: { data: BerichtResponse }) {
+  const r = data.rechnungen
+  if (!r || r.buchungen.length === 0) return null
+  const datum = (iso: string) => new Date(iso).toLocaleDateString('de-AT', { timeZone: 'Europe/Vienna' })
+
+  return (
+    <div className="rounded-lg bg-panel shadow-sm border border-line" data-testid="bericht-rechnungen">
+      <div className="px-4 py-3 bg-panel-2 border-b border-line flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold text-ink">Rechnungen ohne Kassenbeleg</h2>
+          <p className="text-xs text-ink-muted">Aus Angeboten und Wartungsverträgen. Nicht im Kassenumsatz enthalten.</p>
+        </div>
+        <ExportButtons
+          dateiBasis={`bericht-rechnungen_${data.von}_${data.bis}`}
+          titel="Rechnungen ohne Kassenbeleg"
+          kassen={kassenText(data.kasseIds)}
+          zeitraum={`${formatDatumAnzeige(data.von)} – ${formatDatumAnzeige(data.bis)}`}
+          zeilen={() => [
+            ['Datum', 'Nummer', 'Kunde', 'Brutto (€)', 'Netto (€)', 'USt (€)'],
+            ...r.buchungen.map(b => [
+              datum(b.datum), b.nummer, b.kunde ?? '', centZuEuro(b.bruttoCent), centZuEuro(b.nettoCent), centZuEuro(b.ustCent),
+            ]),
+            ['Gesamt', '', '', centZuEuro(r.bruttoCent), centZuEuro(r.nettoCent), centZuEuro(r.ustCent)],
+          ]}
+        />
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs uppercase tracking-wide text-ink-muted">
+            <tr>
+              <th className="px-4 py-2 font-semibold">Datum</th>
+              <th className="px-4 py-2 font-semibold">Nummer</th>
+              <th className="px-4 py-2 font-semibold">Kunde</th>
+              <th className="px-4 py-2 font-semibold text-right">Brutto</th>
+              <th className="px-4 py-2 font-semibold text-right">Netto</th>
+              <th className="px-4 py-2 font-semibold text-right">USt</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {r.buchungen.map(b => (
+              <tr key={b.nummer} className={b.art === 'storno' ? 'text-red-700' : 'text-ink'}>
+                <td className="px-4 py-2">{datum(b.datum)}</td>
+                <td className="px-4 py-2 font-mono">{b.nummer}</td>
+                <td className="px-4 py-2">{b.kunde ?? '–'}</td>
+                <td className="px-4 py-2 text-right font-mono">{formatPreis(b.bruttoCent)}</td>
+                <td className="px-4 py-2 text-right font-mono">{formatPreis(b.nettoCent)}</td>
+                <td className="px-4 py-2 text-right font-mono">{formatPreis(b.ustCent)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            {r.mwst.length > 1 && r.mwst.map(z => (
+              <tr key={z.satzKey} className="text-ink-muted">
+                <td className="px-4 py-1" colSpan={3}>davon {z.label}</td>
+                <td className="px-4 py-1 text-right font-mono">{formatPreis(z.bruttoCent)}</td>
+                <td className="px-4 py-1 text-right font-mono">{formatPreis(z.nettoCent)}</td>
+                <td className="px-4 py-1 text-right font-mono">{formatPreis(z.ustCent)}</td>
+              </tr>
+            ))}
+            <tr className="border-t-2 border-line-strong bg-panel-2 font-semibold text-ink">
+              <td className="px-4 py-2" colSpan={3}>Gesamt</td>
+              <td className="px-4 py-2 text-right font-mono">{formatPreis(r.bruttoCent)}</td>
+              <td className="px-4 py-2 text-right font-mono">{formatPreis(r.nettoCent)}</td>
+              <td className="px-4 py-2 text-right font-mono">{formatPreis(r.ustCent)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
     </div>
   )
 }
@@ -1196,6 +1277,7 @@ function GesamtumsatzBericht() {
 
       {isError && <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error instanceof Error ? error.message : 'Fehler'}</div>}
       {data && <GesamtumsatzErgebnis data={data.gesamt} von={data.von} bis={data.bis} kasseIds={data.kasseIds} />}
+      {data && <RechnungenOhneBeleg data={data} />}
       {data && artikel.isError && (
         <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           Artikelauflistung konnte nicht geladen werden: {artikel.error instanceof Error ? artikel.error.message : 'Fehler'}

@@ -659,6 +659,13 @@
       "when": 1794268800000,
       "tag": "0095_geraete_schluessel",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1794355200000,
+      "tag": "0096_zielrechnungen",
+      "breakpoints": true
     }
   ]
 }

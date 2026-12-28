@@ -31,7 +31,6 @@ import {
 } from '../db/schema.js'
 import { ladeKundeSnapshot } from './kunde.service.js'
 import { erstelleSammelrechnung, holeSammelrechnung, LiferscheinError } from './lieferschein.service.js'
-import { erstelleOffenerPosten } from './offenerPosten.service.js'
 import { isEmailAktiv, sendeBelegzweigEmail, sendeStornoRechnungEmail } from './email.service.js'
 import { ladeZahlungsangaben } from './zahlungsangaben.js'
 import type { Config } from '../config.js'
@@ -441,7 +440,8 @@ export async function versendeSammelrechnung(
         bezeichnung: p.bezeichnung, menge: p.menge, einzelpreisBreutto: p.einzelpreisBreutto, ...(p.seriennummern ? { seriennummern: p.seriennummern } : {}),
       })),
       gesamtbetragCent: sr.gesamtbetragCent,
-      zahlung: await ladeZahlungsangaben(db, mandantId, sr.datum),
+      ...(sr.rechnungshinweis ? { hinweis: sr.rechnungshinweis } : {}),
+      zahlung: await ladeZahlungsangaben(db, mandantId, sr.datum, sr.zahlungszielTage),
     }, config)
     await db.update(sammelrechnungen)
       .set({ emailVersandtAm: new Date(), emailFehler: null })
@@ -523,6 +523,7 @@ export async function rechneWartungsvertragAb(
   try {
     sr = await erstelleSammelrechnung(db, mandantId, { lieferscheinIds: faellig.lieferscheinIds }, {
       wartungsvertragId: vertragId,
+      postenNotiz: `Wartungsvertrag W-${String(vertrag.nummer).padStart(4, '0')}`,
       ...(empfaenger ? { emailEmpfaenger: empfaenger } : {}),
     })
   } catch (err) {
@@ -530,18 +531,6 @@ export async function rechneWartungsvertragAb(
     throw err
   }
 
-  // Forderung in den Offenen Posten, damit unbezahlte Wartungsrechnungen nachverfolgbar sind
-  try {
-    const op = await erstelleOffenerPosten(db, mandantId, {
-      kundeId:    vertrag.kundeId,
-      betragCent: sr.gesamtbetragCent,
-      notiz:      `Sammelrechnung SR-${String(sr.nummer).padStart(4, '0')} – Wartungsvertrag W-${String(vertrag.nummer).padStart(4, '0')}`,
-    })
-    // Verknüpfung, damit der Posten mit einem Storno der Rechnung entfällt
-    await db.update(offenePosten).set({ sammelrechnungId: sr.id }).where(eq(offenePosten.id, op.id))
-  } catch (err) {
-    log?.error({ err, sammelrechnung: sr.id }, 'Offener Posten zur Wartungsrechnung konnte nicht angelegt werden')
-  }
   return sr
 }
 

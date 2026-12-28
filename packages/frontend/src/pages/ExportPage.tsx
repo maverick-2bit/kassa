@@ -11,6 +11,9 @@ export function ExportPage() {
   // Von/Bis sind GESCHÄFTSTAGE (wie Tagesabschluss und Berichte); „heute" = aktueller Geschäftstag
   const [vonDatum, setVonDatum] = useState(() => `${heuteGeschaeftstag().slice(0, 4)}-01-01`)
   const [bisDatum, setBisDatum] = useState(() => heuteGeschaeftstag())
+  // Zielrechnungen stehen in keinem Kassenbeleg — ohne sie fehlte der Buchhaltung ein Teil des Umsatzes
+  const mitAngeboten = auth?.mandant.modulAngeboteAktiv ?? false
+  const [rechnungen, setRechnungen] = useState(mitAngeboten)
   const [loading,  setLoading]  = useState(false)
   const [meldung,  setMeldung]  = useState<{ typ: 'ok' | 'fehler'; text: string } | null>(null)
 
@@ -18,7 +21,7 @@ export function ExportPage() {
     setLoading(true)
     setMeldung(null)
     try {
-      const result = await downloadBmdExport({ kasseId, vonDatum, bisDatum })
+      const result = await downloadBmdExport({ kasseId, vonDatum, bisDatum, rechnungen: mitAngeboten && rechnungen })
       setMeldung({ typ: 'ok', text: `${result.anzahl} Belege exportiert.` })
     } catch (err) {
       setMeldung({ typ: 'fehler', text: err instanceof Error ? err.message : 'Export fehlgeschlagen' })
@@ -86,6 +89,17 @@ export function ExportPage() {
           </div>
         </div>
 
+        {mitAngeboten && (
+          <label className="flex items-start gap-2 text-sm text-ink cursor-pointer">
+            <input type="checkbox" className="mt-0.5 rounded" checked={rechnungen}
+              onChange={e => setRechnungen(e.target.checked)} data-testid="bmd-rechnungen" />
+            <span>
+              Rechnungen aus Angeboten und Wartungsverträgen (SR-…) mit ausgeben
+              <span className="block text-xs text-ink-muted">Ausschalten, wenn du sie in der Buchhaltung schon von Hand erfasst.</span>
+            </span>
+          </label>
+        )}
+
         {meldung && (
           <div className={`rounded-md px-4 py-3 text-sm ${
             meldung.typ === 'ok'
@@ -120,6 +134,7 @@ export function ExportPage() {
         <ul className="space-y-0.5 text-xs">
           <li>Bar → 2000 (Kasse)</li>
           <li>Karte → 2600 (Bank)</li>
+          {mitAngeboten && <li>Rechnungen SR-/ST-… → 2001 (Forderungen)</li>}
           <li>20% MwSt-Erlöse → 4000</li>
           <li>10% MwSt-Erlöse → 4010</li>
           <li>13% MwSt-Erlöse → 4013</li>

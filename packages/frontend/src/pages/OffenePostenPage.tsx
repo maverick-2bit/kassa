@@ -212,7 +212,8 @@ export function OffenePostenPage() {
                     {op.kunde?.bezeichnung ?? '–'}
                   </td>
                   <td className="px-4 py-3 text-right font-mono text-ink-muted text-xs">
-                    {op.belegNummer ? `#${op.belegNummer}` : '–'}
+                    {op.belegNummer ? `#${op.belegNummer}`
+                      : op.sammelrechnungNummer ? `SR-${String(op.sammelrechnungNummer).padStart(4, '0')}` : '–'}
                   </td>
                   <td className="px-4 py-3 text-right font-mono">{formatPreis(op.betragCent)}</td>
                   <td className="px-4 py-3 text-right font-mono text-green-700">

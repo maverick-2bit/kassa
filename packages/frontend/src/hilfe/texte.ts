@@ -475,6 +475,7 @@ export const HILFE_THEMEN: HilfeThema[] = [
       '„+ Neuer Kunde": Name oder Firma, Adresse, E-Mail und bei Firmen die UID eintragen.',
       'Suchen: „Suchen (Name, Firma, E-Mail, Nummer…)".',
       '„Profil →" zeigt Rechnungen, Lieferscheine und offene Posten des Kunden.',
+      '„Zahlungsziel (Tage)" gilt nur für diesen Kunden; leer = Vorgabe aus Einstellungen → Rechnungslayout. „Hinweis auf jeder Rechnung" druckt einen festen Satz, z. B. bei steuerfreien EU-Rechnungen. Beides gilt für neue Rechnungen.',
       'An der Kasse ordnest du einen Kunden einer Rechnung zu (Rechnung auf Namen).',
     ],
   },
@@ -484,6 +485,7 @@ export const HILFE_THEMEN: HilfeThema[] = [
     zweck: 'Rechnungen, die noch nicht bezahlt sind (Zielrechnungen).',
     pfade: ['/offene-posten'],
     schritte: [
+      'Jede Rechnung aus einem Angebot oder Wartungsvertrag mit Kunde legt ihren offenen Posten selbst an. Mit dem Storno der Rechnung entfällt er.',
       'Suche nach Kunde oder Nummer.',
       'Zahlung erfassen: Posten auswählen („Alle offenen auswählen" bei vielen), Betrag unter „Zahlung (€)" eintragen oder „Vollständig" wählen.',
     ],
@@ -722,6 +724,7 @@ export const HILFE_THEMEN: HilfeThema[] = [
     schritte: [
       'Zeitraum wählen und exportieren.',
       'Die Konten (z. B. Bar → 2000, Karte → 2600) vorher mit der Buchhaltung abstimmen.',
+      'Rechnungen aus Angeboten und Wartungsverträgen (SR-…) kommen mit, solange der Haken gesetzt ist — sie buchen gegen 2001 (Forderungen). Stornorechnungen (ST-…) stehen negativ am Tag des Stornos.',
     ],
   },
   {

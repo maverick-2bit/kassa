@@ -95,6 +95,9 @@ export const SammelrechnungResponseSchema = z.object({
   stornoNummer:          z.number().int().optional(),
   stornoEmailVersandtAm: z.string().optional(),
   stornoEmailFehler:     z.string().optional(),
+  /** Beim Erstellen eingefroren; fehlt bei älteren Rechnungen (dann gilt die Vorgabe des Betriebs) */
+  zahlungszielTage:      z.number().int().optional(),
+  rechnungshinweis:      z.string().optional(),
   createdAt:        z.string(),
 })
 export type SammelrechnungResponse = z.infer<typeof SammelrechnungResponseSchema>

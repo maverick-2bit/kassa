@@ -37,7 +37,9 @@ function mockDb(opts: {
       from: () => ({
         where:    () => makeResult(queue[idx++] ?? []),
         leftJoin: () => ({
-          where: () => makeResult(queue[idx++] ?? []),
+          leftJoin: () => ({
+            where: () => makeResult(queue[idx++] ?? []),
+          }),
         }),
       }),
     }),

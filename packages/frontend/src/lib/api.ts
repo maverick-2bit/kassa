@@ -2108,10 +2108,13 @@ export async function downloadBmdExport(opts: {
   kasseId:  string
   vonDatum?: string
   bisDatum?: string
+  /** Rechnungen aus dem Angebotszweig (SR-/ST-Nummern) mit ausgeben */
+  rechnungen?: boolean
 }): Promise<{ anzahl: number }> {
   const params = new URLSearchParams({ kasseId: opts.kasseId })
   if (opts.vonDatum) params.set('vonDatum', opts.vonDatum)
   if (opts.bisDatum) params.set('bisDatum', opts.bisDatum)
+  if (opts.rechnungen) params.set('rechnungen', 'true')
 
   const token = getToken()
   const res = await fetch(`/api/export/bmd?${params}`, {

@@ -35,6 +35,10 @@ export const KundeInputSchema = z.object({
   notizen:      z.string().trim().max(2000).nullable().optional(),
   /** Preisliste mit Sonderpreisen für diesen Kunden; null/fehlt = normale Preise */
   preislisteId: z.string().guid().nullable().optional(),
+  /** Abweichendes Zahlungsziel in Tagen; null/fehlt = Vorgabe des Betriebs */
+  zahlungszielTage: z.number().int().min(0).max(365).nullable().optional(),
+  /** Fester Hinweis auf jeder Rechnung dieses Kunden (z. B. Übergang der Steuerschuld) */
+  rechnungshinweis: z.string().trim().max(500).nullable().optional(),
 }).refine(d => d.firma || d.nachname, {
   message: 'Firma oder Nachname ist erforderlich',
   path:    ['nachname'],
@@ -60,6 +64,10 @@ export const KundeUpdateSchema = z.object({
   rechnungPerMail: z.boolean().optional(),
   notizen:     z.string().trim().max(2000).nullable().optional(),
   preislisteId: z.string().guid().nullable().optional(),
+  /** Abweichendes Zahlungsziel in Tagen; null/fehlt = Vorgabe des Betriebs */
+  zahlungszielTage: z.number().int().min(0).max(365).nullable().optional(),
+  /** Fester Hinweis auf jeder Rechnung dieses Kunden (z. B. Übergang der Steuerschuld) */
+  rechnungshinweis: z.string().trim().max(500).nullable().optional(),
 })
 export type KundeUpdate = z.infer<typeof KundeUpdateSchema>
 
@@ -83,6 +91,10 @@ export const KundeSchema = z.object({
   notizen:     z.string().nullable().optional(),
   /** Zugewiesene Preisliste (Sonderpreise); null = normale Preise */
   preislisteId: z.string().guid().nullable().optional(),
+  /** Abweichendes Zahlungsziel in Tagen; null/fehlt = Vorgabe des Betriebs */
+  zahlungszielTage: z.number().int().min(0).max(365).nullable().optional(),
+  /** Fester Hinweis auf jeder Rechnung dieses Kunden (z. B. Übergang der Steuerschuld) */
+  rechnungshinweis: z.string().trim().max(500).nullable().optional(),
   createdAt:   z.string(),
   updatedAt:   z.string(),
 })

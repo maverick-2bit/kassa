@@ -13,12 +13,16 @@ import type { Db } from '../db/client.js'
 import {
   angebote,
   artikel,
+  kunden,
   lieferscheine,
+  mandanten,
   offenePosten,
   sammelrechnungen,
   seriennummern,
   wartungsvertraege,
 } from '../db/schema.js'
+
+import { erstelleOffenerPosten } from './offenerPosten.service.js'
 
 export class LiferscheinError extends Error {
   constructor(public readonly httpStatus: number, message: string) {
@@ -254,6 +258,8 @@ export interface SammelrechnungZusatz {
   wartungsvertragId?: string
   /** Automatischer Mailversand an diese Adresse vorgesehen */
   emailEmpfaenger?: string
+  /** Ergänzung zur Notiz des offenen Postens, z. B. „Wartungsvertrag W-0001" */
+  postenNotiz?: string
 }
 
 export async function erstelleSammelrechnung(
@@ -313,6 +319,14 @@ export async function erstelleSammelrechnung(
       .where(eq(sammelrechnungen.mandantId, mandantId))
     const nummer = numRows[0]?.n ?? 1
 
+    // Zahlungsziel und Hinweis einfrieren: Ein Nachdruck darf sich nicht ändern, wenn der Kunde später anders steht
+    const [kunde] = kundeId
+      ? await tx.select({ tage: kunden.zahlungszielTage, hinweis: kunden.rechnungshinweis })
+          .from(kunden).where(and(eq(kunden.id, kundeId), eq(kunden.mandantId, mandantId))).limit(1)
+      : []
+    const [betrieb] = await tx.select({ tage: mandanten.rechnungZahlungszielTage })
+      .from(mandanten).where(eq(mandanten.id, mandantId)).limit(1)
+
     const [neu] = await tx
       .insert(sammelrechnungen)
       .values({
@@ -324,9 +338,22 @@ export async function erstelleSammelrechnung(
         ...(kundeSnapshot ? { kundeSnapshot }  : {}),
         ...(zusatz.wartungsvertragId ? { wartungsvertragId: zusatz.wartungsvertragId } : {}),
         ...(zusatz.emailEmpfaenger   ? { emailEmpfaenger:   zusatz.emailEmpfaenger }   : {}),
+        zahlungszielTage: kunde?.tage ?? betrieb?.tage ?? null,
+        rechnungshinweis: kunde?.hinweis ?? null,
       })
       .returning()
     if (!neu) throw new LiferscheinError(500, 'Sammelrechnung konnte nicht erstellt werden')
+
+    // Forderung im selben Zug: Eine Rechnung ohne offenen Posten fiele beim Nachsehen der Außenstände durch.
+    // Ohne Kunden (oder ohne Betrag) gibt es nichts zu verfolgen.
+    if (kundeId && gesamtbetragCent > 0) {
+      const srNr = `SR-${String(nummer).padStart(4, '0')}`
+      await erstelleOffenerPosten(tx, mandantId, {
+        kundeId,
+        betragCent: gesamtbetragCent,
+        notiz: zusatz.postenNotiz ? `Sammelrechnung ${srNr} – ${zusatz.postenNotiz}` : `Rechnung ${srNr}`,
+      }, neu.id)
+    }
     return neu
   })
 
@@ -342,6 +369,8 @@ export async function erstelleSammelrechnung(
     gesamtbetragCent,
     ...(srRow.wartungsvertragId && { wartungsvertragId: srRow.wartungsvertragId }),
     ...(srRow.emailEmpfaenger   && { emailEmpfaenger:   srRow.emailEmpfaenger }),
+    ...(srRow.zahlungszielTage != null && { zahlungszielTage: srRow.zahlungszielTage }),
+    ...(srRow.rechnungshinweis  && { rechnungshinweis:  srRow.rechnungshinweis }),
     createdAt:        srRow.createdAt.toISOString(),
   }
 }
@@ -377,6 +406,8 @@ async function srZuDto(
     ...(row.stornoNummer != null && { stornoNummer: row.stornoNummer }),
     ...(row.stornoEmailVersandtAm && { stornoEmailVersandtAm: row.stornoEmailVersandtAm.toISOString() }),
     ...(row.stornoEmailFehler && { stornoEmailFehler: row.stornoEmailFehler }),
+    ...(row.zahlungszielTage != null && { zahlungszielTage: row.zahlungszielTage }),
+    ...(row.rechnungshinweis && { rechnungshinweis: row.rechnungshinweis }),
     createdAt:        row.createdAt.toISOString(),
   }
 }

@@ -58,12 +58,43 @@ export const BerichtGesamtSchema = z.object({
 })
 export type BerichtGesamt = z.infer<typeof BerichtGesamtSchema>
 
+/** Eine Rechnung oder Stornorechnung aus dem Angebotszweig (Angebot → Lieferschein → Rechnung) */
+export const RechnungsBuchungSchema = z.object({
+  /** „SR-0001" bzw. „ST-0001" */
+  nummer:     z.string(),
+  art:        z.enum(['rechnung', 'storno']),
+  /** ISO-Zeitpunkt der Rechnung bzw. des Stornos */
+  datum:      z.string(),
+  kunde:      z.string().optional(),
+  /** Storno: negativ */
+  bruttoCent: z.number().int(),
+  nettoCent:  z.number().int(),
+  ustCent:    z.number().int(),
+  mwst:       z.array(MwStZeileSchema),
+})
+export type RechnungsBuchung = z.infer<typeof RechnungsBuchungSchema>
+
+/**
+ * Rechnungen ohne Kassenbeleg. Bewusst getrennt vom Kassenumsatz: Sie stehen in keinem Tagesabschluss und in keinem
+ * RKSV-Beleg — die Summe der Kasse muss weiterhin zum Z-Bon passen.
+ */
+export const BerichtRechnungenSchema = z.object({
+  bruttoCent: z.number().int(),
+  nettoCent:  z.number().int(),
+  ustCent:    z.number().int(),
+  mwst:       z.array(MwStZeileSchema),
+  buchungen:  z.array(RechnungsBuchungSchema),
+})
+export type BerichtRechnungen = z.infer<typeof BerichtRechnungenSchema>
+
 export const BerichtResponseSchema = z.object({
   von:         z.string(),
   bis:         z.string(),
   kasseIds:    z.array(z.string().guid()),
   zeilen:      z.array(BerichtZeileSchema),
   gesamt:      BerichtGesamtSchema,
+  /** Fehlt mit Uhrzeit-Filter — Rechnungen haben kein sinnvolles Zeitfenster */
+  rechnungen:  BerichtRechnungenSchema.optional(),
 })
 export type BerichtResponse = z.infer<typeof BerichtResponseSchema>
 

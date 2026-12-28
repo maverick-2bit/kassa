@@ -415,6 +415,10 @@ export const kunden = pgTable('kunden', {
   notizen:     text('notizen'),
   /** Preisliste mit Sonderpreisen für diesen Kunden (manuell zugewiesen) */
   preislisteId: uuid('preisliste_id').references(() => preislisten.id, { onDelete: 'set null' }),
+  /** Abweichendes Zahlungsziel in Tagen; null = Vorgabe des Betriebs */
+  zahlungszielTage: integer('zahlungsziel_tage'),
+  /** Fester Hinweis auf jeder Rechnung dieses Kunden (z. B. Übergang der Steuerschuld) */
+  rechnungshinweis: varchar('rechnungshinweis', { length: 500 }),
   createdAt:   timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt:   timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
@@ -599,6 +603,9 @@ export const sammelrechnungen = pgTable('sammelrechnungen', {
   stornoNummer:           integer('storno_nummer'),
   stornoEmailVersandtAm:  timestamp('storno_email_versandt_am', { withTimezone: true }),
   stornoEmailFehler:      text('storno_email_fehler'),
+  /** Beim Erstellen eingefroren (Nachdruck bleibt gleich); null = ältere Rechnung, es gilt die Vorgabe des Betriebs */
+  zahlungszielTage: integer('zahlungsziel_tage'),
+  rechnungshinweis: varchar('rechnungshinweis', { length: 500 }),
 
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
