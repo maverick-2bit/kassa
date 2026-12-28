@@ -281,14 +281,15 @@ export function BelegArchivPage() {
             <div className="flex flex-wrap justify-end gap-2 pt-1">
               {detail.art === 'lieferschein' && detail.beleg.status === 'offen' && (
                 <>
-                  <button
+                  {/* Wartungslieferscheine gehören zum Vertrag und lassen sich nicht einzeln stornieren */}
+                  {!detail.beleg.wartungsvertragId && <button
                     type="button"
                     disabled={lsStorno.isPending || verrechnen.isPending}
                     onClick={() => lsStorno.mutate(detail.beleg)}
                     className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
                   >
                     Lieferschein stornieren
-                  </button>
+                  </button>}
                   <button
                     type="button"
                     disabled={lsStorno.isPending || verrechnen.isPending}

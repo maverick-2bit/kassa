@@ -362,7 +362,7 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating }: AngebotDet
         loading={lieferscheinMutation.isPending}
         onConfirm={(zuweisungen) => lieferscheinMutation.mutate(zuweisungen)}
         onClose={() => setSerialModalOffen(false)}
-        title="Seriennummern für den Lieferschein"
+        title="Seriennummern für den Lieferschein wählen"
         erfassen
         {...(lieferscheinMutation.error ? { fehler: fehlerText(lieferscheinMutation.error) } : {})}
         confirmLabel="Lieferschein erstellen"
