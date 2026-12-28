@@ -454,10 +454,11 @@ export const HILFE_THEMEN: HilfeThema[] = [
   {
     id: 'datenuebernahme',
     titel: 'Datenübernahme',
-    zweck: 'Lieferanten, Kunden und Artikel mit Preisen aus der bisherigen Warenwirtschaft (SelectLine) per Excel übernehmen.',
+    zweck: 'Lieferanten, Kunden, Artikel mit Preisen und Wartungsverträge aus der bisherigen Warenwirtschaft (SelectLine) per Excel übernehmen.',
     pfade: ['/uebernahme'],
     schritte: [
-      'Der Reihe nach vorgehen: 1. Lieferanten, 2. Kunden, 3. Artikel.',
+      'Der Reihe nach vorgehen: 1. Lieferanten, 2. Kunden, 3. Artikel, 4. Sonderpreise, 5. Wartungsverträge.',
+      'Bei den Wartungsverträgen die Hinweise lesen und nur die laufenden Verträge angehakt lassen; abgerechnet wird ab dem angezeigten ersten Monat.',
       'Excel-Datei wählen, die Vorschau prüfen und „… übernehmen" klicken.',
       'Dieselbe Datei kann nochmal übernommen werden — Vorhandenes wird erkannt und übersprungen.',
     ],

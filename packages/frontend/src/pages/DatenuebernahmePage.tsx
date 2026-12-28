@@ -1,20 +1,23 @@
 /**
  * DatenuebernahmePage — Stammdaten aus der bisherigen Warenwirtschaft (SelectLine) per Excel übernehmen.
  *
- * Reihenfolge: 1. Lieferanten, 2. Kunden, 3. Artikel (Artikel verknüpfen sich mit den Lieferanten).
+ * Reihenfolge: 1. Lieferanten, 2. Kunden, 3. Artikel (Artikel verknüpfen sich mit den Lieferanten),
+ * danach Preislisten und Wartungsverträge (brauchen Kunden und Artikel).
  * Mehrfaches Übernehmen derselben Datei ist gefahrlos: Bereits übernommene Einträge werden erkannt
  * (Markierung in Notiz bzw. Artikelnummer beim Lieferanten) und übersprungen.
  */
 
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { MwStSatz } from '@kassa/shared'
-import { artikelApi, kategorieApi, kundeApi, lieferantApi, preislisteApi } from '../lib/api'
+import { WARTUNGS_INTERVALL_LABELS, type MwStSatz } from '@kassa/shared'
+import { artikelApi, kategorieApi, kundeApi, lieferantApi, preislisteApi, wartungsvertragApi } from '../lib/api'
 import { getAuth } from '../lib/auth'
+import { getKasseIdentity } from '../lib/kasse'
+import { formatPreis } from '../lib/format'
 import { Button } from '../components/ui/Button'
 import {
-  kundeMarke, lieferantMarke, nettoZuBruttoCent, parseArtikel, parseKunden, parseLieferanten, parsePreisgruppen,
-  type ParsedArtikel, type ParsedKunde, type ParsedLieferant, type ParsedPreisgruppe, type Zeile,
+  kundeMarke, lieferantMarke, nettoZuBruttoCent, parseArtikel, parseKunden, parseLieferanten, parsePreisgruppen, parseVertraege, vertragInput, vertragJahresnettoCent, vertragMarke,
+  type ParsedArtikel, type ParsedKunde, type ParsedLieferant, type ParsedPreisgruppe, type ParsedVertrag, type Zeile,
 } from '../lib/selectline-import'
 
 async function leseExcel(datei: File, blattPrefix: string): Promise<Zeile[]> {
@@ -352,13 +355,105 @@ function PreislistenKarte() {
 
 // ---------------------------------------------------------------------------
 
+function VertraegeKarte() {
+  const auth = getAuth()
+  const qc = useQueryClient()
+  const [vorschau, setVorschau] = useState<{ eintraege: ParsedVertrag[]; uebersprungen: string[] } | null>(null)
+  const [gewaehlt, setGewaehlt] = useState<Record<string, boolean>>({})
+  const [busy, setBusy] = useState(false)
+  const [fehler, setFehler] = useState<string | null>(null)
+  const [ergebnis, setErgebnis] = useState<Ergebnis | null>(null)
+
+  async function waehle(f: File | undefined) {
+    setErgebnis(null); setFehler(null); setVorschau(null); setGewaehlt({})
+    if (!f) return
+    try {
+      const r = parseVertraege(await leseExcel(f, 'Wartungsvertr'))
+      setVorschau(r)
+      setGewaehlt(Object.fromEntries(r.eintraege.map(v => [v.nummer, v.uebernehmen])))
+    } catch (e) { setFehler(e instanceof Error ? e.message : 'Datei nicht lesbar') }
+  }
+
+  async function uebernehmen() {
+    const kasseId = getKasseIdentity()?.kasseId
+    if (!vorschau || !auth || !kasseId) return
+    setBusy(true); setFehler(null)
+    const res: Ergebnis = { erstellt: 0, vorhanden: 0, fehler: [] }
+    try {
+      const kundeIdJeMarke = new Map((await kundeApi.list({ nurAktive: false, limit: 20000 }))
+        .flatMap(k => (k.notizen ?? '').split('\n').map(s => [s.trim(), k.id] as const)))
+      const bestehend = await qc.fetchQuery({ queryKey: ['artikel', auth.mandant.id, false], queryFn: () => artikelApi.list(auth.mandant.id, false), staleTime: 0 })
+      const artikelIdJeNr = new Map(bestehend.flatMap(a => a.lieferantenArtikelnummer ? [[a.lieferantenArtikelnummer, a.id] as const] : []))
+      const marken = new Set((await wartungsvertragApi.list()).flatMap(v => (v.notiz ?? '').split('\n')).map(s => s.trim()))
+
+      for (const v of vorschau.eintraege.filter(x => gewaehlt[x.nummer])) {
+        if (marken.has(vertragMarke(v.nummer))) { res.vorhanden++; continue }
+        const kundeId = kundeIdJeMarke.get(kundeMarke(v.kundeNummer))
+        if (!kundeId) { res.fehler.push(`${v.nummer} ${v.kundeName}: Kunde nicht gefunden — bitte zuerst die Kunden übernehmen (Schritt 2)`); continue }
+        const fehlend = v.positionen.filter(p => !artikelIdJeNr.has(p.artikelNr))
+        if (fehlend.length > 0) {
+          res.fehler.push(`${v.nummer} ${v.kundeName}: Artikel ${fehlend.map(p => p.artikelNr || p.bezeichnung).join(', ')} nicht gefunden — bitte zuerst die Artikel übernehmen (Schritt 3)`)
+          continue
+        }
+        try { await wartungsvertragApi.create(vertragInput(v, kasseId, kundeId, artikelIdJeNr)); res.erstellt++ }
+        catch (err) { res.fehler.push(`${v.nummer} ${v.kundeName}: ${err instanceof Error ? err.message : 'Fehler'}`) }
+      }
+      void qc.invalidateQueries({ queryKey: ['wartungsvertraege'] })
+      setErgebnis(res)
+    } catch (e) { setFehler(e instanceof Error ? e.message : 'Fehler') }
+    finally { setBusy(false) }
+  }
+
+  const auswahl = vorschau ? vorschau.eintraege.filter(v => gewaehlt[v.nummer]) : []
+  return (
+    <Karte nr={5} titel="Wartungsverträge" hinweis="Datei „Wartungsvertraege.xlsx“ aus dem SelectLine-Export. Erst nach Schritt 2 und 3 möglich. Vorgeschlagen sind die laufenden Verträge; die Kassa rechnet ab dem angegebenen ersten Monat ab.">
+      <input type="file" accept=".xlsx" className="block w-full max-w-full text-sm" data-testid="uebernahme-vertraege-datei" onChange={e => void waehle(e.target.files?.[0])} />
+      {vorschau && (
+        <div className="space-y-2">
+          <ul className="max-h-96 overflow-auto divide-y divide-line border border-line rounded-lg">
+            {vorschau.eintraege.map(v => (
+              <li key={v.nummer} className="p-2">
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" className="mt-1" checked={!!gewaehlt[v.nummer]} data-testid={`uebernahme-vertrag-${v.nummer}`}
+                    onChange={e => setGewaehlt(o => ({ ...o, [v.nummer]: e.target.checked }))} />
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium text-ink">{v.kundeName}</span>
+                    <span className="text-ink-muted"> · {v.nummer} · ab {v.ersterMonat.slice(5)}/{v.ersterMonat.slice(0, 4)} · Rechnung {WARTUNGS_INTERVALL_LABELS[v.rechnungsIntervall].toLowerCase()} · {formatPreis(vertragJahresnettoCent(v))} netto im Jahr</span>
+                    <span className="block text-xs text-ink-muted">
+                      {v.positionen.map(p => `${p.menge} × ${p.bezeichnung}${p.rabattProzent ? ` (−${p.rabattProzent} %)` : ''}${p.intervall === 'jahr' && p.ankerMonat ? `, jährlich im Monat ${p.ankerMonat}` : ''}`).join(' · ')}
+                    </span>
+                    {v.hinweis && <span className="block text-xs text-amber-700">{v.hinweis}</span>}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm" data-testid="uebernahme-vertraege-summe">
+            {auswahl.length} von {vorschau.eintraege.length} Verträgen ausgewählt, zusammen {formatPreis(auswahl.reduce((s, v) => s + vertragJahresnettoCent(v), 0))} netto im Jahr.
+          </p>
+          {vorschau.uebersprungen.length > 0 && (
+            <ul className="text-xs text-red-700 list-disc pl-5" data-testid="uebernahme-vertraege-unlesbar">
+              {vorschau.uebersprungen.map((t, i) => <li key={i}>{t}</li>)}
+            </ul>
+          )}
+          <Button loading={busy} disabled={auswahl.length === 0} onClick={() => void uebernehmen()} data-testid="uebernahme-vertraege-start">Verträge übernehmen</Button>
+        </div>
+      )}
+      {fehler && <p className="text-sm text-red-600" role="alert">{fehler}</p>}
+      {ergebnis && <ErgebnisZeile e={ergebnis} />}
+    </Karte>
+  )
+}
+
+// ---------------------------------------------------------------------------
+
 export function DatenuebernahmePage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 space-y-4">
       <div>
         <h1 className="text-2xl font-bold text-ink">Datenübernahme</h1>
         <p className="text-sm text-ink-muted mt-0.5">
-          Lieferanten, Kunden, Artikel und Sonderpreise aus der bisherigen Warenwirtschaft übernehmen. Bitte der Reihe nach vorgehen.
+          Lieferanten, Kunden, Artikel, Sonderpreise und Wartungsverträge aus der bisherigen Warenwirtschaft übernehmen. Bitte der Reihe nach vorgehen.
           Eine Datei kann gefahrlos mehrmals übernommen werden — Vorhandenes wird erkannt und übersprungen.
         </p>
       </div>
@@ -366,6 +461,7 @@ export function DatenuebernahmePage() {
       <KundenKarte />
       <ArtikelKarte />
       <PreislistenKarte />
+      <VertraegeKarte />
     </div>
   )
 }
