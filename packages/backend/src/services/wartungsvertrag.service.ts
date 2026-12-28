@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 import {
+  belegsumme,
   ersteVertragsperiode,
   letzterVertragsmonat,
   positionFaellig,
@@ -29,6 +30,7 @@ import {
   wartungsvertraege,
   wartungsvertragPositionen,
 } from '../db/schema.js'
+import { bereitePositionenVor, ladeBelegvorgaben, naechsteBelegnummer } from './auftragsbeleg.service.js'
 import { ladeKundeSnapshot } from './kunde.service.js'
 import { erstelleSammelrechnung, holeSammelrechnung, LiferscheinError } from './lieferschein.service.js'
 import { isEmailAktiv, sendeBelegzweigEmail, sendeStornoRechnungEmail } from './email.service.js'
@@ -98,6 +100,10 @@ async function zuDto(db: Db, row: VertragRow): Promise<WartungsvertragResponse> 
       bezeichnung:        p.bezeichnung,
       menge:              p.menge,
       einzelpreisBreutto: p.einzelpreisBruttoCent,
+      ...(p.einzelpreisNettoCent != null && { einzelpreisNettoCent: p.einzelpreisNettoCent }),
+      ...(p.rabattProzent        != null && { rabattProzent: p.rabattProzent }),
+      ...(p.einheit && { einheit: p.einheit }),
+      ...(p.zusatz  && { zusatz:  p.zusatz }),
       mwstSatz:           p.mwstSatz as WartungsvertragResponse['positionen'][number]['mwstSatz'],
       ...(p.intervall && { intervall: p.intervall as WartungsIntervall }),
       ...(p.ankerMonat != null && { ankerMonat: p.ankerMonat }),
@@ -152,6 +158,10 @@ function posWerte(vertragId: string, positionen: WartungsvertragInput['positione
     bezeichnung:           p.bezeichnung,
     menge:                 p.menge,
     einzelpreisBruttoCent: p.einzelpreisBreutto,
+    einzelpreisNettoCent:  p.einzelpreisNettoCent ?? null,
+    rabattProzent:         p.rabattProzent || null,
+    einheit:               p.einheit || null,
+    zusatz:                p.zusatz  || null,
     mwstSatz:              p.mwstSatz,
     intervall:             p.intervall ?? null,
     ankerMonat:            p.ankerMonat ?? null,
@@ -247,12 +257,12 @@ function faelligePositionen(v: WartungsvertragResponse, periode: string): Angebo
       menge:              p.menge,
       einzelpreisBreutto: p.einzelpreisBreutto,
       mwstSatz:           p.mwstSatz,
-      ...(p.artikelId && { artikelId: p.artikelId }),
+      ...(p.einzelpreisNettoCent !== undefined && { einzelpreisNettoCent: p.einzelpreisNettoCent }),
+      ...(p.rabattProzent && { rabattProzent: p.rabattProzent }),
+      ...(p.einheit       && { einheit: p.einheit }),
+      ...(p.zusatz        && { zusatz: p.zusatz }),
+      ...(p.artikelId     && { artikelId: p.artikelId }),
     }))
-}
-
-function betrag(positionen: AngebotPosition[]): number {
-  return positionen.reduce((s, p) => s + Math.round(p.menge * p.einzelpreisBreutto), 0)
 }
 
 /**
@@ -287,12 +297,13 @@ export async function fuehreWartungslaufDurch(
         .filter(p => p >= fruehestens && !vorhanden.has(p))
 
       for (const periode of perioden) {
-        const positionen = faelligePositionen(v, periode)
-        if (positionen.length === 0) continue
+        const faellige = faelligePositionen(v, periode)
+        if (faellige.length === 0) continue
+        const positionen = await bereitePositionenVor(db, row.mandantId, faellige, (await ladeBelegvorgaben(db, row.mandantId)).netto)
 
         const eintrag: WartungslaufEintrag = {
           vertragId: v.id, vertragNummer: v.nummer, periode,
-          positionen: positionen.length, betragCent: betrag(positionen),
+          positionen: positionen.length, betragCent: belegsumme(positionen),
         }
         if (!vorschau) {
           const nummer = await legeLieferscheinAn(db, row, v, periode, positionen)
@@ -322,10 +333,8 @@ async function legeLieferscheinAn(
   const kundeSnapshot = await ladeKundeSnapshot(db, row.kundeId, row.mandantId)
   try {
     return await db.transaction(async (tx) => {
-      const [n] = await tx
-        .select({ n: sql<number>`COALESCE(MAX(${lieferscheine.nummer}), 0) + 1` })
-        .from(lieferscheine).where(eq(lieferscheine.mandantId, row.mandantId))
-      const nummer = n?.n ?? 1
+      const { format } = await ladeBelegvorgaben(tx, row.mandantId)
+      const nummer     = await naechsteBelegnummer(tx, row.mandantId, 'lieferschein', format)
       await tx.insert(lieferscheine).values({
         mandantId:         row.mandantId,
         kasseId:           row.kasseId,
@@ -398,7 +407,7 @@ export async function ermittleFaelligeRechnungen(
       ...(kunde && { kunde }),
       lieferscheinIds: faellig.map(l => l.id),
       perioden:        faellig.map(l => l.periode!),
-      betragCent:      faellig.reduce((s, l) => s + betrag(l.positionen as AngebotPosition[]), 0),
+      betragCent:      belegsumme(faellig.flatMap(l => l.positionen as AngebotPosition[])),
     })
   }
   return ergebnis
@@ -436,9 +445,7 @@ export async function versendeSammelrechnung(
       nummer:     sr.nummer,
       datum:      sr.datum,
       ...(sr.kunde?.bezeichnung ? { kundeName: sr.kunde.bezeichnung } : {}),
-      positionen: sr.lieferscheine.flatMap(ls => ls.positionen).map(p => ({
-        bezeichnung: p.bezeichnung, menge: p.menge, einzelpreisBreutto: p.einzelpreisBreutto, ...(p.seriennummern ? { seriennummern: p.seriennummern } : {}),
-      })),
+      positionen: sr.lieferscheine.flatMap(ls => ls.positionen),
       gesamtbetragCent: sr.gesamtbetragCent,
       ...(sr.rechnungshinweis ? { hinweis: sr.rechnungshinweis } : {}),
       zahlung: await ladeZahlungsangaben(db, mandantId, sr.datum, sr.zahlungszielTage),
@@ -483,9 +490,7 @@ export async function versendeStornoMail(
       rechnungDatum:  sr.datum,
       datum:          sr.storniertAm,
       ...(sr.kunde?.bezeichnung ? { kundeName: sr.kunde.bezeichnung } : {}),
-      positionen: sr.lieferscheine.flatMap(ls => ls.positionen).map(p => ({
-        bezeichnung: p.bezeichnung, menge: p.menge, einzelpreisBreutto: p.einzelpreisBreutto, ...(p.seriennummern ? { seriennummern: p.seriennummern } : {}),
-      })),
+      positionen: sr.lieferscheine.flatMap(ls => ls.positionen),
       gesamtbetragCent: sr.gesamtbetragCent,
     }, config)
     await db.update(sammelrechnungen)

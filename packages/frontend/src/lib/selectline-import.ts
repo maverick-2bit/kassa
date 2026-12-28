@@ -231,7 +231,8 @@ export function parseArtikel(zeilen: Zeile[]): { eintraege: ParsedArtikel[]; ueb
         lagerstandAktiv: false,
         lagerstandMenge: null,
         mindestbestand:  null,
-        seriennummernAktiv: false,
+        // Spalte aus dem Export: Artikel, für die SelectLine beim Verkauf eine Seriennummer verlangt
+        seriennummernAktiv: /^ja$/i.test(text(z, 'Seriennummern').trim()),
         istFavorit:      false,
         bonierBeiDirektverkauf: false,
         istBestandteil:  false,

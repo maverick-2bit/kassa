@@ -7,7 +7,8 @@ import {
   type TicketEventDetail,
 } from '@kassa/shared'
 import { oeffneTicketsPdf, ticketingApi } from '../../lib/api'
-import { TICKET_STATUS_STIL, fehlerText } from '../../lib/ticketing'
+import { fehlerText } from '../../lib/fehler'
+import { TICKET_STATUS_STIL } from '../../lib/ticketing'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Modal } from '../ui/Modal'

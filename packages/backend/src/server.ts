@@ -44,6 +44,7 @@ import { kasseArtikelLayoutRoute } from './routes/kasse-artikel-layout.route.js'
 import { kundeRoute } from './routes/kunde.route.js'
 import { angebotRoute } from './routes/angebot.route.js'
 import { lieferscheinRoute } from './routes/lieferschein.route.js'
+import { auftragRoute } from './routes/auftrag.route.js'
 import { wartungsvertragRoute } from './routes/wartungsvertrag.route.js'
 import { offenerPostenRoute } from './routes/offenerPosten.route.js'
 import { gutscheinRoute } from './routes/gutschein.route.js'
@@ -300,6 +301,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     await api.register(kundeRoute,          { db:   deps.db })
     await api.register(angebotRoute,        { db:   deps.db })
     await api.register(lieferscheinRoute,    { db: deps.db, config: deps.config })
+    await api.register(auftragRoute,         { db: deps.db })
     await api.register(wartungsvertragRoute, { db: deps.db, config: deps.config })
     await api.register(offenerPostenRoute,   { db:   deps.db })
     await api.register(gutscheinRoute,          { db: deps.db })

@@ -19,6 +19,7 @@ import { getAuth, hasModul, tagesRegel } from '../lib/auth'
 import { heuteKalendertag } from '../lib/geschaeftstag'
 import { Field } from '../components/ui/Field'
 import { Input } from '../components/ui/Input'
+import { AuftragsbelegEinstellungen } from '../components/AuftragsbelegEinstellungen'
 import { Button } from '../components/ui/Button'
 import { TischplanEditor } from '../components/TischplanEditor'
 import { parseTischEingabe } from '../components/TischEtikettenModal'
@@ -82,7 +83,10 @@ export function EinstellungenPage() {
         </>
       )}
       {bereich === 'beleg' && (
-        <RechnungslayoutSektion />
+        <>
+          <RechnungslayoutSektion />
+          <AuftragsbelegEinstellungen />
+        </>
       )}
       {bereich === 'geraete' && (
         <GeraeteSektion />

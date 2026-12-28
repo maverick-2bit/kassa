@@ -14,6 +14,7 @@ import { and, asc, eq, inArray, or, sql } from 'drizzle-orm'
 import {
   MWST_LABELS,
   berechneSteueraufteilungVonPositionen,
+  formatBelegnummer,
   type AngebotPosition,
   type BerichtRechnungen,
   type KundeSnapshot,
@@ -25,8 +26,6 @@ import { datumsBereich } from '../db/datum.js'
 import { lieferscheine, sammelrechnungen } from '../db/schema.js'
 
 const WIENER_TAG = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Vienna' })
-
-const nr = (kuerzel: 'SR' | 'ST', nummer: number) => `${kuerzel}-${String(nummer).padStart(4, '0')}`
 
 /** Steuer je Satz — dieselbe Rechnung wie auf dem A4-Ausdruck, damit Buchhaltung und Papier auf den Cent stimmen. */
 function steuerJeSatz(positionen: AngebotPosition[]): MwStZeile[] {
@@ -80,14 +79,14 @@ export async function holeRechnungsBuchungen(
     const basis = kunde ? { kunde } : {}
 
     if (imZeitraum(r.datum)) {
-      buchungen.push({ nummer: nr('SR', r.nummer), art: 'rechnung', datum: r.datum.toISOString(), ...basis, ...summe(mwst), mwst })
+      buchungen.push({ nummer: formatBelegnummer('rechnung', r.nummer), art: 'rechnung', datum: r.datum.toISOString(), ...basis, ...summe(mwst), mwst })
     }
     if (r.storniertAm && imZeitraum(r.storniertAm)) {
       const negativ = mwst.map(z => ({
         ...z, bruttoCent: minus(z.bruttoCent), nettoCent: minus(z.nettoCent), ustCent: minus(z.ustCent),
       }))
       buchungen.push({
-        nummer: nr('ST', r.stornoNummer ?? 0), art: 'storno', datum: r.storniertAm.toISOString(), ...basis, ...summe(negativ), mwst: negativ,
+        nummer: formatBelegnummer('storno', r.stornoNummer ?? 0), art: 'storno', datum: r.storniertAm.toISOString(), ...basis, ...summe(negativ), mwst: negativ,
       })
     }
   }

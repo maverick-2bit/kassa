@@ -9,7 +9,7 @@ import {
   type TicketTyp,
 } from '@kassa/shared'
 import { oeffneTicketsPdf, ticketingApi } from '../../lib/api'
-import { fehlerText } from '../../lib/ticketing'
+import { fehlerText } from '../../lib/fehler'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'

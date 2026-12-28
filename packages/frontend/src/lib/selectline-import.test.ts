@@ -108,6 +108,11 @@ describe('Artikel', () => {
     expect(a.lieferantNummer).toBe('70001')
     expect(a.hatVerkaufspreis).toBe(true)
   })
+  it('Seriennummernpflicht kommt aus der eigenen Spalte; ohne Spalte bleibt sie aus', () => {
+    const { eintraege } = parseArtikel(['ja', 'nein', ''].map((Seriennummern, i) => ({ Artikelnummer: `S${i}`, Bezeichnung: `Drucker ${i}`, 'Steuer %': 20, 'VK brutto': 10, Seriennummern })))
+    expect(eintraege.map(e => e.input.seriennummernAktiv)).toEqual([true, false, false])
+    expect(r.eintraege[0]!.input.seriennummernAktiv).toBe(false)
+  })
   it('rechnet Netto-Listenpreis mit Steuersatz auf Brutto um', () => {
     expect(r.eintraege[1]!.input.preisBruttoCent).toBe(1100)
     expect(r.eintraege[1]!.input.mwstSatz).toBe('ermaessigt1')

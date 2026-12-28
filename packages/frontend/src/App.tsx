@@ -38,6 +38,7 @@ const LieferungenPage           = lazyPage(() => import('./pages/LieferungenPage
 const MandantenEinstellungenPage = lazyPage(() => import('./pages/MandantenEinstellungenPage'), 'MandantenEinstellungenPage')
 const DashboardPage             = lazyPage(() => import('./pages/DashboardPage'), 'DashboardPage')
 const KundenPage                = lazyPage(() => import('./pages/KundenPage'), 'KundenPage')
+const AuftraegePage             = lazyPage(() => import('./pages/AuftraegePage'), 'AuftraegePage')
 const AngebotePage              = lazyPage(() => import('./pages/AngebotePage'), 'AngebotePage')
 const BelegArchivPage           = lazyPage(() => import('./pages/BelegArchivPage'), 'BelegArchivPage')
 const WartungsvertraegePage     = lazyPage(() => import('./pages/WartungsvertraegePage'), 'WartungsvertraegePage')
@@ -125,6 +126,7 @@ function AppRoutes() {
           <Route path="/berichte"       element={<Require b="belege.lesen"                 ><BerichtePage /></Require>} />
           <Route path="/kunden"         element={<Require b="kunden.verwalten"             ><KundenPage /></Require>} />
           <Route path="/angebote"       element={<Require b="kasse"            m="angebote"><AngebotePage /></Require>} />
+          <Route path="/auftraege"      element={<Require b="kasse"            m="angebote"><AuftraegePage /></Require>} />
           <Route path="/beleg-archiv"   element={<Require b="kasse"            m="angebote"><BelegArchivPage /></Require>} />
           <Route path="/wartungsvertraege" element={<Require b="kasse"         m="angebote"><WartungsvertraegePage /></Require>} />
           <Route path="/offene-posten"  element={<Require b="kunden.verwalten"             ><OffenePostenPage /></Require>} />

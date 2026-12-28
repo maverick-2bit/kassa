@@ -1,24 +1,27 @@
 /**
  * Auftragsbelege (früher „Beleg-Archiv") — Verlauf des Zweigs Angebot → Lieferschein → Rechnung.
  *
- * Drei Reiter mit je einer Liste, Detailansicht und dem einheitlichen
- * Ausgabe-Dialog zum Nachdrucken/Versenden. Erzeugt wird hier nichts — das passiert auf der
- * Angebote-Seite bzw. an der Kasse. Einzige Änderung: eine Rechnung lässt sich stornieren.
+ * Drei Reiter mit je einer Liste der letzten Belege, Detailansicht und dem einheitlichen Ausgabe-Dialog zum
+ * Nachdrucken/Versenden. Die Suche geht über den ganzen Bestand (auch Aufträge und Seriennummern) am Server.
+ * Offene Lieferscheine lassen sich verrechnen oder stornieren, Rechnungen stornieren.
  */
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import type {
-  AngebotResponse, AngebotStatus, LiferscheinResponse, LiferscheinStatus, SammelrechnungResponse,
+import type { AngebotStatus, BelegSucheTreffer, KundenauftragStatus, LiferscheinStatus, SammelrechnungResponse, SeriennummerTreffer } from '@kassa/shared'
+import {
+  ANGEBOT_STATUS_LABELS, belegsumme, einzelbetrag, einzelpreis, formatBelegnummer, formatMenge, formatRabatt, istNettobeleg,
+  KUNDENAUFTRAG_STATUS_LABELS, LIEFERSCHEIN_STATUS_LABELS,
 } from '@kassa/shared'
-import { ANGEBOT_STATUS_LABELS, LIEFERSCHEIN_STATUS_LABELS } from '@kassa/shared'
-import { angebotApi, lieferscheinApi, sammelrechnungApi } from '../lib/api'
+import { angebotApi, auftragsbelegSucheApi, lieferscheinApi, sammelrechnungApi } from '../lib/api'
 import { getAuth } from '../lib/auth'
-import { getKasseIdentity } from '../lib/kasse'
+import { fehlerText } from '../lib/fehler'
 import { formatPreis } from '../lib/format'
 import { Modal } from '../components/ui/Modal'
-import { AusgabeDialog } from '../components/AusgabeDialog'
-import { druckeAngebot, druckeLiferschein, druckeSammelrechnung, druckeSammelrechnungAuftraege } from '../lib/rechnung'
+import { BelegAusgabe, belegLabel, type Auftragsbeleg } from '../components/BelegAusgabe'
+import { useLieferscheinStorno, useVerrechnen } from '../components/LieferscheinAktionen'
+import { druckeSammelrechnungAuftraege } from '../lib/rechnung'
 import { SammelrechnungStornoDialog } from '../components/SammelrechnungStornoDialog'
 import { ladeRechnungMandant } from '../lib/rechnung-mandant'
 
@@ -30,31 +33,31 @@ const REITER: { key: Reiter; label: string }[] = [
   { key: 'rechnungen',    label: 'Rechnungen' },
 ]
 
-/** Detail- bzw. Ausgabe-Ziel (ein Eintrag aus einem der drei Reiter) */
-type Eintrag =
-  | { art: 'angebot';      a: AngebotResponse }
-  | { art: 'lieferschein'; ls: LiferscheinResponse }
-  | { art: 'rechnung';     sr: SammelrechnungResponse }
+/** Aufträge haben ihre eigene Seite; hier stehen die drei übrigen Belegarten */
+type Eintrag = Exclude<Auftragsbeleg, { art: 'auftrag' }>
 
-function nummerLabel(e: Eintrag): string {
-  if (e.art === 'angebot')      return `A-${String(e.a.nummer).padStart(4, '0')}`
-  if (e.art === 'lieferschein') return `L-${String(e.ls.nummer).padStart(4, '0')}`
-  return `SR-${String(e.sr.nummer).padStart(4, '0')}`
+const positionenVon = (e: Eintrag) => (e.art === 'rechnung' ? e.beleg.lieferscheine.flatMap(ls => ls.positionen) : e.beleg.positionen)
+const summeCent     = (e: Eintrag) => (e.art === 'rechnung' ? e.beleg.gesamtbetragCent : belegsumme(e.beleg.positionen))
+
+const ART_LABEL: Record<BelegSucheTreffer['art'], string> = { angebot: 'Angebot', auftrag: 'Auftrag', lieferschein: 'Lieferschein', rechnung: 'Rechnung' }
+
+function statusText(art: BelegSucheTreffer['art'], status: string): string {
+  if (art === 'angebot')      return ANGEBOT_STATUS_LABELS[status as AngebotStatus] ?? status
+  if (art === 'auftrag')      return KUNDENAUFTRAG_STATUS_LABELS[status as KundenauftragStatus] ?? status
+  if (art === 'lieferschein') return LIEFERSCHEIN_STATUS_LABELS[status as LiferscheinStatus] ?? status
+  return status === 'storniert' ? 'Storniert' : 'Abgerechnet'
 }
 
-function datumVon(e: Eintrag): string {
-  return e.art === 'angebot' ? e.a.datum : e.art === 'lieferschein' ? e.ls.datum : e.sr.datum
-}
-
-function summeCent(e: Eintrag): number {
-  if (e.art === 'rechnung') return e.sr.gesamtbetragCent
-  const pos = e.art === 'angebot' ? e.a.positionen : e.ls.positionen
-  return pos.reduce((s, p) => s + p.einzelpreisBreutto * p.menge, 0)
+async function ladeEintrag(art: Eintrag['art'], id: string): Promise<Eintrag> {
+  if (art === 'angebot')      return { art, beleg: await angebotApi.get(id) }
+  if (art === 'lieferschein') return { art, beleg: await lieferscheinApi.get(id) }
+  return { art, beleg: await sammelrechnungApi.get(id) }
 }
 
 export function BelegArchivPage() {
   const auth     = getAuth()
-  const identity = getKasseIdentity()
+  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
   const [reiter, setReiter] = useState<Reiter>('rechnungen')
   const [suche,  setSuche]  = useState('')
   const [detail, setDetail] = useState<Eintrag | null>(null)
@@ -77,39 +80,46 @@ export function BelegArchivPage() {
   })
 
   const eintraege: Eintrag[] = useMemo(() => {
-    if (reiter === 'angebote')      return (angebote.data      ?? []).map(a  => ({ art: 'angebot'      as const, a }))
-    if (reiter === 'lieferscheine') return (lieferscheine.data ?? []).map(ls => ({ art: 'lieferschein' as const, ls }))
-    return (rechnungen.data ?? []).map(sr => ({ art: 'rechnung' as const, sr }))
+    if (reiter === 'angebote')      return (angebote.data      ?? []).map(a  => ({ art: 'angebot'      as const, beleg: a }))
+    if (reiter === 'lieferscheine') return (lieferscheine.data ?? []).map(ls => ({ art: 'lieferschein' as const, beleg: ls }))
+    return (rechnungen.data ?? []).map(sr => ({ art: 'rechnung' as const, beleg: sr }))
   }, [reiter, angebote.data, lieferscheine.data, rechnungen.data])
 
   const laedt = reiter === 'angebote' ? angebote.isLoading
     : reiter === 'lieferscheine' ? lieferscheine.isLoading : rechnungen.isLoading
 
-  const gefiltert = useMemo(() => {
-    const q = suche.trim().toLowerCase()
-    if (!q) return eintraege
-    return eintraege.filter(e => {
-      const kunde = e.art === 'angebot' ? e.a.kunde?.bezeichnung
-        : e.art === 'lieferschein' ? e.ls.kunde?.bezeichnung : e.sr.kunde?.bezeichnung
-      return nummerLabel(e).toLowerCase().includes(q) || (kunde ?? '').toLowerCase().includes(q)
-    })
-  }, [eintraege, suche])
+  // Suche über den ganzen Bestand, kurz verzögert, damit nicht jeder Buchstabe eine Anfrage auslöst
+  const [q, setQ] = useState('')
+  useEffect(() => { const t = setTimeout(() => setQ(suche.trim()), 250); return () => clearTimeout(t) }, [suche])
+  const sucht      = q.length >= 2
+  const belegSuche = useQuery({ queryKey: ['beleg-suche', 'belege', q], queryFn: () => auftragsbelegSucheApi.belege(q), enabled: sucht })
+  const snSuche    = useQuery({ queryKey: ['beleg-suche', 'seriennummern', q], queryFn: () => auftragsbelegSucheApi.seriennummern(q), enabled: sucht })
+
+  // Beleg öffnen: aus der Suche oder über einen Link (?art=…&id=…)
+  const [ladeFehler, setLadeFehler] = useState<string | null>(null)
+  const oeffne = async (art: BelegSucheTreffer['art'], id: string) => {
+    if (art === 'auftrag') { navigate(`/auftraege?id=${id}`); return }
+    setLadeFehler(null)
+    try { setDetail(await ladeEintrag(art, id)) } catch (err) { setLadeFehler(fehlerText(err)) }
+  }
+  useEffect(() => {
+    const art = params.get('art'), id = params.get('id')
+    if (!id || (art !== 'angebot' && art !== 'lieferschein' && art !== 'rechnung')) return
+    setReiter(art === 'angebot' ? 'angebote' : art === 'lieferschein' ? 'lieferscheine' : 'rechnungen')
+    setParams({}, { replace: true })
+    void oeffne(art, id)
+  }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const verrechnen = useVerrechnen(sr => { setDetail(null); setAusgabe({ art: 'rechnung', beleg: sr }) })
+  const lsStorno   = useLieferscheinStorno(() => setDetail(null))
+  const aktionFehler = verrechnen.error ?? lsStorno.error
+  const zeige = (e: Eintrag | null) => { verrechnen.reset(); lsStorno.reset(); setDetail(e) }
 
   const statusBadge = (e: Eintrag) => {
-    if (e.art === 'angebot') {
-      return <span className="rounded-full bg-panel-2 px-2 py-0.5 text-xs text-ink-muted">
-        {ANGEBOT_STATUS_LABELS[e.a.status as AngebotStatus]}
-      </span>
-    }
-    if (e.art === 'lieferschein') {
-      return <span className="rounded-full bg-panel-2 px-2 py-0.5 text-xs text-ink-muted">
-        {LIEFERSCHEIN_STATUS_LABELS[e.ls.status as LiferscheinStatus]}
-      </span>
-    }
-    if (e.sr.storniertAm) {
-      return <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">storniert</span>
-    }
-    return <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-700">abgerechnet</span>
+    const status    = e.art === 'rechnung' ? (e.beleg.storniertAm ? 'storniert' : '') : e.beleg.status
+    const farbe     = status === 'storniert' ? 'bg-red-100 font-semibold text-red-700'
+      : e.art === 'rechnung' ? 'bg-emerald-100 text-emerald-700' : 'bg-panel-2 text-ink-muted'
+    return <span className={`rounded-full px-2 py-0.5 text-xs ${farbe}`}>{statusText(e.art, status)}</span>
   }
 
   // Storno einer Sammelrechnung (Dialog mit Hinweis auf Stornorechnung/Mail)
@@ -120,7 +130,7 @@ export function BelegArchivPage() {
       <div>
         <h1 className="text-lg font-black text-ink">Auftragsbelege</h1>
         <p className="text-sm text-ink-muted">
-          Verlauf des Zweigs Angebot → Lieferschein → Rechnung: ansehen, nachdrucken, versenden.
+          Verlauf des Zweigs Angebot → Lieferschein → Rechnung: suchen, ansehen, nachdrucken, versenden.
         </p>
       </div>
 
@@ -130,9 +140,9 @@ export function BelegArchivPage() {
             <button
               key={r.key}
               type="button"
-              onClick={() => setReiter(r.key)}
+              onClick={() => { setReiter(r.key); setSuche('') }}
               className={`px-4 py-2 text-sm font-medium transition ${
-                reiter === r.key ? 'bg-brand-600 text-white' : 'bg-panel text-ink hover:bg-panel-2'
+                reiter === r.key && !suche.trim() ? 'bg-brand-600 text-white' : 'bg-panel text-ink hover:bg-panel-2'
               }`}
             >
               {r.label}
@@ -142,12 +152,24 @@ export function BelegArchivPage() {
         <input
           value={suche}
           onChange={e => setSuche(e.target.value)}
-          placeholder="Nummer oder Kunde suchen …"
+          aria-label="Auftragsbelege suchen"
+          placeholder="Alle Belege durchsuchen: Nummer, Kunde oder Seriennummer …"
           className="flex-1 min-w-[12rem] rounded-md border border-line-strong px-3 py-2 text-sm"
         />
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-line">
+      {ladeFehler && <p className="text-sm text-red-600" role="alert">{ladeFehler}</p>}
+
+      {sucht && (
+        <Suchergebnis
+          belege={belegSuche.data ?? []}
+          seriennummern={snSuche.data ?? []}
+          laedt={belegSuche.isLoading || snSuche.isLoading}
+          fehler={belegSuche.error ?? snSuche.error}
+          oeffne={(art, id) => void oeffne(art, id)}
+        />
+      )}
+      {!sucht && <div className="overflow-x-auto rounded-xl border border-line">
         <table className="w-full text-sm">
           <thead className="bg-panel-2 border-b border-line">
             <tr>
@@ -163,18 +185,17 @@ export function BelegArchivPage() {
             {laedt && (
               <tr><td colSpan={6} className="px-4 py-8 text-center text-ink-subtle">Wird geladen…</td></tr>
             )}
-            {!laedt && gefiltert.length === 0 && (
+            {!laedt && eintraege.length === 0 && (
               <tr><td colSpan={6} className="px-4 py-8 text-center text-ink-subtle">
-                {suche ? 'Nichts gefunden.' : 'Noch keine Einträge.'}
+                Noch keine Einträge.
               </td></tr>
             )}
-            {gefiltert.map((e, i) => {
-              const kunde = e.art === 'angebot' ? e.a.kunde?.bezeichnung
-                : e.art === 'lieferschein' ? e.ls.kunde?.bezeichnung : e.sr.kunde?.bezeichnung
+            {eintraege.map(e => {
+              const kunde = e.beleg.kunde?.bezeichnung
               return (
-                <tr key={i} className="hover:bg-panel-2 cursor-pointer" onClick={() => setDetail(e)}>
-                  <td className="px-4 py-2 font-mono font-medium text-ink">{nummerLabel(e)}</td>
-                  <td className="px-4 py-2 text-ink-muted">{new Date(datumVon(e)).toLocaleDateString('de-AT')}</td>
+                <tr key={e.beleg.id} className="hover:bg-panel-2 cursor-pointer" onClick={() => zeige(e)}>
+                  <td className="px-4 py-2 font-mono font-medium text-ink">{belegLabel(e)}</td>
+                  <td className="px-4 py-2 text-ink-muted">{new Date(e.beleg.datum).toLocaleDateString('de-AT')}</td>
                   <td className="px-4 py-2 text-ink">{kunde ?? <span className="text-ink-subtle">–</span>}</td>
                   <td className="px-4 py-2 text-right font-mono">{formatPreis(summeCent(e))}</td>
                   <td className="px-4 py-2 text-center">{statusBadge(e)}</td>
@@ -192,19 +213,22 @@ export function BelegArchivPage() {
             })}
           </tbody>
         </table>
-      </div>
+      </div>}
 
       {/* Detail: Positionen des gewählten Belegs */}
       <Modal
         open={detail !== null}
-        onClose={() => setDetail(null)}
-        title={detail ? `${nummerLabel(detail)} — Positionen` : ''}
+        onClose={() => zeige(null)}
+        title={detail ? `${ART_LABEL[detail.art]} ${belegLabel(detail)}` : ''}
         size="lg"
       >
         {detail && (
           <div className="space-y-3">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-ink-muted">{new Date(datumVon(detail)).toLocaleString('de-AT')}</span>
+              <span className="text-ink-muted">
+                {detail.beleg.kunde && <strong className="mr-2 text-ink">{detail.beleg.kunde.bezeichnung}</strong>}
+                {new Date(detail.beleg.datum).toLocaleString('de-AT')} {statusBadge(detail)}
+              </span>
               <span className="font-bold text-ink">{formatPreis(summeCent(detail))}</span>
             </div>
             <table className="w-full text-sm">
@@ -212,60 +236,82 @@ export function BelegArchivPage() {
                 <tr>
                   <th className="py-1.5 text-left text-xs font-semibold text-ink-muted uppercase">Position</th>
                   <th className="py-1.5 text-right text-xs font-semibold text-ink-muted uppercase">Menge</th>
-                  <th className="py-1.5 text-right text-xs font-semibold text-ink-muted uppercase">Einzel</th>
-                  <th className="py-1.5 text-right text-xs font-semibold text-ink-muted uppercase">Gesamt</th>
+                  <th className="py-1.5 text-right text-xs font-semibold text-ink-muted uppercase">Einzel{nettoText(detail)}</th>
+                  <th className="py-1.5 text-right text-xs font-semibold text-ink-muted uppercase">Gesamt{nettoText(detail)}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {(detail.art === 'rechnung'
-                  ? detail.sr.lieferscheine.flatMap(ls => ls.positionen)
-                  : detail.art === 'angebot' ? detail.a.positionen : detail.ls.positionen
-                ).map((p, idx) => (
+                {positionenVon(detail).map((p, idx) => (
                   <tr key={idx}>
                     <td className="py-1.5 text-ink">
                       {p.bezeichnung}
+                      {p.zusatz && <span className="block whitespace-pre-line text-xs text-ink-subtle">{p.zusatz}</span>}
                       {p.seriennummern && p.seriennummern.length > 0 && (
                         <span className="block text-xs text-ink-subtle font-mono">
                           SN: {p.seriennummern.join(', ')}
                         </span>
                       )}
                     </td>
-                    <td className="py-1.5 text-right font-mono">{p.menge}</td>
-                    <td className="py-1.5 text-right font-mono">{formatPreis(p.einzelpreisBreutto)}</td>
+                    <td className="py-1.5 text-right font-mono">{formatMenge(p.menge)}{p.einheit ? ` ${p.einheit}` : ''}</td>
+                    <td className="py-1.5 text-right font-mono">
+                      {formatPreis(einzelpreis(p))}
+                      {p.rabattProzent ? <span className="block text-xs text-ink-subtle">− {formatRabatt(p.rabattProzent)}</span> : null}
+                    </td>
                     <td className="py-1.5 text-right font-mono font-semibold">
-                      {formatPreis(p.einzelpreisBreutto * p.menge)}
+                      {formatPreis(einzelbetrag(p))}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {detail.art === 'rechnung' && detail.sr.lieferscheine.length > 0 && (
+            {detail.art === 'rechnung' && detail.beleg.lieferscheine.length > 0 && (
               <p className="text-xs text-ink-subtle">
-                Enthält {detail.sr.lieferscheine.length} Lieferschein
-                {detail.sr.lieferscheine.length === 1 ? '' : 'e'}:{' '}
-                {detail.sr.lieferscheine.map(ls => `L-${String(ls.nummer).padStart(4, '0')}`).join(', ')}
+                Enthält {detail.beleg.lieferscheine.length} Lieferschein
+                {detail.beleg.lieferscheine.length === 1 ? '' : 'e'}:{' '}
+                {detail.beleg.lieferscheine.map(ls => formatBelegnummer('lieferschein', ls.nummer)).join(', ')}
               </p>
             )}
-            {detail.art === 'rechnung' && detail.sr.storniertAm && (
+            {detail.art === 'rechnung' && detail.beleg.storniertAm && (
               <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                Storniert am {new Date(detail.sr.storniertAm).toLocaleDateString('de-AT')}
-                {detail.sr.stornoGrund ? ` — ${detail.sr.stornoGrund}` : ''}. Die Lieferscheine sind wieder offen.
+                Storniert am {new Date(detail.beleg.storniertAm).toLocaleDateString('de-AT')}
+                {detail.beleg.stornoGrund ? ` — ${detail.beleg.stornoGrund}` : ''}. Die Lieferscheine sind wieder offen.
               </p>
             )}
-            <div className="flex justify-end gap-2 pt-1">
-              {detail.art === 'rechnung' && !detail.sr.storniertAm && (
+            {aktionFehler && <p className="text-sm text-red-600" role="alert">{fehlerText(aktionFehler)}</p>}
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              {detail.art === 'lieferschein' && detail.beleg.status === 'offen' && (
+                <>
+                  <button
+                    type="button"
+                    disabled={lsStorno.isPending || verrechnen.isPending}
+                    onClick={() => lsStorno.mutate(detail.beleg)}
+                    className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
+                  >
+                    Lieferschein stornieren
+                  </button>
+                  <button
+                    type="button"
+                    disabled={lsStorno.isPending || verrechnen.isPending}
+                    onClick={() => verrechnen.mutate([detail.beleg.id])}
+                    className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+                  >
+                    {verrechnen.isPending ? 'Wird erstellt…' : 'Rechnung erstellen'}
+                  </button>
+                </>
+              )}
+              {detail.art === 'rechnung' && !detail.beleg.storniertAm && (
                 <button
                   type="button"
-                  onClick={() => setStornoZiel(detail.sr)}
+                  onClick={() => setStornoZiel(detail.beleg)}
                   className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
                 >
                   Rechnung stornieren
                 </button>
               )}
-              {detail.art === 'rechnung' && detail.sr.storniertAm && auth && (
+              {detail.art === 'rechnung' && detail.beleg.storniertAm && auth && (
                 <button
                   type="button"
-                  onClick={async () => druckeSammelrechnungAuftraege([{ sr: detail.sr, storno: true, exemplar: 'Stornorechnung' }], await ladeRechnungMandant(auth.mandant))}
+                  onClick={async () => druckeSammelrechnungAuftraege([{ sr: detail.beleg, storno: true, exemplar: 'Stornorechnung' }], await ladeRechnungMandant(auth.mandant))}
                   className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
                 >
                   Stornorechnung drucken
@@ -286,44 +332,73 @@ export function BelegArchivPage() {
       <SammelrechnungStornoDialog rechnung={stornoZiel} onClose={() => setStornoZiel(null)} onFertig={() => setDetail(null)} />
 
       {/* Einheitlicher Ausgabe-Dialog (nachdrucken / versenden) */}
-      <AusgabeDialog
-        open={ausgabe !== null}
-        onClose={() => setAusgabe(null)}
-        titel={ausgabe ? `${nummerLabel(ausgabe)} ausgeben` : 'Ausgabe wählen'}
-        // Angebote kennen keinen Bon-/Mail-Endpoint — dort bleibt der A4-Weg
-        {...(ausgabe?.art === 'angebot'
-          ? { wege: { bon: false, weitereDrucker: false, mail: false, a4: true, ohne: true } }
-          : {})}
-        onAusgabe={async (ziel) => {
-          if (!ausgabe) return
-          if (ausgabe.art === 'angebot') {
-            if (ziel.art === 'a4' && auth) {
-              druckeAngebot(ausgabe.a, { firmenname: auth.mandant.firmenname, uid: auth.mandant.uid })
-            }
-            return
-          }
-          const istLs = ausgabe.art === 'lieferschein'
-          const id    = istLs ? ausgabe.ls.id : ausgabe.sr.id
-          const api   = istLs ? lieferscheinApi : sammelrechnungApi
-          switch (ziel.art) {
-            case 'bon':
-            case 'drucker': {
-              if (!identity) throw new Error('Keine aktive Kasse — Druck braucht die Kassen-Zuordnung')
-              await api.drucken(id, identity.kasseId, ziel.art === 'drucker' ? ziel.druckerId : undefined)
-              break
-            }
-            case 'mail': await api.email(id, ziel.empfaenger); break
-            case 'a4':
-              if (auth) {
-                const m = await ladeRechnungMandant(auth.mandant)
-                if (istLs) druckeLiferschein(ausgabe.ls, m)
-                else       druckeSammelrechnung(ausgabe.sr, m)
-              }
-              break
-            case 'keine': break
-          }
-        }}
-      />
+      <BelegAusgabe eintrag={ausgabe} onClose={() => setAusgabe(null)} />
+    </div>
+  )
+}
+
+const nettoText = (e: Eintrag) => (istNettobeleg(positionenVon(e)) ? ' netto' : '')
+
+function Suchergebnis({ belege, seriennummern, laedt, fehler, oeffne }: {
+  belege:        BelegSucheTreffer[]
+  seriennummern: SeriennummerTreffer[]
+  laedt:         boolean
+  fehler:        unknown
+  oeffne:        (art: BelegSucheTreffer['art'], id: string) => void
+}) {
+  if (fehler) return <p className="text-sm text-red-600" role="alert">{fehlerText(fehler)}</p>
+  if (belege.length === 0 && seriennummern.length === 0) {
+    return <p className="rounded-xl border border-line px-4 py-8 text-center text-sm text-ink-subtle">{laedt ? 'Wird gesucht…' : 'Nichts gefunden.'}</p>
+  }
+  const datum = (iso: string) => new Date(iso).toLocaleDateString('de-AT')
+  const link  = 'font-mono text-brand-600 hover:underline'
+  return (
+    <div className="space-y-4">
+      {seriennummern.length > 0 && (
+        <div className="overflow-x-auto rounded-xl border border-line" data-testid="treffer-seriennummern">
+          <table className="w-full text-sm">
+            <thead className="border-b border-line bg-panel-2 text-left text-xs uppercase text-ink-muted">
+              <tr><th className="px-4 py-2">Seriennummer</th><th className="px-4 py-2">Artikel</th><th className="px-4 py-2">Kunde</th><th className="px-4 py-2">Geliefert</th><th className="px-4 py-2">Belege</th></tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {seriennummern.map(s => (
+                <tr key={s.id}>
+                  <td className="px-4 py-2 font-mono font-medium text-ink">{s.seriennummer}</td>
+                  <td className="px-4 py-2 text-ink">{s.artikel}</td>
+                  <td className="px-4 py-2 text-ink">{s.kunde ?? '–'}</td>
+                  <td className="px-4 py-2 text-ink-muted">{s.status === 'verfuegbar' ? 'im Lager' : s.verkauftAm ? datum(s.verkauftAm) : '–'}</td>
+                  <td className="space-x-3 px-4 py-2">
+                    {s.lieferschein && <button type="button" className={link} onClick={() => oeffne('lieferschein', s.lieferschein!.id)}>{formatBelegnummer('lieferschein', s.lieferschein.nummer)}</button>}
+                    {s.rechnung && <button type="button" className={link} onClick={() => oeffne('rechnung', s.rechnung!.id)}>{formatBelegnummer('rechnung', s.rechnung.nummer)}</button>}
+                    {s.belegNummer !== undefined && <span className="text-ink-muted">Kassenbeleg {s.belegNummer}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {belege.length > 0 && (
+        <div className="overflow-x-auto rounded-xl border border-line" data-testid="treffer-belege">
+          <table className="w-full text-sm">
+            <thead className="border-b border-line bg-panel-2 text-left text-xs uppercase text-ink-muted">
+              <tr><th className="px-4 py-2">Nr.</th><th className="px-4 py-2">Art</th><th className="px-4 py-2">Datum</th><th className="px-4 py-2">Kunde</th><th className="px-4 py-2 text-right">Betrag</th><th className="px-4 py-2">Status</th></tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {belege.map(b => (
+                <tr key={`${b.art}-${b.id}`} className="cursor-pointer hover:bg-panel-2" onClick={() => oeffne(b.art, b.id)}>
+                  <td className="px-4 py-2 font-mono font-medium text-ink">{formatBelegnummer(b.art, b.nummer)}</td>
+                  <td className="px-4 py-2 text-ink-muted">{ART_LABEL[b.art]}</td>
+                  <td className="px-4 py-2 text-ink-muted">{datum(b.datum)}</td>
+                  <td className="px-4 py-2 text-ink">{b.kunde ?? '–'}</td>
+                  <td className="px-4 py-2 text-right font-mono">{formatPreis(b.betragCent)}</td>
+                  <td className="px-4 py-2 text-ink-muted">{statusText(b.art, b.status)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   )
 }

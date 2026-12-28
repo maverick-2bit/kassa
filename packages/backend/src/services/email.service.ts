@@ -7,8 +7,17 @@
 
 import nodemailer, { type SendMailOptions } from 'nodemailer'
 import {
+  berechneSteueraufteilungVonPositionen,
+  einzelbetrag,
+  einzelpreis,
   esc,
   eventZeitText,
+  formatBelegnummer,
+  formatMenge,
+  formatMwstProzent,
+  formatRabatt,
+  istNettobeleg,
+  type AngebotPosition,
   ticketGueltigkeitsHinweis,
   ticketTitel,
 } from '@kassa/shared'
@@ -546,7 +555,7 @@ export interface BelegzweigEmailDaten {
   nummer:     number
   datum:      string   // ISO
   kundeName?: string | undefined
-  positionen: Array<{ bezeichnung: string; menge: number; einzelpreisBreutto: number; seriennummern?: string[] | undefined }>
+  positionen: AngebotPosition[]
   gesamtbetragCent?: number | undefined
   /** Fester Rechnungshinweis des Kunden (nur Rechnung), z. B. Übergang der Steuerschuld */
   hinweis?: string | undefined
@@ -559,6 +568,13 @@ export interface BelegzweigEmailDaten {
   } | undefined
 }
 
+/** „Netto 100,00 € + 20 % MwSt 20,00 €" je Steuersatz */
+function steuerZeilen(positionen: AngebotPosition[]): string[] {
+  const fmt = (c: number) => (c / 100).toFixed(2).replace('.', ',') + ' €'
+  return berechneSteueraufteilungVonPositionen(positionen)
+    .map(z => `Netto ${fmt(z.nettoCent)} + ${formatMwstProzent(z.satz)} % MwSt ${fmt(z.ustCent)}`)
+}
+
 export async function sendeBelegzweigEmail(
   empfaenger: string,
   daten:      BelegzweigEmailDaten,
@@ -568,7 +584,8 @@ export async function sendeBelegzweigEmail(
   const from        = config.SMTP_FROM ?? config.SMTP_USER!
   const istRechnung = daten.art === 'rechnung'
   const titel       = istRechnung ? 'Rechnung' : 'Lieferschein'
-  const kuerzel     = `${istRechnung ? 'SR' : 'L'}-${String(daten.nummer).padStart(4, '0')}`
+  const kuerzel     = formatBelegnummer(istRechnung ? 'rechnung' : 'lieferschein', daten.nummer)
+  const netto       = istNettobeleg(daten.positionen)
   const datum       = new Date(daten.datum).toLocaleDateString('de-AT', {
     day: '2-digit', month: '2-digit', year: 'numeric',
   })
@@ -576,10 +593,10 @@ export async function sendeBelegzweigEmail(
 
   const zeilen = daten.positionen.map(p => `
       <tr>
-        <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb">${p.menge}× ${p.bezeichnung}${p.seriennummern && p.seriennummern.length > 0 ? `<div style="font-size:11px;color:#6b7280;font-family:monospace;margin-top:2px">SN: ${p.seriennummern.join(', ')}</div>` : ''}</td>
+        <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb">${formatMenge(p.menge)}× ${esc(p.bezeichnung)}${p.zusatz ? `<div style="font-size:11px;color:#6b7280;margin-top:2px">${esc(p.zusatz).replace(/\n/g, '<br>')}</div>` : ''}${p.seriennummern && p.seriennummern.length > 0 ? `<div style="font-size:11px;color:#6b7280;font-family:monospace;margin-top:2px">SN: ${p.seriennummern.map(esc).join(', ')}</div>` : ''}</td>
         ${istRechnung ? `
-        <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:right;font-family:monospace">${fmt(p.einzelpreisBreutto)}</td>
-        <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:right;font-family:monospace;font-weight:600">${fmt(p.einzelpreisBreutto * p.menge)}</td>` : ''}
+        <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:right;font-family:monospace">${fmt(einzelpreis(p))}${p.rabattProzent ? `<div style="font-size:11px;color:#6b7280">− ${formatRabatt(p.rabattProzent)}</div>` : ''}</td>
+        <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:right;font-family:monospace;font-weight:600">${fmt(einzelbetrag(p))}</td>` : ''}
       </tr>`).join('')
 
   const faellig = daten.zahlung
@@ -614,14 +631,16 @@ export async function sendeBelegzweigEmail(
       <thead><tr style="background:#f9fafb">
         <th style="padding:8px 12px;text-align:left;font-size:12px;color:#6b7280;font-weight:600;text-transform:uppercase">Position</th>
         ${istRechnung ? `
-        <th style="padding:8px 12px;text-align:right;font-size:12px;color:#6b7280;font-weight:600;text-transform:uppercase">Preis</th>
-        <th style="padding:8px 12px;text-align:right;font-size:12px;color:#6b7280;font-weight:600;text-transform:uppercase">Gesamt</th>` : ''}
+        <th style="padding:8px 12px;text-align:right;font-size:12px;color:#6b7280;font-weight:600;text-transform:uppercase">${netto ? 'Preis netto' : 'Preis'}</th>
+        <th style="padding:8px 12px;text-align:right;font-size:12px;color:#6b7280;font-weight:600;text-transform:uppercase">${netto ? 'Gesamt netto' : 'Gesamt'}</th>` : ''}
       </tr></thead>
       <tbody>${zeilen}</tbody>
     </table>
+    ${istRechnung && netto ? `
+    <div style="padding:10px 28px;font-size:13px;color:#374151;line-height:1.7">${steuerZeilen(daten.positionen).map(z => `${z}<br>`).join('')}</div>` : ''}
     ${istRechnung && daten.gesamtbetragCent !== undefined ? `
     <div style="padding:16px 28px;border-top:2px solid #111827;display:flex;justify-content:space-between">
-      <span style="font-size:16px;font-weight:700;color:#111827">Summe</span>
+      <span style="font-size:16px;font-weight:700;color:#111827">Summe${netto ? ' inkl. MwSt' : ''}</span>
       <span style="font-size:16px;font-weight:700;color:#111827;font-family:monospace">${fmt(daten.gesamtbetragCent)}</span>
     </div>` : `
     <div style="padding:16px 28px">
@@ -636,7 +655,7 @@ export async function sendeBelegzweigEmail(
     to:      empfaenger,
     subject: `${titel} ${kuerzel} — ${daten.firmenname}`,
     html,
-    text: `${titel} ${kuerzel} (${datum})\n${daten.firmenname}\n\n${daten.positionen.map(p => `${p.menge}x ${p.bezeichnung}${p.seriennummern && p.seriennummern.length > 0 ? ` (SN: ${p.seriennummern.join(', ')})` : ''}${istRechnung ? ` — ${fmt(p.einzelpreisBreutto * p.menge)}` : ''}`).join('\n')}${istRechnung && daten.gesamtbetragCent !== undefined ? `\n\nSumme: ${fmt(daten.gesamtbetragCent)}` : ''}${hinweis ? `\n\n${hinweis}` : ''}${zahlungsText}`,
+    text: `${titel} ${kuerzel} (${datum})\n${daten.firmenname}\n\n${daten.positionen.map(p => `${formatMenge(p.menge)}x ${p.bezeichnung}${p.seriennummern && p.seriennummern.length > 0 ? ` (SN: ${p.seriennummern.join(', ')})` : ''}${istRechnung ? ` — ${fmt(einzelbetrag(p))}${netto ? ' netto' : ''}` : ''}`).join('\n')}${istRechnung && netto ? `\n\n${steuerZeilen(daten.positionen).join('\n')}` : ''}${istRechnung && daten.gesamtbetragCent !== undefined ? `\n\nSumme: ${fmt(daten.gesamtbetragCent)}` : ''}${hinweis ? `\n\n${hinweis}` : ''}${zahlungsText}`,
   })
 }
 
@@ -651,7 +670,7 @@ export interface StornoRechnungEmailDaten {
   rechnungDatum:  string   // ISO
   datum:          string   // ISO (Storno)
   kundeName?:     string | undefined
-  positionen:     Array<{ bezeichnung: string; menge: number; einzelpreisBreutto: number }>
+  positionen:     AngebotPosition[]
   gesamtbetragCent: number
 }
 
@@ -666,17 +685,18 @@ export async function sendeStornoRechnungEmail(
 ): Promise<void> {
   const transporter = erstelleTransporter(config)
   const from        = config.SMTP_FROM ?? config.SMTP_USER!
-  const stNr        = `ST-${String(daten.stornoNummer).padStart(4, '0')}`
-  const srNr        = `SR-${String(daten.rechnungNummer).padStart(4, '0')}`
+  const stNr        = formatBelegnummer('storno', daten.stornoNummer)
+  const srNr        = formatBelegnummer('rechnung', daten.rechnungNummer)
+  const netto       = istNettobeleg(daten.positionen)
   const fmtDatum    = (iso: string) => new Date(iso).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric' })
   const fmt         = (c: number) => (c / 100).toFixed(2).replace('.', ',') + ' €'
   const minus       = (c: number) => fmt(-c)
 
   const zeilen = daten.positionen.map(p => `
       <tr>
-        <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb">${p.menge}× ${p.bezeichnung}</td>
-        <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:right;font-family:monospace">${minus(p.einzelpreisBreutto)}</td>
-        <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:right;font-family:monospace;font-weight:600">${minus(p.einzelpreisBreutto * p.menge)}</td>
+        <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb">${formatMenge(p.menge)}× ${esc(p.bezeichnung)}</td>
+        <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:right;font-family:monospace">${minus(einzelpreis(p))}</td>
+        <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:right;font-family:monospace;font-weight:600">${minus(einzelbetrag(p))}</td>
       </tr>`).join('')
 
   const html = `<!DOCTYPE html>
@@ -696,13 +716,13 @@ export async function sendeStornoRechnungEmail(
     <table style="width:100%;border-collapse:collapse;margin-top:8px">
       <thead><tr style="background:#f9fafb">
         <th style="padding:8px 12px;text-align:left;font-size:12px;color:#6b7280;font-weight:600;text-transform:uppercase">Position (Storno zu ${srNr})</th>
-        <th style="padding:8px 12px;text-align:right;font-size:12px;color:#6b7280;font-weight:600;text-transform:uppercase">Preis</th>
-        <th style="padding:8px 12px;text-align:right;font-size:12px;color:#6b7280;font-weight:600;text-transform:uppercase">Gesamt</th>
+        <th style="padding:8px 12px;text-align:right;font-size:12px;color:#6b7280;font-weight:600;text-transform:uppercase">${netto ? 'Preis netto' : 'Preis'}</th>
+        <th style="padding:8px 12px;text-align:right;font-size:12px;color:#6b7280;font-weight:600;text-transform:uppercase">${netto ? 'Gesamt netto' : 'Gesamt'}</th>
       </tr></thead>
       <tbody>${zeilen}</tbody>
     </table>
     <div style="padding:16px 28px;border-top:2px solid #111827;display:flex;justify-content:space-between">
-      <span style="font-size:16px;font-weight:700;color:#111827">Storno gesamt</span>
+      <span style="font-size:16px;font-weight:700;color:#111827">Storno gesamt${netto ? ' inkl. MwSt' : ''}</span>
       <span style="font-size:16px;font-weight:700;color:#b91c1c;font-family:monospace">${minus(daten.gesamtbetragCent)}</span>
     </div>
   </div>
@@ -713,7 +733,7 @@ export async function sendeStornoRechnungEmail(
     to:      empfaenger,
     subject: `Stornorechnung ${stNr} zu Rechnung ${srNr} — ${daten.firmenname}`,
     html,
-    text: `Stornorechnung ${stNr} (${fmtDatum(daten.datum)})\n${daten.firmenname}\n\nUnsere Rechnung ${srNr} vom ${fmtDatum(daten.rechnungDatum)} wurde storniert. Bitte überweisen Sie dazu nichts. Die korrigierte Rechnung erhalten Sie in einem eigenen E-Mail.\n\n${daten.positionen.map(p => `${p.menge}x ${p.bezeichnung} — ${minus(p.einzelpreisBreutto * p.menge)}`).join('\n')}\n\nStorno gesamt: ${minus(daten.gesamtbetragCent)}`,
+    text: `Stornorechnung ${stNr} (${fmtDatum(daten.datum)})\n${daten.firmenname}\n\nUnsere Rechnung ${srNr} vom ${fmtDatum(daten.rechnungDatum)} wurde storniert. Bitte überweisen Sie dazu nichts. Die korrigierte Rechnung erhalten Sie in einem eigenen E-Mail.\n\n${daten.positionen.map(p => `${formatMenge(p.menge)}x ${p.bezeichnung} — ${minus(einzelbetrag(p))}${netto ? ' netto' : ''}`).join('\n')}\n\nStorno gesamt${netto ? ' inkl. MwSt' : ''}: ${minus(daten.gesamtbetragCent)}`,
   })
 }
 

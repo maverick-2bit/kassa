@@ -18,6 +18,7 @@ import {
   integer,
   bigint,
   real,
+  doublePrecision,
   timestamp,
   date,
   jsonb,
@@ -52,6 +53,13 @@ export const mandanten = pgTable('mandanten', {
   rechnungIban:             varchar('rechnung_iban', { length: 34 }),
   rechnungBic:              varchar('rechnung_bic',  { length: 11 }),
   rechnungZahlungszielTage: integer('rechnung_zahlungsziel_tage').notNull().default(14),
+  /** Auftragsbelege (Angebot bis Rechnung): Nettopreise, Nummernformat (laufend | jahr), Aufdruck */
+  auftragNettoPreise:       boolean('auftrag_netto_preise').notNull().default(false),
+  belegnummernFormat:       varchar('belegnummern_format', { length: 10 }).$type<'laufend' | 'jahr'>().notNull().default('laufend'),
+  rechnungLogo:             text('rechnung_logo'),
+  rechnungEinleitung:       varchar('rechnung_einleitung',  { length: 500 }),
+  rechnungSchlusstext:      varchar('rechnung_schlusstext', { length: 1000 }),
+  rechnungFusszeile:        varchar('rechnung_fusszeile',   { length: 1000 }),
 
   // Gebuchte / aktivierte Funktions-Module
   /** Gastro-Betrieb: Tische, Tisch-Tabs, grafischer Tischplan, Bonierdrucker */
@@ -465,15 +473,44 @@ export type Angebot    = typeof angebote.$inferSelect
 export type NewAngebot = typeof angebote.$inferInsert
 
 // ---------------------------------------------------------------------------
-// Lieferscheine — abgeleitet aus Angeboten, nicht RKSV-relevant
+// Kundenaufträge — zwischen Angebot und Lieferschein, nicht RKSV-relevant
+// (nicht zu verwechseln mit portal_auftraege: das sind Fernwartungs-Aufträge des Serviceportals)
+// ---------------------------------------------------------------------------
+
+export const kundenauftraege = pgTable('kundenauftraege', {
+  id:        uuid('id').primaryKey().defaultRandom(),
+  mandantId: uuid('mandant_id').notNull().references(() => mandanten.id),
+  kasseId:   uuid('kasse_id').notNull().references(() => kassen.id),
+  angebotId: uuid('angebot_id').references(() => angebote.id),
+  nummer:    integer('nummer').notNull(),
+  datum:     timestamp('datum', { withTimezone: true }).notNull().defaultNow(),
+  /** offen | teilgeliefert | geliefert (aus den Lieferscheinen) | abgeschlossen | storniert (von Hand) */
+  status:    varchar('status', { length: 20 }).notNull().default('offen'),
+  notiz:     text('notiz'),
+  positionen:       jsonb('positionen').notNull(),
+  gesamtbetragCent: integer('gesamtbetrag_cent').notNull(),
+  kundeId:       uuid('kunde_id').references(() => kunden.id, { onDelete: 'set null' }),
+  kundeSnapshot: jsonb('kunde_snapshot'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  nummerIdx: uniqueIndex('kundenauftraege_mandant_nummer_idx').on(t.mandantId, t.nummer),
+  statusIdx: index('kundenauftraege_status_idx').on(t.mandantId, t.status),
+}))
+
+// ---------------------------------------------------------------------------
+// Lieferscheine — aus Angebot, Auftrag, Wartungsvertrag oder direkt; nicht RKSV-relevant
 // ---------------------------------------------------------------------------
 
 export const lieferscheine = pgTable('lieferscheine', {
   id:        uuid('id').primaryKey().defaultRandom(),
   mandantId: uuid('mandant_id').notNull().references(() => mandanten.id),
   kasseId:   uuid('kasse_id').notNull().references(() => kassen.id),
-  /** Fehlt bei Wartungslieferscheinen (die hängen am Vertrag) */
+  /** Herkunft: Angebot, Auftrag oder Wartungsvertrag; alles leer = direkter Lieferschein */
   angebotId: uuid('angebot_id').references(() => angebote.id),
+  auftragId: uuid('auftrag_id').references(() => kundenauftraege.id),
+  /** Ware wurde mit diesem Lieferschein vom Lager abgebucht (Storno bucht nur dann zurück) */
+  lagerGebucht: boolean('lager_gebucht').notNull().default(false),
   wartungsvertragId: uuid('wartungsvertrag_id').references((): AnyPgColumn => wartungsvertraege.id),
   /** Abrechnungsmonat eines Wartungslieferscheins (YYYY-MM) */
   periode: varchar('periode', { length: 7 }),
@@ -500,6 +537,7 @@ export const lieferscheine = pgTable('lieferscheine', {
   nummerIdx: uniqueIndex('lieferscheine_mandant_nummer_idx').on(t.mandantId, t.nummer),
   kundeIdx:  index('lieferscheine_kunde_idx').on(t.mandantId, t.kundeId),
   statusIdx: index('lieferscheine_status_idx').on(t.mandantId, t.status),
+  auftragIdx: index('lieferscheine_auftrag_idx').on(t.auftragId),
   // Pro Vertrag und Monat höchstens ein Wartungslieferschein → der Monatslauf ist wiederholbar
   periodeIdx: uniqueIndex('lieferscheine_vertrag_periode_idx').on(t.wartungsvertragId, t.periode)
     .where(sql`${t.wartungsvertragId} IS NOT NULL`),
@@ -551,6 +589,11 @@ export const wartungsvertragPositionen = pgTable('wartungsvertrag_positionen', {
   bezeichnung:        varchar('bezeichnung', { length: 200 }).notNull(),
   menge:              integer('menge').notNull().default(1),
   einzelpreisBruttoCent: integer('einzelpreis_brutto_cent').notNull(),
+  /** Gesetzt = Position rechnet netto */
+  einzelpreisNettoCent:  integer('einzelpreis_netto_cent'),
+  rabattProzent:      doublePrecision('rabatt_prozent'),
+  einheit:            varchar('einheit', { length: 20 }),
+  zusatz:             varchar('zusatz', { length: 500 }),
   mwstSatz:           varchar('mwst_satz', { length: 20 }).notNull(),
 
   /** Abweichendes Intervall je Position (z. B. Zertifikat jährlich); null = wie das Rechnungsintervall des Vertrags */

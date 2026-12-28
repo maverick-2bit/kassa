@@ -8,7 +8,7 @@ import {
   type TicketEventDetail,
 } from '@kassa/shared'
 import { ticketingApi } from '../../lib/api'
-import { fehlerText } from '../../lib/ticketing'
+import { fehlerText } from '../../lib/fehler'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 

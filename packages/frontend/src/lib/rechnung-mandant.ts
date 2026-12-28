@@ -16,6 +16,10 @@ export async function ladeRechnungMandant(mandant: { firmenname: string; uid: st
       iban:             s.rechnungIban,
       bic:              s.rechnungBic,
       zahlungszielTage: s.rechnungZahlungszielTage,
+      logo:             s.rechnungLogo,
+      einleitung:       s.rechnungEinleitung,
+      schlusstext:      s.rechnungSchlusstext,
+      fusszeile:        s.rechnungFusszeile,
     }
   } catch {
     return { firmenname: mandant.firmenname, uid: mandant.uid }

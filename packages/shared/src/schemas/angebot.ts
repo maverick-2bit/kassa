@@ -11,6 +11,16 @@ export const AngebotPositionSchema = z.object({
   menge:              z.number().positive(),
   einzelpreisBreutto: z.number().int(),
   mwstSatz:           MwStSatzSchema,
+  /** Netto-Einzelpreis: gesetzt = diese Position rechnet netto (der Bruttopreis ist dann nur abgeleitet) */
+  einzelpreisNettoCent: z.number().int().optional(),
+  /** Rabatt auf die Zeile in % */
+  rabattProzent:      z.number().min(0).max(100).optional(),
+  /** Für den Aufdruck: Artikelnummer, Einheit (fehlt = „Stk."), Zusatztext unter der Bezeichnung */
+  artikelnummer:      z.string().trim().max(40).optional(),
+  einheit:            z.string().trim().max(20).optional(),
+  zusatz:             z.string().trim().max(500).optional(),
+  /** Position des Auftrags, die hier geliefert wird (Index; nur auf Lieferscheinen aus einem Auftrag) */
+  auftragPos:         z.number().int().nonnegative().optional(),
   /** Referenz auf den Artikel (für Seriennummern-Zuordnung; fehlt bei freien Positionen) */
   artikelId:          z.string().guid().optional(),
   /** Zugewiesene Seriennummern (auf Lieferschein/Rechnung; für den Aufdruck) */

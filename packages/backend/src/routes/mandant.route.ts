@@ -337,6 +337,12 @@ export const mandantRoute: FastifyPluginAsync<MandantRouteOptions> = async (fast
         rechnungIban:             mandanten.rechnungIban,
         rechnungBic:              mandanten.rechnungBic,
         rechnungZahlungszielTage: mandanten.rechnungZahlungszielTage,
+        auftragNettoPreise:       mandanten.auftragNettoPreise,
+        belegnummernFormat:       mandanten.belegnummernFormat,
+        rechnungLogo:             mandanten.rechnungLogo,
+        rechnungEinleitung:       mandanten.rechnungEinleitung,
+        rechnungSchlusstext:      mandanten.rechnungSchlusstext,
+        rechnungFusszeile:        mandanten.rechnungFusszeile,
       })
       .from(mandanten)
       .where(eq(mandanten.id, request.user.mandantId))
@@ -368,6 +374,12 @@ export const mandantRoute: FastifyPluginAsync<MandantRouteOptions> = async (fast
         ...(body.data.rechnungIban            !== undefined && { rechnungIban:            body.data.rechnungIban ? normalisiereIban(body.data.rechnungIban) : null }),
         ...(body.data.rechnungBic             !== undefined && { rechnungBic:             body.data.rechnungBic || null }),
         ...(body.data.rechnungZahlungszielTage !== undefined && { rechnungZahlungszielTage: body.data.rechnungZahlungszielTage }),
+        ...(body.data.auftragNettoPreise      !== undefined && { auftragNettoPreise:      body.data.auftragNettoPreise }),
+        ...(body.data.belegnummernFormat      !== undefined && { belegnummernFormat:      body.data.belegnummernFormat }),
+        ...(body.data.rechnungLogo            !== undefined && { rechnungLogo:            body.data.rechnungLogo }),
+        ...(body.data.rechnungEinleitung      !== undefined && { rechnungEinleitung:      body.data.rechnungEinleitung || null }),
+        ...(body.data.rechnungSchlusstext     !== undefined && { rechnungSchlusstext:     body.data.rechnungSchlusstext || null }),
+        ...(body.data.rechnungFusszeile       !== undefined && { rechnungFusszeile:       body.data.rechnungFusszeile || null }),
         updatedAt: new Date(),
       })
       .where(eq(mandanten.id, request.user.mandantId))
@@ -381,6 +393,12 @@ export const mandantRoute: FastifyPluginAsync<MandantRouteOptions> = async (fast
         rechnungIban:             mandanten.rechnungIban,
         rechnungBic:              mandanten.rechnungBic,
         rechnungZahlungszielTage: mandanten.rechnungZahlungszielTage,
+        auftragNettoPreise:       mandanten.auftragNettoPreise,
+        belegnummernFormat:       mandanten.belegnummernFormat,
+        rechnungLogo:             mandanten.rechnungLogo,
+        rechnungEinleitung:       mandanten.rechnungEinleitung,
+        rechnungSchlusstext:      mandanten.rechnungSchlusstext,
+        rechnungFusszeile:        mandanten.rechnungFusszeile,
       })
 
     if (!row) return reply.status(404).send({ fehler: 'Mandant nicht gefunden' })
