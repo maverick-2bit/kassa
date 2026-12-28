@@ -1,7 +1,7 @@
 # Wächter: meldet, wenn Portal oder Kassa-Server ausfallen
 
 Das Serviceportal überwacht die Kassen. Fällt aber das Rechenzentrum aus, in dem das Portal steht, schlägt niemand mehr
-Alarm (so geschehen am 26.12.2026). Der Wächter läuft deshalb bei einem **anderen Anbieter** (Cloudflare Worker, der
+Alarm (so geschehen von 24. bis 27.12.2026). Der Wächter läuft deshalb bei einem **anderen Anbieter** (Cloudflare Worker, der
 kostenlose Tarif reicht), prüft jede Minute und schickt eine Push-Nachricht aufs Handy.
 
 | Nachricht | Wann |
