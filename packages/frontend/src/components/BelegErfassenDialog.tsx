@@ -1,6 +1,6 @@
 /**
- * Angebot, Auftrag oder direkten Lieferschein von Hand erfassen; ein Auftrag, von dem noch nichts geliefert ist, lässt
- * sich damit auch ändern. Führt ein Artikel Seriennummern, fragt der direkte Lieferschein sie vor dem Anlegen ab.
+ * Angebot, Auftrag oder direkten Lieferschein von Hand erfassen; ein Angebot ohne Folgebeleg und ein Auftrag, von dem
+ * noch nichts geliefert ist, lassen sich damit auch ändern. Führt ein Artikel Seriennummern, fragt der direkte Lieferschein sie vor dem Anlegen ab.
  */
 
 import { useEffect, useState } from 'react'
@@ -34,24 +34,27 @@ export function BelegErfassenDialog(props: {
   art:      ErfassArt | null
   /** Auftrag ändern statt neu anlegen */
   auftrag?: AuftragResponse
+  /** Angebot ändern statt neu anlegen */
+  angebot?: AngebotResponse
   onClose:  () => void
   onFertig: (e: Erfasst) => void
 }) {
   // Beim Öffnen frisch aufbauen, damit nichts vom letzten Beleg stehen bleibt
-  return props.art ? <Formular key={`${props.art}-${props.auftrag?.id ?? 'neu'}`} {...props} art={props.art} /> : null
+  return props.art ? <Formular key={`${props.art}-${props.auftrag?.id ?? props.angebot?.id ?? 'neu'}`} {...props} art={props.art} /> : null
 }
 
-function Formular({ art, auftrag, onClose, onFertig }: {
-  art: ErfassArt; auftrag?: AuftragResponse; onClose: () => void; onFertig: (e: Erfasst) => void
+function Formular({ art, auftrag, angebot, onClose, onFertig }: {
+  art: ErfassArt; auftrag?: AuftragResponse; angebot?: AngebotResponse; onClose: () => void; onFertig: (e: Erfasst) => void
 }) {
   const qc       = useQueryClient()
   const neuLaden = useBelegeNeuLaden()
   const identity = getKasseIdentity()!
-  const [kunde,      setKunde]      = useState<KundeSnapshot | null>(auftrag?.kunde ?? null)
+  const bestand  = auftrag ?? angebot
+  const [kunde,      setKunde]      = useState<KundeSnapshot | null>(bestand?.kunde ?? null)
   const [neuerKunde, setNeuerKunde] = useState<KundeInput | null>(null)
-  const [zeilen,     setZeilen]     = useState<Zeile[]>(() => (auftrag?.positionen ?? []).map(positionZuZeile))
-  const [notiz,      setNotiz]      = useState(auftrag?.notiz ?? '')
-  const [gueltigBis, setGueltigBis] = useState('')
+  const [zeilen,     setZeilen]     = useState<Zeile[]>(() => (bestand?.positionen ?? []).map(positionZuZeile))
+  const [notiz,      setNotiz]      = useState(bestand?.notiz ?? '')
+  const [gueltigBis, setGueltigBis] = useState(angebot?.gueltigBis ?? '')
   const [fehler,     setFehler]     = useState<string | null>(null)
   const [serial,     setSerial]     = useState<{ positionen: AngebotPosition[]; offen: SerialPos[] } | null>(null)
 
@@ -59,8 +62,11 @@ function Formular({ art, auftrag, onClose, onFertig }: {
   const artikel    = useQuery({ queryKey: ['artikel', identity.mandantId, true], queryFn: () => artikelApi.list(identity.mandantId, true) })
   const kundeId    = kunde && !neuerKunde ? kunde.id : null
   const preisliste = useQuery({ queryKey: ['preisliste-kunde', kundeId], queryFn: () => preislisteApi.fuerKunde(kundeId!), enabled: !!kundeId })
-  // Einen bestehenden Auftrag in seiner eigenen Preisbasis bearbeiten; die Einstellung kann sich inzwischen geändert haben
-  const netto = auftrag ? istNettobeleg(auftrag.positionen) : stammdaten.data?.auftragNettoPreise ?? false
+  // Einen bestehenden Beleg in seiner eigenen Preisbasis bearbeiten; die Einstellung kann sich inzwischen geändert haben
+  const netto = bestand ? istNettobeleg(bestand.positionen) : stammdaten.data?.auftragNettoPreise ?? false
+
+  // An der Kasse geht ein Angebot auch ohne Kunden
+  const ohneKunde = !!angebot && !angebot.kunde
 
   // Preise des Kunden stehen beim Übernehmen eines Artikels fest; ein späterer Kundenwechsel ändert sie nicht von selbst
   const [preisHinweis, setPreisHinweis] = useState(false)
@@ -78,6 +84,11 @@ function Formular({ art, auftrag, onClose, onFertig }: {
         // Merken: scheitert danach der Beleg, legt der zweite Versuch den Kunden nicht noch einmal an
         id = k.id; setNeuerKunde(null); setKunde(v => (v ? { ...v, id: k.id, nummer: k.nummer } : v))
         void qc.invalidateQueries({ queryKey: ['kunden'] })
+      }
+      if (angebot) {
+        return { art: 'angebot', beleg: await angebotApi.update(angebot.id, {
+          ...(id ? { kundeId: id } : {}), positionen, notiz: notiz.trim() || null, gueltigBis: gueltigBis || null,
+        }) }
       }
       if (!id) throw new Error('Bitte einen Kunden wählen')
       const kopf = { kasseId: identity.kasseId, kundeId: id, positionen, ...(notiz.trim() ? { notiz: notiz.trim() } : {}) }
@@ -98,7 +109,7 @@ function Formular({ art, auftrag, onClose, onFertig }: {
 
   const weiter = () => {
     setFehler(null)
-    if (!kunde) { setFehler('Bitte einen Kunden wählen'); return }
+    if (!kunde && !ohneKunde) { setFehler('Bitte einen Kunden wählen'); return }
     if (zeilen.length === 0) { setFehler('Bitte mindestens eine Position erfassen'); return }
     const positionen: AngebotPosition[] = []
     for (const [i, z] of zeilen.entries()) {
@@ -120,10 +131,11 @@ function Formular({ art, auftrag, onClose, onFertig }: {
   return (
     <>
       <Modal open={!serial} onClose={schliessen} closeOnBackdrop={false} size="lg"
-             title={auftrag ? `Auftrag ${formatBelegnummer('auftrag', auftrag.nummer)} ändern` : TITEL[art]}>
+             title={auftrag ? `Auftrag ${formatBelegnummer('auftrag', auftrag.nummer)} ändern`
+               : angebot ? `Angebot ${formatBelegnummer('angebot', angebot.nummer)} bearbeiten` : TITEL[art]}>
         {laedt ? <p className="py-6 text-center text-sm text-ink-subtle">Wird geladen…</p> : (
           <div className="space-y-4">
-            <Field label="Kunde" required>
+            <Field label="Kunde" required={!ohneKunde}>
               <KundePicker value={kunde} onChange={kundeWaehlen} />
             </Field>
             {preisHinweis && (
@@ -145,7 +157,7 @@ function Formular({ art, auftrag, onClose, onFertig }: {
             {fehler && <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{fehler}</p>}
             <div className="flex justify-end gap-2 border-t border-line pt-4">
               <Button variant="secondary" onClick={schliessen}>Abbrechen</Button>
-              <Button loading={speichern.isPending} onClick={weiter}>{auftrag ? 'Speichern' : 'Anlegen'}</Button>
+              <Button loading={speichern.isPending} onClick={weiter}>{bestand ? 'Speichern' : 'Anlegen'}</Button>
             </div>
           </div>
         )}

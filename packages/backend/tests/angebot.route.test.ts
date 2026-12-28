@@ -19,23 +19,20 @@ function makeResult(data: unknown[]) {
                 Promise.resolve(data).then(ok, err)
   r.limit   = () => r
   r.orderBy = () => r
+  r.for     = () => r
   return r
 }
 
 interface DbQueues {
   selects?: unknown[][]
   inserts?: unknown[][]
-  updates?: unknown[][]
 }
 
-function mockDb({ selects = [], inserts = [], updates = [] }: DbQueues = {}): Db {
-  let si = 0, ii = 0, ui = 0
-  return {
-    select: () => ({
-      from: () => ({
-        where: () => makeResult(selects[si++] ?? []),
-      }),
-    }),
+function mockDb({ selects = [], inserts = [] }: DbQueues = {}): Db {
+  let si = 0, ii = 0
+  const from = { leftJoin: () => from, where: () => makeResult(selects[si++] ?? []) }
+  const db = {
+    select: () => ({ from: () => from }),
     insert: () => ({
       values: () => ({
         returning: () => Promise.resolve(inserts[ii++] ?? []),
@@ -43,12 +40,12 @@ function mockDb({ selects = [], inserts = [], updates = [] }: DbQueues = {}): Db
     }),
     update: () => ({
       set: () => ({
-        where: () => ({
-          returning: () => Promise.resolve(updates[ui++] ?? []),
-        }),
+        where: () => Promise.resolve(),
       }),
     }),
-  } as unknown as Db
+    transaction: (fn: (tx: unknown) => unknown) => fn(db),
+  }
+  return db as unknown as Db
 }
 
 const angRow = (overrides: Record<string, unknown> = {}) => ({
@@ -213,7 +210,7 @@ describe('POST /api/angebote', () => {
 describe('PATCH /api/angebote/:id', () => {
   it('200 ändert Status', async () => {
     const updated = angRow({ status: 'angenommen' })
-    const srv = await buildTestServer(mockDb({ updates: [[updated]] }))
+    const srv = await buildTestServer(mockDb({ selects: [[{ id: ANG_ID }], [updated]] }))
     const res = await srv.fastify.inject({
       method:  'PATCH',
       url:     `/api/angebote/${ANG_ID}`,
@@ -226,7 +223,7 @@ describe('PATCH /api/angebote/:id', () => {
   })
 
   it('404 wenn nicht gefunden', async () => {
-    const srv = await buildTestServer(mockDb({ updates: [[]] }))
+    const srv = await buildTestServer(mockDb({ selects: [[]] }))
     const res = await srv.fastify.inject({
       method:  'PATCH',
       url:     `/api/angebote/${ANG_ID}`,

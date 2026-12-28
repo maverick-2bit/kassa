@@ -219,6 +219,38 @@ describe('Auftragskette (Integration, echtes PostgreSQL)', () => {
     const a = await ok<{ nummer: number }>('POST', '/angebote', { kasseId, positionen: [kabel(1)] })
     expect(a.nummer).toBe(1)
   })
+
+  it('ändert ein Angebot, solange kein Auftrag oder Lieferschein daraus entstanden ist', async () => {
+    await ok('PATCH', '/mandanten/stammdaten', { auftragNettoPreise: true, belegnummernFormat: 'jahr' })
+    type A = { id: string; nummer: number; gesamtbetragCent: number; status: string; gueltigBis?: string; notiz?: string; kunde?: { id: string }; positionen: unknown[]; auftrag?: { id: string; nummer: number } }
+    const a = await ok<A>('POST', '/angebote', { kasseId, kundeId, positionen: [kabel(1)], gueltigBis: '2030-01-31', notiz: 'alt' })
+    const anderer = (await ok<{ id: string }>('POST', '/kunden', { firma: 'Anderer Kunde' })).id
+    // 1 × 199,90 + 2 × 3,33 − 25 % = 199,90 + 5,00 = 204,90 (auf den Cent) → + 20 % = 245,88
+    const neu = await ok<A>('PATCH', `/angebote/${a.id}`, { kundeId: anderer, positionen: [drucker(1), kabel(2)], gueltigBis: null, notiz: null })
+    expect(neu).toMatchObject({ nummer: a.nummer, gesamtbetragCent: 24588, kunde: { id: anderer } })
+    expect(neu.positionen).toHaveLength(2)
+    expect(neu).not.toHaveProperty('gueltigBis')
+    expect(neu).not.toHaveProperty('notiz')
+    expect((await ruf('PATCH', `/angebote/${a.id}`, { positionen: [] })).statusCode).toBe(400)
+    expect((await ruf('PATCH', `/angebote/${a.id}`, { kundeId: a.id })).statusCode).toBe(404)
+
+    // Mit Auftrag gesperrt (Status geht weiter), nach dessen Storno wieder frei
+    const auftrag = await ok<AuftragResponse>('POST', '/kundenauftraege', { angebotId: a.id })
+    const gesperrt = await ruf('PATCH', `/angebote/${a.id}`, { positionen: [kabel(1)] })
+    expect(gesperrt.statusCode).toBe(409)
+    expect(gesperrt.json().fehler).toContain('Auftrag')
+    expect((await ok<A[]>('GET', '/angebote')).find(x => x.id === a.id)!.auftrag).toEqual({ id: auftrag.id, nummer: auftrag.nummer })
+    await ok('PATCH', `/angebote/${a.id}`, { status: 'offen' })
+    await ok('PATCH', `/kundenauftraege/${auftrag.id}`, { status: 'storniert' })
+    expect(await ok<A>('PATCH', `/angebote/${a.id}`, { positionen: [kabel(4)] })).not.toHaveProperty('auftrag')
+
+    // Lieferschein direkt aus dem Angebot: liefert den geänderten Inhalt und sperrt ebenso
+    const ls = await ok<LiferscheinResponse>('POST', '/lieferscheine', { angebotId: a.id })
+    expect(ls.positionen).toMatchObject([{ menge: 4 }])
+    expect((await ruf('PATCH', `/angebote/${a.id}`, { positionen: [kabel(1)] })).statusCode).toBe(409)
+    await ok('POST', `/lieferscheine/${ls.id}/stornieren`)
+    await ok('PATCH', `/angebote/${a.id}`, { positionen: [kabel(1)] })
+  })
 })
 
 describe('Belegnummer aus der Suche lesen', () => {

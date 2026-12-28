@@ -162,7 +162,7 @@ interface Quelle {
 async function ladeQuelle(tx: DbOrTx, mandantId: string, input: LiferscheinInput): Promise<Quelle> {
   if (input.angebotId) {
     const [a] = await tx.select().from(angebote)
-      .where(and(eq(angebote.id, input.angebotId), eq(angebote.mandantId, mandantId))).limit(1)
+      .where(and(eq(angebote.id, input.angebotId), eq(angebote.mandantId, mandantId))).for('update').limit(1)
     if (!a) throw new LiferscheinError(404, 'Angebot nicht gefunden')
     // Gibt es schon einen Auftrag, muss die Lieferung dort laufen — sonst stimmt sein Lieferstand nicht
     const [auftrag] = await tx.select({ nummer: kundenauftraege.nummer }).from(kundenauftraege)

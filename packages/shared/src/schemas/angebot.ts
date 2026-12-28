@@ -70,17 +70,22 @@ export const AngebotResponseSchema = z.object({
   gesamtbetragCent: z.number().int(),
   notiz:            z.string().optional(),
   kunde:            KundeSnapshotSchema.optional(),
+  /** Aus dem Angebot entstandener (nicht stornierter) Auftrag; geändert wird dann dort */
+  auftrag:          z.object({ id: z.string().guid(), nummer: z.number().int() }).optional(),
   createdAt:        z.string(),
 })
 export type AngebotResponse = z.infer<typeof AngebotResponseSchema>
 
 // ---------------------------------------------------------------------------
-// Update (Status-Änderung)
+// Update (Status; Inhalt nur, solange nichts daraus entstanden ist)
 // ---------------------------------------------------------------------------
 
 export const AngebotUpdateSchema = z.object({
   status:     AngebotStatusSchema.optional(),
-  gueltigBis: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  notiz:      z.string().trim().max(2000).optional(),
+  kundeId:    z.string().guid().optional(),
+  positionen: z.array(AngebotPositionSchema).min(1, 'Mindestens eine Position erforderlich').optional(),
+  /** null = ohne Ablaufdatum */
+  gueltigBis: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  notiz:      z.string().trim().max(2000).nullable().optional(),
 })
 export type AngebotUpdate = z.infer<typeof AngebotUpdateSchema>

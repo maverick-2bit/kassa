@@ -168,6 +168,41 @@ test('Auftrag, Teillieferung mit Seriennummer, Rechnung und Suche', async ({ pag
     await dialog.getByRole('button', { name: 'Lieferschein stornieren' }).click()
     await expect(dialog).toHaveCount(0)
     await expect(page.locator('tr', { hasText: firma }).first()).toContainText('Storniert')
+
+    // Bestehendes Angebot bearbeiten: Menge ändern, Artikel dazu, Position weg
+    await page.goto('/angebote')
+    await page.getByRole('button', { name: '+ Neues Angebot' }).click()
+    await dialog.getByPlaceholder('Kunde suchen…').fill(firma)
+    await dialog.getByRole('button', { name: new RegExp(firma) }).click()
+    for (const [i, bez] of ['Montage', 'Anfahrt'].entries()) {
+      await dialog.getByRole('button', { name: '+ Freie Position' }).click()
+      await dialog.getByLabel(`Bezeichnung Position ${i + 1}`).fill(bez)
+      await dialog.getByLabel(`Preis Position ${i + 1}`).fill('50')
+    }
+    await dialog.getByRole('button', { name: 'Anlegen' }).click()
+    await expect(dialog.getByText('120,00')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Bearbeiten' }).click()
+    await expect(dialog.getByText(/^Angebot \S+ bearbeiten$/)).toBeVisible()
+    await dialog.getByLabel('Menge Position 1').fill('3')
+    await dialog.getByTestId('position').nth(1).getByRole('button', { name: 'Entfernen' }).click()
+    await dialog.getByLabel('Artikel suchen').fill(marke)
+    await dialog.getByRole('button', { name: new RegExp(`Bondrucker ${marke}`) }).click()
+    await page.screenshot({ path: 'test-results/angebot-bearbeiten.png' })
+    await dialog.getByRole('button', { name: 'Speichern' }).click()
+    // (3 × 50 + 200) × 1,2
+    await expect(dialog.getByText('420,00')).toBeVisible()
+    await expect(dialog.getByText('Anfahrt')).toHaveCount(0)
+    await page.screenshot({ path: 'test-results/angebot-detail.png' })
+
+    // Mit Auftrag ist das Angebot gesperrt und führt zum Auftrag
+    await dialog.getByRole('button', { name: '→ Auftrag anlegen' }).click()
+    await expect(dialog.getByText('Auftragssumme inkl. MwSt')).toBeVisible()
+    await page.goto('/angebote')
+    await page.locator('tr', { hasText: firma }).first().click()
+    await expect(dialog.getByText('Änderungen machst du im Auftrag')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Bearbeiten' })).toHaveCount(0)
+    await dialog.getByRole('button', { name: /Auftrag \S+ öffnen/ }).click()
+    await expect(dialog.getByText('Auftragssumme inkl. MwSt')).toBeVisible()
   } finally {
     // Andere Specs erwarten die Standardwerte
     await request.patch('/api/mandanten/stammdaten', { headers, data: { auftragNettoPreise: false, belegnummernFormat: 'laufend', rechnungLogo: null, rechnungSchlusstext: null } })

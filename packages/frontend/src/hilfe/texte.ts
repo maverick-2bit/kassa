@@ -160,6 +160,7 @@ export const HILFE_THEMEN: HilfeThema[] = [
       'Ein Angebot erstellst du mit „Neues Angebot“ oder an der Kasse im Angebot-Modus. Mit „Auftrag anlegen“ wird daraus ein Auftrag; unter „Aufträge“ kannst du einen Auftrag oder einen direkten Lieferschein auch ohne Angebot erfassen.',
       'Im Auftrag gibst du je Position die Liefermenge ein und erstellst den Lieferschein, auch in Teillieferungen. Führt ein Artikel Seriennummern, tippst oder scannst du sie dabei ein. Der Lieferschein bucht die Ware vom Lager ab, ein Storno bucht sie zurück.',
       'Aus offenen Lieferscheinen entsteht mit „Rechnung erstellen“ die Rechnung.',
+      'Ein Angebot änderst du mit „Bearbeiten“: Artikel hinzufügen, Mengen, Preise, Rabatt, Kunde. Das geht, solange daraus kein Auftrag oder Lieferschein geworden ist; danach änderst du den Auftrag, bis zur ersten Lieferung.',
       'Hier siehst du die Angebote, kannst den Status ändern, „Gültig bis" prüfen und ein Angebot in einen Lieferschein übernehmen.',
       'Unter „Auftragsbelege" (früher „Beleg-Archiv") suchst du alle Belege nach Nummer, Kunde oder Seriennummer. Die Kassenbelege (Bons) stehen unter „Auswertung → Belege".',
       'Eine Rechnung stornierst du unter „Auftragsbelege" (Reiter „Rechnungen" → Rechnung öffnen → „Rechnung stornieren"). Sie bleibt mit ihrer Nummer als „storniert" erhalten, ihre Lieferscheine sind wieder offen und lassen sich neu verrechnen. Ist schon eine Zahlung erfasst, geht das erst, nachdem du die Zahlung geklärt hast.',

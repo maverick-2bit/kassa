@@ -1,5 +1,5 @@
-import { and, desc, eq } from 'drizzle-orm'
-import { belegsumme } from '@kassa/shared'
+import { and, desc, eq, getTableColumns, ne } from 'drizzle-orm'
+import { belegsumme, formatBelegnummer } from '@kassa/shared'
 import type {
   AngebotInput,
   AngebotResponse,
@@ -8,8 +8,9 @@ import type {
   KundeSnapshot,
 } from '@kassa/shared'
 import type { Db } from '../db/client.js'
-import { angebote, kassen, kunden } from '../db/schema.js'
+import { angebote, kassen, kundenauftraege, lieferscheine } from '../db/schema.js'
 import { bereitePositionenVor, ladeBelegvorgaben, naechsteBelegnummer } from './auftragsbeleg.service.js'
+import type { DbOrTx } from './bestandteil.service.js'
 import { erstelleKunde, ladeKundeSnapshot } from './kunde.service.js'
 
 export class AngebotError extends Error {
@@ -24,7 +25,7 @@ export class AngebotError extends Error {
 
 type AngebotRow = typeof angebote.$inferSelect
 
-function toDto(row: AngebotRow): AngebotResponse {
+function toDto(row: AngebotRow & { auftragId?: string | null; auftragNummer?: number | null }): AngebotResponse {
   return {
     id:               row.id,
     nummer:           row.nummer,
@@ -35,6 +36,7 @@ function toDto(row: AngebotRow): AngebotResponse {
     ...(row.gueltigBis   && { gueltigBis: row.gueltigBis }),
     ...(row.notiz        && { notiz:      row.notiz }),
     ...(row.kundeSnapshot != null ? { kunde: row.kundeSnapshot as KundeSnapshot } : {}),
+    ...(row.auftragId && row.auftragNummer != null ? { auftrag: { id: row.auftragId, nummer: row.auftragNummer } } : {}),
     createdAt:        row.createdAt.toISOString(),
   }
 }
@@ -42,6 +44,14 @@ function toDto(row: AngebotRow): AngebotResponse {
 // ---------------------------------------------------------------------------
 // CRUD
 // ---------------------------------------------------------------------------
+
+/** Angebot samt dem Auftrag, der daraus entstanden ist (höchstens einer ist nicht storniert) */
+function mitAuftrag(db: DbOrTx) {
+  return db
+    .select({ ...getTableColumns(angebote), auftragId: kundenauftraege.id, auftragNummer: kundenauftraege.nummer })
+    .from(angebote)
+    .leftJoin(kundenauftraege, and(eq(kundenauftraege.angebotId, angebote.id), ne(kundenauftraege.status, 'storniert')))
+}
 
 export async function listeAngebote(
   db:        Db,
@@ -51,9 +61,7 @@ export async function listeAngebote(
   const conditions = [eq(angebote.mandantId, mandantId)]
   if (opts.status) conditions.push(eq(angebote.status, opts.status))
 
-  const rows = await db
-    .select()
-    .from(angebote)
+  const rows = await mitAuftrag(db)
     .where(and(...conditions))
     .orderBy(desc(angebote.createdAt))
     .limit(opts.limit ?? 100)
@@ -62,13 +70,11 @@ export async function listeAngebote(
 }
 
 export async function holeAngebot(
-  db:        Db,
+  db:        DbOrTx,
   id:        string,
   mandantId: string,
 ): Promise<AngebotResponse> {
-  const [row] = await db
-    .select()
-    .from(angebote)
+  const [row] = await mitAuftrag(db)
     .where(and(eq(angebote.id, id), eq(angebote.mandantId, mandantId)))
     .limit(1)
   if (!row) throw new AngebotError(404, 'Angebot nicht gefunden')
@@ -127,23 +133,50 @@ export async function erstelleAngebot(
   return toDto(row)
 }
 
+/**
+ * Status, Gültigkeit und Bemerkung gehen immer; Kunde und Positionen nur, solange aus dem Angebot weder ein Auftrag
+ * noch ein Lieferschein entstanden ist — sonst passten die Belege nicht mehr zusammen.
+ */
 export async function aktualisiereAngebot(
   db:        Db,
   id:        string,
   mandantId: string,
   input:     AngebotUpdate,
 ): Promise<AngebotResponse> {
-  const [row] = await db
-    .update(angebote)
-    .set({
+  return db.transaction(async (tx) => {
+    // Sperren: Während der Änderung darf daraus kein Auftrag oder Lieferschein mit altem Inhalt entstehen
+    const [da] = await tx.select({ id: angebote.id }).from(angebote)
+      .where(and(eq(angebote.id, id), eq(angebote.mandantId, mandantId))).for('update').limit(1)
+    if (!da) throw new AngebotError(404, 'Angebot nicht gefunden')
+
+    if (input.positionen || input.kundeId) {
+      const { auftrag } = await holeAngebot(tx, id, mandantId)
+      if (auftrag) {
+        throw new AngebotError(409, `Aus diesem Angebot ist Auftrag ${formatBelegnummer('auftrag', auftrag.nummer)} geworden. Bitte den Auftrag ändern`)
+      }
+      const [ls] = await tx.select({ nummer: lieferscheine.nummer }).from(lieferscheine)
+        .where(and(eq(lieferscheine.angebotId, id), ne(lieferscheine.status, 'storniert'))).limit(1)
+      if (ls) {
+        throw new AngebotError(409, `Zu diesem Angebot gibt es schon Lieferschein ${formatBelegnummer('lieferschein', ls.nummer)}. Positionen und Kunde lassen sich nicht mehr ändern`)
+      }
+    }
+    const positionen = input.positionen
+      ? await bereitePositionenVor(tx, mandantId, input.positionen, (await ladeBelegvorgaben(tx, mandantId)).netto)
+      : undefined
+    let kunde: KundeSnapshot | undefined
+    if (input.kundeId) {
+      try { kunde = await ladeKundeSnapshot(tx as unknown as Db, input.kundeId, mandantId) }
+      catch { throw new AngebotError(404, 'Kunde nicht gefunden') }
+    }
+
+    await tx.update(angebote).set({
+      ...(positionen && { positionen, gesamtbetragCent: belegsumme(positionen) }),
+      ...(kunde      && { kundeId: input.kundeId!, kundeSnapshot: kunde }),
       ...(input.status     !== undefined && { status:     input.status }),
       ...(input.gueltigBis !== undefined && { gueltigBis: input.gueltigBis }),
       ...(input.notiz      !== undefined && { notiz:      input.notiz || null }),
       updatedAt: new Date(),
-    })
-    .where(and(eq(angebote.id, id), eq(angebote.mandantId, mandantId)))
-    .returning()
-
-  if (!row) throw new AngebotError(404, 'Angebot nicht gefunden')
-  return toDto(row)
+    }).where(eq(angebote.id, id))
+    return holeAngebot(tx, id, mandantId)
+  })
 }
