@@ -224,6 +224,7 @@ export async function fuehreSetupDurch(
     kasseId:                         result.kasseId,
     startbelegNummer:                startbeleg.belegNummer,
     startbelegMaschinenlesbareCode:  startbeleg.maschinenlesbareCode,
+    fonRegistriert:                  ergebnis.fonRegistriert,
     ...(ergebnis.pruefwert && { pruefwert: ergebnis.pruefwert }),
     schritte:                        schritteDto,
   }

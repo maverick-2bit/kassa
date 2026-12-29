@@ -18,6 +18,7 @@
  * Transaktion.
  */
 
+import QRCode from 'qrcode'
 import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm'
 import {
   TICKETSHOP_RESERVIERUNG_MINUTEN,
@@ -680,10 +681,8 @@ export async function holeBestellRechnungHtml(deps: TicketShopDeps, id: string):
   const beleg = await holeBeleg(deps.db, b.belegId, b.mandantId)
   const m = await ladeShopMandant(deps.db, b.mandantId)
   if (!beleg || !m) return null
-  // Ohne das automatische Drucken der Kassen-Vorlage: der Käufer öffnet die
-  // Rechnung meist am Handy und speichert sie selbst (Drucken/Teilen im Browser).
-  return generiereRechnungHtml(beleg, { firmenname: m.firmenname, uid: m.uid })
-    .replace(/<script>window\.onload = \(\) => window\.print\(\)<\/script>/, '')
+  return generiereRechnungHtml(beleg, { firmenname: m.firmenname, uid: m.uid },
+    code => QRCode.create(code, { errorCorrectionLevel: 'M' }).modules)
 }
 
 /**

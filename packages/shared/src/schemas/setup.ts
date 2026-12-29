@@ -150,6 +150,8 @@ export const SetupResponseSchema = z.object({
   kasseId:     z.string().guid().optional(),
   startbelegNummer: z.number().int().optional(),
   startbelegMaschinenlesbareCode: z.string().optional(),
+  /** false = provisorische Kasse, die Meldung an FinanzOnline ist noch nachzutragen */
+  fonRegistriert: z.boolean().optional(),
   pruefwert:   z.string().optional(),
   schritte:    z.array(EinrichtungsSchrittSchema),
   fehler:      z.string().optional(),

@@ -203,6 +203,8 @@ test.describe.serial('Betreiber der Installation', () => {
     await page.getByRole('button', { name: 'Kasse einrichten' }).click()
 
     await expect(page.getByRole('heading', { name: 'Kasse erfolgreich eingerichtet' })).toBeVisible({ timeout: 30_000 })
+    // Ohne FinanzOnline-Zugangsdaten angelegt: das muss auch dastehen
+    await expect(page.getByText(/noch nicht bei FinanzOnline gemeldet/)).toBeVisible()
     await expect(page.getByRole('button', { name: /Am neuen Mandanten anmelden/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /Zur Kasse/ })).toHaveCount(0)
 

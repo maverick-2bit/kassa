@@ -23,7 +23,8 @@ import {
   einzelpreis,
   istNettobeleg,
 } from '@kassa/shared'
-import { angebotBrief, auftragBrief, istBrief, lieferscheinBrief, rechnungBrief } from './beleg-brief'
+import { angebotBrief, auftragBrief, istBrief, lieferscheinBrief, qrRaster, rechnungBrief } from './beleg-brief'
+import { oeffneDruckfenster } from './druckfenster'
 import { MASSE, SN_ZEILENHOEHE, paginiere, positionsHoehe, seriennummernText, type SeitenZeile } from './sammelrechnung-seiten'
 
 type MandantInfo = RechnungMandantInfo
@@ -36,14 +37,8 @@ export { generiereRechnungHtml }
 // ---------------------------------------------------------------------------
 
 export function druckeRechnung(beleg: BelegResponse, mandant: MandantInfo): void {
-  const html = generiereRechnungHtml(beleg, mandant)
-  const win  = window.open('', '_blank', 'width=900,height=1200')
-  if (!win) {
-    alert('Bitte Pop-ups für diese Seite erlauben, um die Rechnung zu öffnen.')
-    return
-  }
-  win.document.write(html)
-  win.document.close()
+  const html = generiereRechnungHtml(beleg, mandant, qrRaster)
+  oeffneDruckfenster(html)
 }
 
 // ---------------------------------------------------------------------------
@@ -204,28 +199,18 @@ export function generiereAngebotHtml(angebot: AngebotResponse, mandant: MandantI
   </div>
 
 </div>
-<script>window.onload = () => window.print()</script>
 </body>
 </html>`
 }
 
 /** Auftragsbestätigung (immer als Geschäftsbrief) */
 export function druckeAuftrag(auftrag: AuftragResponse, mandant: MandantInfo): void {
-  const win = window.open('', '_blank', 'width=900,height=1200')
-  if (!win) { alert('Bitte Pop-ups für diese Seite erlauben.'); return }
-  win.document.write(auftragBrief(auftrag, mandant))
-  win.document.close()
+  oeffneDruckfenster(auftragBrief(auftrag, mandant))
 }
 
 export function druckeAngebot(angebot: AngebotResponse, mandant: MandantInfo): void {
   const html = generiereAngebotHtml(angebot, mandant)
-  const win  = window.open('', '_blank', 'width=900,height=1200')
-  if (!win) {
-    alert('Bitte Pop-ups für diese Seite erlauben.')
-    return
-  }
-  win.document.write(html)
-  win.document.close()
+  oeffneDruckfenster(html)
 }
 
 // ---------------------------------------------------------------------------
@@ -357,17 +342,13 @@ export function generiereLiferscheinHtml(ls: LiferscheinResponse, mandant: Manda
     <div style="text-align:right;font-size:7pt;color:#bbb">Lieferschein – enthält keine Preisangaben</div>
   </div>
 </div>
-<script>window.onload = () => window.print()</script>
 </body>
 </html>`
 }
 
 export function druckeLiferschein(ls: LiferscheinResponse, mandant: MandantInfo): void {
   const html = generiereLiferscheinHtml(ls, mandant)
-  const win  = window.open('', '_blank', 'width=900,height=1200')
-  if (!win) { alert('Bitte Pop-ups für diese Seite erlauben.'); return }
-  win.document.write(html)
-  win.document.close()
+  oeffneDruckfenster(html)
 }
 
 // ---------------------------------------------------------------------------
@@ -709,7 +690,6 @@ ${generiereBaseCss()}
 <body>
 <div class="seiten">${seitenHtml}
 </div>
-<script>window.onload = () => window.print()</script>
 </body>
 </html>`
 }
@@ -739,20 +719,14 @@ export function druckeSammelrechnungAuftraege(auftraege: SammelrechnungDruckauft
   const erste  = seiten[0]!
   const kopf   = erste.slice(0, erste.indexOf('<body>') + '<body>'.length)
   const inhalt = seiten.map(h =>
-    `<div style="break-after:page">${h.slice(h.indexOf('<body>') + '<body>'.length, h.lastIndexOf('<script>window.onload'))}</div>`,
+    `<div style="break-after:page">${h.slice(h.indexOf('<body>') + '<body>'.length, h.lastIndexOf('</body>'))}</div>`,
   ).join('\n')
-  const win = window.open('', '_blank', 'width=900,height=1200')
-  if (!win) { alert('Bitte Pop-ups für diese Seite erlauben.'); return }
-  win.document.write(`${kopf}\n${inhalt}\n<script>window.onload = () => window.print()</script>\n</body>\n</html>`)
-  win.document.close()
+  oeffneDruckfenster(`${kopf}\n${inhalt}\n</body>\n</html>`)
 }
 
 export function druckeSammelrechnung(sr: SammelrechnungResponse, mandant: MandantInfo): void {
   const html = generiereSammelrechnungHtml(sr, mandant)
-  const win  = window.open('', '_blank', 'width=900,height=1200')
-  if (!win) { alert('Bitte Pop-ups für diese Seite erlauben.'); return }
-  win.document.write(html)
-  win.document.close()
+  oeffneDruckfenster(html)
 }
 
 // ---------------------------------------------------------------------------
@@ -860,10 +834,7 @@ body { font-family: Arial, Helvetica, sans-serif; }
 
 export function druckeGutschein(gs: GutscheinResponse, mandant: MandantInfo): void {
   const html = generiereGutscheinHtml(gs, mandant)
-  const win  = window.open('', '_blank', 'width=600,height=800')
-  if (!win) { alert('Bitte Pop-ups für diese Seite erlauben.'); return }
-  win.document.write(html)
-  win.document.close()
+  oeffneDruckfenster(html, 'width=600,height=800')
 }
 
 // ---------------------------------------------------------------------------
@@ -902,7 +873,7 @@ export function druckeInventur(inv: InventurDruckDaten, mandant: MandantInfo): v
     th,td{padding:.35rem .5rem;border-bottom:1px solid #ddd;text-align:left} .r{text-align:right}
     thead th{background:#f5f5f5;text-transform:uppercase;font-size:.7rem;color:#555}
     @media print{ body{margin:0} }
-  </style></head><body onload="print()">
+  </style></head><body>
   <h1>Inventur-Protokoll — ${inv.bezeichnung}${inv.status === 'offen' ? ' (Zwischenstand)' : ''}</h1>
   <p class="sub">${mandant.firmenname} · ${datum} · erfasst von ${inv.erstelltVon}</p>
   <table><thead><tr><th>Artikel</th><th class="r">Soll</th><th class="r">Ist</th><th class="r">Differenz</th><th class="r">EK netto</th><th class="r">Warenwert</th></tr></thead>
@@ -910,10 +881,7 @@ export function druckeInventur(inv: InventurDruckDaten, mandant: MandantInfo): v
   <tfoot><tr><td colspan="5"><b>Warenwert netto zum Einkaufspreis</b></td><td class="r"><b>${summe(p => p.istMenge)}</b></td></tr>
   <tr><td colspan="5">Wert der Differenzen</td><td class="r">${summe(p => p.differenz)}</td></tr></tfoot></table>
   </body></html>`
-  const win = window.open('', '_blank', 'width=900,height=1200')
-  if (!win) { alert('Bitte Pop-ups für diese Seite erlauben.'); return }
-  win.document.write(html)
-  win.document.close()
+  oeffneDruckfenster(html)
 }
 
 export interface WareneingangDruckDaten {
@@ -933,14 +901,11 @@ export function druckeWareneingang(we: WareneingangDruckDaten, mandant: MandantI
     th,td{padding:.35rem .5rem;border-bottom:1px solid #ddd;text-align:left} .r{text-align:right}
     thead th{background:#f5f5f5;text-transform:uppercase;font-size:.7rem;color:#555}
     @media print{ body{margin:0} }
-  </style></head><body onload="print()">
+  </style></head><body>
   <h1>Wareneingang${we.lieferant ? ' — ' + we.lieferant : ''}</h1>
   <p class="sub">${mandant.firmenname} · ${datum}</p>
   <table><thead><tr><th>Artikel</th><th class="r">Menge</th></tr></thead>
   <tbody>${zeilen}</tbody></table>
   </body></html>`
-  const win = window.open('', '_blank', 'width=900,height=1200')
-  if (!win) { alert('Bitte Pop-ups für diese Seite erlauben.'); return }
-  win.document.write(html)
-  win.document.close()
+  oeffneDruckfenster(html)
 }

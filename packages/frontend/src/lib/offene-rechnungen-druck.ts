@@ -2,6 +2,7 @@
 
 import type { OffenerPostenResponse } from '@kassa/shared'
 import { centZuEuro, esc, formatBelegnummer, formatDatumDe } from '@kassa/shared'
+import { oeffneDruckfenster } from './druckfenster'
 
 export const postenBeleg = (op: OffenerPostenResponse): string =>
   op.sammelrechnungNummer !== undefined ? formatBelegnummer('rechnung', op.sammelrechnungNummer)
@@ -30,7 +31,7 @@ export function offeneRechnungenHtml(posten: OffenerPostenResponse[], firmenname
     thead th{background:#f5f5f5;font-size:.7rem;color:#555} tr{break-inside:avoid}
     .spaet{color:#b91c1c;font-weight:bold} tfoot td{border-bottom:0;font-weight:bold}
     @media print{body{margin:0}}
-  </style></head><body onload="print()">
+  </style></head><body>
   <h1>Offene Rechnungen</h1>
   <p class="sub">${esc(firmenname)} · Stand ${formatDatumDe(heute)} · ${liste.length} offen</p>
   <table><thead><tr><th>Rechnung</th><th>Datum</th><th>Kunde</th><th>Zahlbar bis</th><th class="r">Betrag</th><th class="r">Bezahlt</th><th class="r">Offen</th></tr></thead>
@@ -41,8 +42,5 @@ export function offeneRechnungenHtml(posten: OffenerPostenResponse[], firmenname
 }
 
 export function druckeOffeneRechnungen(posten: OffenerPostenResponse[], firmenname: string, heute: string): void {
-  const win = window.open('', '_blank', 'width=900,height=1200')
-  if (!win) { alert('Bitte Pop-ups für diese Seite erlauben.'); return }
-  win.document.write(offeneRechnungenHtml(posten, firmenname, heute))
-  win.document.close()
+  oeffneDruckfenster(offeneRechnungenHtml(posten, firmenname, heute))
 }

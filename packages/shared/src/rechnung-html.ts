@@ -8,6 +8,7 @@ import { einzelbetrag, runde } from './auftragsbeleg.js'
 import type { AngebotPosition } from './schemas/angebot.js'
 import { MWST_PROZENT_SATZ } from './schemas/artikel.js'
 import type { BelegResponse } from './schemas/beleg.js'
+import { qrRasterSvg, type QrRaster } from './qr-svg.js'
 
 export interface RechnungMandantInfo {
   firmenname: string
@@ -310,14 +311,18 @@ export function generiereBaseCss(): string {
     display: flex;
     justify-content: space-between;
     gap: 5mm;
+    break-inside: avoid;
   }
   .rksv-code {
     font-family: 'Courier New', monospace;
     font-size: 7pt;
     word-break: break-all;
-    max-width: 140mm;
+    max-width: 120mm;
+    margin-top: 2mm;
     color: #aaa;
   }
+  /* 3 mm Rand: der QR-Code braucht rundum weiße Fläche, sonst lesen ihn manche Geräte nicht */
+  .rksv-qr { flex: none; padding: 3mm; background: #fff; }
   @media print {
     body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .seite { padding: 0; max-width: 100%; }
@@ -329,7 +334,10 @@ export function generiereBaseCss(): string {
 // Rechnung (RKSV-Beleg) als A4-HTML
 // ---------------------------------------------------------------------------
 
-export function generiereRechnungHtml(beleg: BelegResponse, mandant: RechnungMandantInfo): string {
+/** `qrRaster` erzeugt den QR-Code (Paket `qrcode` der jeweiligen App) — Pflicht auf jedem signierten Beleg */
+export function generiereRechnungHtml(
+  beleg: BelegResponse, mandant: RechnungMandantInfo, qrRaster: (inhalt: string) => QrRaster,
+): string {
   const steuer    = berechneSteueraufteilung(beleg)
   const gesamtNetto = steuer.reduce((s, z) => s + z.nettoCent, 0)
   const gesamtUst   = steuer.reduce((s, z) => s + z.ustCent,   0)
@@ -470,14 +478,12 @@ export function generiereRechnungHtml(beleg: BelegResponse, mandant: RechnungMan
     <div>
       Dieser Beleg wurde gemäß RKSV elektronisch signiert.<br>
       Belegtyp: ${esc(beleg.belegTyp)} | Zertifikat-SN: ${esc(beleg.zertifikatSn)}
+      <div class="rksv-code" title="RKSV-Maschinencode">${esc(beleg.maschinenlesbareCode)}</div>
     </div>
-    <div class="rksv-code" title="RKSV-Maschinencode">
-      ${esc(beleg.maschinenlesbareCode)}
-    </div>
+    <div class="rksv-qr">${qrRasterSvg(qrRaster(beleg.maschinenlesbareCode), 35, 'RKSV-QR-Code')}</div>
   </div>
 
 </div>
-<script>window.onload = () => window.print()</script>
 </body>
 </html>`
 }

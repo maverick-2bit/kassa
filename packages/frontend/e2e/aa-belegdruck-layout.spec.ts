@@ -3,6 +3,7 @@ import {
   generiereAngebotHtml,
   generiereSammelrechnungHtml,
 } from '../src/lib/rechnung'
+import { qrRaster } from '../src/lib/beleg-brief'
 import { generiereRechnungHtml } from '@kassa/shared'
 
 /**
@@ -54,7 +55,7 @@ const sammelrechnung = {
 
 const beleg = {
   belegNummer: 42, belegDatum: new Date().toISOString(), belegTyp: 'Barzahlungsbeleg',
-  positionen, summeBarCent: GESAMT, summeKarteCent: 0, summeSonstigeCent: 0,
+  positionen, summeBarCent: GESAMT, summeKarteCent: 0, summeSonstigeCent: 0, maschinenlesbareCode: '_R1-AT0_TEST',
   betraege: { normal: 1050, ermaessigt1: 2300, ermaessigt2: 0, null: 0, besonders: 0 },
 } as any
 /* eslint-enable @typescript-eslint/no-explicit-any */
@@ -64,7 +65,7 @@ const beleg = {
 const FAELLE: Array<[string, string]> = [
   ['Angebot',        generiereAngebotHtml(angebot, mandant)],
   ['Sammelrechnung', generiereSammelrechnungHtml(sammelrechnung, mandant)],
-  ['Rechnung',       generiereRechnungHtml(beleg, mandant)],
+  ['Rechnung',       generiereRechnungHtml(beleg, mandant, qrRaster)],
 ]
 
 for (const [name, html] of FAELLE) {

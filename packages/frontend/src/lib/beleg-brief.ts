@@ -7,10 +7,10 @@
  */
 
 import QRCode from 'qrcode'
-import type { AngebotPosition, AngebotResponse, AuftragResponse, LiferscheinResponse, RechnungMandantInfo, SammelrechnungResponse } from '@kassa/shared'
+import type { AngebotPosition, AngebotResponse, AuftragResponse, LiferscheinResponse, QrRaster, RechnungMandantInfo, SammelrechnungResponse } from '@kassa/shared'
 import {
   belegsumme, berechneSteueraufteilungVonPositionen, centZuEuro, einzelbetrag, einzelpreis, esc, formatBelegnummer, formatDatumDe,
-  formatiereIban, formatMenge, formatMwstProzent, istNettobeleg, MWST_SAETZE, normalisiereIban,
+  formatiereIban, formatMenge, formatMwstProzent, istNettobeleg, MWST_SAETZE, normalisiereIban, qrRasterSvg,
 } from '@kassa/shared'
 import { MASSE, paginiere, type SeitenZeile } from './sammelrechnung-seiten'
 
@@ -35,13 +35,10 @@ export function epcInhalt(z: { empfaenger: string; iban: string; bic?: string | 
   ].join('\n')
 }
 
+export const qrRaster = (inhalt: string): QrRaster => QRCode.create(inhalt, { errorCorrectionLevel: 'M' }).modules
+
 export function qrSvg(inhalt: string, mm: number): string {
-  const { modules } = QRCode.create(inhalt, { errorCorrectionLevel: 'M' })
-  let pfad = ''
-  for (let y = 0; y < modules.size; y++) {
-    for (let x = 0; x < modules.size; x++) if (modules.get(y, x)) pfad += `M${x} ${y}h1v1h-1z`
-  }
-  return `<svg width="${mm}mm" height="${mm}mm" viewBox="0 0 ${modules.size} ${modules.size}" shape-rendering="crispEdges" role="img" aria-label="Zahlungs-QR-Code"><path d="${pfad}" fill="#000"/></svg>`
+  return qrRasterSvg(qrRaster(inhalt), mm, 'Zahlungs-QR-Code')
 }
 
 // ---------------------------------------------------------------------------
@@ -245,7 +242,6 @@ function erzeugeBrief(b: Brief, m: RechnungMandantInfo): string {
 <body>
 <div class="seiten">${seitenHtml}
 </div>
-<script>window.onload = () => window.print()</script>
 </body>
 </html>`
 }
