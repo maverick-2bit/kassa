@@ -134,6 +134,8 @@ export function parseKunden(zeilen: Zeile[]): { eintraege: ParsedKunde[]; uebers
       rechnungPerMail: false,
       notizen: notizen || null,
     }
+    // Die gewohnte Kundennummer bleibt; die Zählung für neue Kunden bestimmt der Betrieb
+    if (/^[1-9]\d{0,7}$/.test(nummer)) { input.nummer = Number(nummer); input.zaehlungBehalten = true }
     if (firma)    input.firma    = firma.slice(0, 200)
     if (nachname) input.nachname = nachname.slice(0, 100)
     if (firma && vorname && name) input.vorname = vorname.slice(0, 100)

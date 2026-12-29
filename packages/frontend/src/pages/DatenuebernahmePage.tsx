@@ -153,10 +153,22 @@ function KundenKarte() {
     try {
       const bestehend = await kundeApi.list({ nurAktive: false, limit: 20000 })
       const marken = new Set(bestehend.flatMap(k => (k.notizen ?? '').split('\n')).map(s => s.trim()))
+      const nummerVergeben: ParsedKunde[] = []
       for (const e of vorschau.eintraege) {
         if (marken.has(kundeMarke(e.nummer))) { res.vorhanden++; continue }
         try { await mitGeduld(() => kundeApi.create(e.input)); res.erstellt++ }
-        catch (err) { res.fehler.push(`${e.input.firma ?? e.input.nachname}: ${err instanceof Error ? err.message : 'Fehler'}`) }
+        catch (err) {
+          if (e.input.nummer && err instanceof ApiError && err.status === 409) { nummerVergeben.push(e); continue }
+          res.fehler.push(`${e.input.firma ?? e.input.nachname}: ${err instanceof Error ? err.message : 'Fehler'}`)
+        }
+      }
+      // Erst zum Schluss: sonst bekäme einer davon die Nummer eines späteren Kunden aus der Datei
+      for (const e of nummerVergeben) {
+        const { nummer, zaehlungBehalten: _, ...ohneNummer } = e.input
+        try {
+          const neu = await mitGeduld(() => kundeApi.create(ohneNummer)); res.erstellt++
+          res.fehler.push(`${neu.bezeichnung}: Nummer ${nummer} war schon vergeben, angelegt mit ${neu.nummer}`)
+        } catch (err) { res.fehler.push(`${e.input.firma ?? e.input.nachname}: ${err instanceof Error ? err.message : 'Fehler'}`) }
       }
       setErgebnis(res)
     } catch (e) { setFehler(e instanceof Error ? e.message : 'Fehler') }

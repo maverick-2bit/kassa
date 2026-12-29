@@ -79,7 +79,6 @@ test('Auftrag, Teillieferung mit Seriennummer, Rechnung und Suche', async ({ pag
     await page.goto('/einstellungen?bereich=beleg')
     const einst = page.getByTestId('auftragsbeleg-einstellungen')
     await einst.getByLabel(/Nettopreise/).check()
-    await einst.getByLabel('Belegnummern').selectOption('jahr')
     await einst.getByLabel('Logo-Datei').setInputFiles({
       name: 'logo.png', mimeType: 'image/png',
       buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
@@ -89,6 +88,14 @@ test('Auftrag, Teillieferung mit Seriennummer, Rechnung und Suche', async ({ pag
     await einst.getByRole('button', { name: 'Speichern' }).click()
     await expect(einst.getByRole('status')).toHaveText('Gespeichert')
     await page.screenshot({ path: 'test-results/auftragskette-einstellungen.png', fullPage: true })
+
+    await page.goto('/einstellungen?bereich=nummern')
+    const nummern = page.getByTestId('nummerierungen')
+    await nummern.getByLabel('Belegnummern').selectOption('jahr')
+    await expect(nummern.getByRole('row', { name: /^Rechnung/ })).toContainText(new RegExp(`R${new Date().getFullYear()}\\d{3}`))
+    await nummern.getByRole('button', { name: 'Speichern' }).click()
+    await expect(nummern.getByRole('status')).toHaveText('Gespeichert')
+    await page.screenshot({ path: 'test-results/nummerierungen.png', fullPage: true })
 
     // Auftrag erfassen: Artikel + freie Position
     await page.goto('/auftraege')
@@ -136,7 +143,7 @@ test('Auftrag, Teillieferung mit Seriennummer, Rechnung und Suche', async ({ pag
     await expect(titel).toBeVisible()
     const rechnungNr = (await titel.textContent())!.split(' ')[0]!
     const a4 = await druckfenster(page, () => dialog.getByRole('button', { name: /A4/ }).click())
-    for (const text of [`RECHNUNG Nr. ${rechnungNr}`, firma, `Seriennummer: ${sn}`, 'vor Ort', 'Die Ware bleibt unser Eigentum.', 'EUR 351,00']) {
+    for (const text of [`RECHNUNG Nr. ${rechnungNr}`, firma, `Seriennummer: ${sn}`, 'vor Ort', 'Die Ware bleibt unser Eigentum.', /EUR\s*351,00/]) {
       await expect(a4.locator('body')).toContainText(text)
     }
     await a4.screenshot({ path: 'test-results/auftragskette-rechnung.png', fullPage: true })
@@ -269,4 +276,77 @@ test('Auftrag, Teillieferung mit Seriennummer, Rechnung und Suche', async ({ pag
     // Andere Specs erwarten die Standardwerte
     await request.patch('/api/mandanten/stammdaten', { headers, data: { auftragNettoPreise: false, belegnummernFormat: 'laufend', rechnungLogo: null, rechnungSchlusstext: null } })
   }
+})
+
+test('Kundennummer wählen und weiterzählen, überfällige Rechnung mahnen', async ({ page, request }) => {
+  const login   = await adminLogin(request)
+  const headers = { Authorization: `Bearer ${login.token}` }
+  await page.addInitScript((d: Record<string, string>) => {
+    for (const [k, v] of Object.entries(d)) localStorage.setItem(`kassa:${k}`, v)
+    window.print = () => undefined
+  }, {
+    token: login.token,
+    auth: JSON.stringify({ user: login.user, mandant: login.mandant, kassen: login.kassen }),
+    mandantId: login.mandant.id, kasseId: login.kassen[0]!.id,
+  })
+  const module = await (await request.get('/api/mandanten/module', { headers })).json()
+  expect((await request.patch('/api/mandanten/module', { headers, data: { ...module, modulAngeboteAktiv: true } })).ok()).toBe(true)
+  const marke = Date.now()
+  const start = 10_000_000 + (marke % 80_000_000)
+
+  // Einstellungen: ab hier zählen
+  await page.goto('/einstellungen?bereich=nummern')
+  const nummern = page.getByTestId('nummerierungen')
+  await nummern.getByLabel('Nächste Kundennummer').fill(String(start))
+  await nummern.getByRole('button', { name: 'Speichern' }).click()
+  await expect(nummern.getByRole('status')).toHaveText('Gespeichert')
+  await expect(nummern.getByRole('row', { name: /^Kunde/ })).toContainText(String(start))
+  await page.screenshot({ path: 'test-results/kundennummer-einstellung.png', fullPage: true })
+
+  // Eigene Nummer, danach automatisch die nächste; eine vergebene wird abgelehnt
+  await page.goto('/kunden')
+  const dialog  = page.getByRole('dialog')
+  const anlegen = async (firma: string, nummer?: number) => {
+    await page.getByRole('button', { name: '+ Neuer Kunde' }).click()
+    if (nummer) await dialog.getByTestId('kunde-nummer').fill(String(nummer))
+    else await expect(dialog.getByTestId('kunde-nummer')).toHaveAttribute('placeholder', `automatisch: ${start + 6}`)
+    await dialog.getByLabel('Firma').fill(firma)
+    await dialog.getByRole('button', { name: 'Anlegen' }).click()
+  }
+  await anlegen(`Mahnkunde ${marke}`, start + 5)
+  await expect(dialog).toHaveCount(0)
+  await anlegen(`Folgekunde ${marke}`)
+  await expect(dialog).toHaveCount(0)
+  await anlegen(`Doppelt ${marke}`, start + 5)
+  await expect(dialog.getByText(new RegExp(`Kundennummer ${start + 5} hat schon Mahnkunde`))).toBeVisible()
+  await page.screenshot({ path: 'test-results/kundennummer-vergeben.png' })
+  const kunden = await (await request.get(`/api/kunden?suche=${marke}`, { headers })).json() as Array<{ id: string; firma: string; nummer: number }>
+  expect(kunden.map(k => k.nummer).sort((a, b) => a - b)).toEqual([start + 5, start + 6])
+
+  // Mahnung
+  const kundeId = kunden.find(k => k.nummer === start + 5)!.id
+  const erstelle = async (url: string, data: object) => {
+    const res = await request.post(url, { headers, data })
+    expect(res.status(), await res.text()).toBe(201)
+    return res.json()
+  }
+  for (const einzelpreisBreutto of [10000, 2500]) {
+    const angebot = await erstelle('/api/angebote', { kasseId: login.kassen[0]!.id, kundeId, positionen: [{ bezeichnung: 'Service', menge: 1, einzelpreisBreutto, mwstSatz: 'normal' }] })
+    const ls = await erstelle('/api/lieferscheine', { angebotId: angebot.id })
+    await erstelle('/api/sammelrechnungen', { lieferscheinIds: [ls.id] })
+  }
+  // Der Browser steht 90 Tage später: die Rechnungen sind überfällig
+  await page.clock.setFixedTime(new Date(marke + 90 * 86_400_000))
+  await page.goto('/offene-posten')
+  const zeile = page.locator('tr', { hasText: `Mahnkunde ${marke}` }).first()
+  await zeile.getByRole('button', { name: 'Mahnen …' }).click()
+  await expect(dialog.getByRole('checkbox')).toHaveCount(2)
+  await page.screenshot({ path: 'test-results/mahnung-dialog.png' })
+  const brief = await druckfenster(page, () => dialog.getByRole('button', { name: 'Mahnung drucken' }).click())
+  await expect(brief.locator('body')).toContainText('ZAHLUNGSERINNERUNG')
+  await expect(brief.locator('body')).toContainText(/EUR\s*125,00/)
+  await brief.close()
+  await expect(zeile).toContainText('Zahlungserinnerung am')
+  await zeile.getByRole('button', { name: 'Mahnen …' }).click()
+  await expect(dialog.getByLabel('Stufe')).toHaveValue('2')
 })

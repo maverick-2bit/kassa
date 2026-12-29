@@ -222,6 +222,17 @@ describe('Auftragskette (Integration, echtes PostgreSQL)', () => {
     expect(a.nummer).toBe(1)
   })
 
+  it('Nummernkreise zeigen, was als Nächstes kommt, und vergeben nichts', async () => {
+    type N = { belege: Record<'laufend' | 'jahr', Record<string, string>>; einkaufBestellung: string; wareneingang: string; kunde: string; wartungsvertrag: string }
+    const n = await ok<N>('GET', '/mandanten/nummernkreise')
+    expect(await ok<N>('GET', '/mandanten/nummernkreise')).toEqual(n)
+    expect(n.belege.laufend).toMatchObject({ angebot: 'A-0002', rechnung: 'SR-0001' })
+    expect(n.belege.jahr['rechnung']).toMatch(new RegExp(`^R${JAHR}\\d{3}$`))
+    expect(n).toMatchObject({ einkaufBestellung: `B${JAHR}001`, wareneingang: `WE${JAHR}001`, wartungsvertrag: '1' })
+    const a = await ok<{ nummer: number }>('POST', '/angebote', { kasseId, positionen: [kabel(1)] })
+    expect(a.nummer).toBe(2)
+  })
+
   it('ändert ein Angebot, solange kein Auftrag oder Lieferschein daraus entstanden ist', async () => {
     await ok('PATCH', '/mandanten/stammdaten', { auftragNettoPreise: true, belegnummernFormat: 'jahr' })
     type A = { id: string; nummer: number; gesamtbetragCent: number; status: string; gueltigBis?: string; notiz?: string; kunde?: { id: string }; positionen: unknown[]; auftrag?: { id: string; nummer: number } }

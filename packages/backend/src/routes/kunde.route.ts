@@ -8,6 +8,7 @@ import {
   aktualisiereKunde,
   listeBelegeVonKunde,
   KundeError,
+  naechsteKundennummer,
 } from '../services/kunde.service.js'
 import { uuidParam } from './uuid-param.js'
 
@@ -26,6 +27,9 @@ export const kundeRoute: FastifyPluginAsync<KundeRouteOptions> = async (fastify,
     })
     return reply.send(rows)
   })
+
+  fastify.get('/kunden/naechste-nummer', auth, async (request, reply) =>
+    reply.send({ nummer: await naechsteKundennummer(opts.db, request.user.mandantId) }))
 
   fastify.get('/kunden/:id', auth, async (request, reply) => {
     const id = uuidParam(request.params)

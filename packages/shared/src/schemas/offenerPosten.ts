@@ -43,6 +43,23 @@ export const OffenerPostenZahlungSchema = z.object({
 })
 export type OffenerPostenZahlung = z.infer<typeof OffenerPostenZahlungSchema>
 
+/** Stufe 1 bis 4 */
+export const MAHNSTUFEN = ['Zahlungserinnerung', '1. Mahnung', '2. Mahnung', 'Letzte Mahnung'] as const
+
+/** Verschickte Mahnung mit Tag (YYYY-MM-DD) */
+export const MahnungSchema = z.object({
+  datum: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  stufe: z.number().int().min(1).max(MAHNSTUFEN.length),
+})
+export type Mahnung = z.infer<typeof MahnungSchema>
+
+/** Rechnungen eines Kunden gemeinsam mahnen */
+export const MahnungInputSchema = z.object({
+  postenIds: z.array(z.string().guid()).min(1).max(200),
+  stufe:     z.number().int().min(1).max(MAHNSTUFEN.length),
+})
+export type MahnungInput = z.infer<typeof MahnungInputSchema>
+
 /** Antwort-DTO */
 export const OffenerPostenResponseSchema = z.object({
   id:          z.string().guid(),
@@ -59,6 +76,7 @@ export const OffenerPostenResponseSchema = z.object({
   /** Zahlbar bis (YYYY-MM-DD), sofern die Rechnung oder der Betrieb ein Zahlungsziel hat */
   faelligAm:   z.string().optional(),
   zahlungen:   z.array(ZahlungseingangSchema),
+  mahnungen:   z.array(MahnungSchema),
   betragCent:  z.number().int(),
   bezahltCent: z.number().int(),
   restCent:    z.number().int(),

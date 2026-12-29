@@ -38,7 +38,7 @@ async function hole(db: DbOrTx, mandantId: string, id: string): Promise<Warenein
   return toDto(r.w, r.name)
 }
 
-async function naechsteNummer(tx: DbOrTx, mandantId: string, jahr: string): Promise<string> {
+export async function naechsteNummer(tx: DbOrTx, mandantId: string, jahr: string): Promise<string> {
   // Zwei gleichzeitige Erfassungen sollen nicht dieselbe Nummer ziehen
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`wareneingang:${mandantId}`}))`)
   const prefix = `WE${jahr}`

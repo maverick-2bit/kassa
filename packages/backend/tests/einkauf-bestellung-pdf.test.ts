@@ -40,6 +40,14 @@ describe('erzeugeBestellungPdf', () => {
     const pdf = await erzeugeBestellungPdf(bestellung(80), { firmenname: 'Meine Firma e.U.', fusstext: 'Fußtext' }, { name: 'Kosatec', land: 'DE', zahlungsbedingung: '14 Tage netto' })
     expect(seiten(pdf)).toBeGreaterThanOrEqual(3)
   })
+  it('Briefkopf mit Logo und Siegel; ein unlesbares Bild verhindert die Bestellung nicht', async () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+    const firma = { firmenname: 'F', briefkopfname: 'F - Inhaber', kopftext: 'Gasse 1\n8720 Ort', bankname: 'Bank', iban: 'AT611904300234573201', uid: 'ATU12345678', fusstext: 'AGB' }
+    const mit = await erzeugeBestellungPdf(bestellung(2), { ...firma, logo: png, siegel: png }, { name: 'L' })
+    expect(mit.toString('latin1')).toContain('/Subtype /Image')
+    expect(seiten(mit)).toBe(1)
+    expect(seiten(await erzeugeBestellungPdf(bestellung(2), { ...firma, logo: 'data:image/png;base64,AAAA', siegel: 'data:image/webp;base64,AAAA' }, { name: 'L' }))).toBe(1)
+  })
   it('kommt mit minimalen Angaben aus (keine Adresse, keine Positionen mit Preis)', async () => {
     const b = bestellung(1)
     b.positionen[0]!.einkaufspreisCent = null

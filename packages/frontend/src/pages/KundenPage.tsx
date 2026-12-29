@@ -791,6 +791,8 @@ interface KundeFormularProps {
 }
 
 function KundeFormular({ initial, onSubmit, onAbbrechen, loading, fehler }: KundeFormularProps) {
+  const [nummer,   setNummer]   = useState(initial ? String(initial.nummer) : '')
+  const { data: naechste } = useQuery({ queryKey: ['kundennummer-naechste'], queryFn: kundeApi.naechsteNummer, enabled: !initial, staleTime: 0, gcTime: 0 })
   const [firma,    setFirma]    = useState(initial?.firma    ?? '')
   const [vorname,  setVorname]  = useState(initial?.vorname  ?? '')
   const [nachname, setNachname] = useState(initial?.nachname ?? '')
@@ -820,6 +822,11 @@ function KundeFormular({ initial, onSubmit, onAbbrechen, loading, fehler }: Kund
       setLokal('Für den Rechnungsversand per E-Mail ist eine E-Mail-Adresse nötig')
       return
     }
+    const nr = nummer.trim()
+    if ((nr !== '' || initial) && !/^[1-9]\d{0,7}$/.test(nr)) {
+      setLokal('Kundennummer: bitte eine Zahl von 1 bis 99999999 eintragen')
+      return
+    }
     const ziel = zahlungsziel.trim()
     if (ziel !== '' && (!/^\d{1,3}$/.test(ziel) || Number(ziel) > 365)) {
       setLokal('Zahlungsziel: bitte 0 bis 365 Tage eintragen oder leer lassen')
@@ -827,6 +834,7 @@ function KundeFormular({ initial, onSubmit, onAbbrechen, loading, fehler }: Kund
     }
     setLokal(null)
     onSubmit({
+      ...(nr && { nummer: Number(nr) }),
       ...(firma.trim()    && { firma:    firma.trim()    }),
       ...(vorname.trim()  && { vorname:  vorname.trim()  }),
       ...(nachname.trim() && { nachname: nachname.trim() }),
@@ -851,6 +859,11 @@ function KundeFormular({ initial, onSubmit, onAbbrechen, loading, fehler }: Kund
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
+        <label className="block col-span-2 sm:col-span-1">
+          <span className="text-xs font-medium text-ink">Kundennummer</span>
+          <Input value={nummer} onChange={e => setNummer(e.target.value)} inputMode="numeric" maxLength={8}
+            placeholder={naechste ? `automatisch: ${naechste.nummer}` : 'automatisch'} className="mt-0.5" data-testid="kunde-nummer" />
+        </label>
         <label className="block col-span-2">
           <span className="text-xs font-medium text-ink">Firma</span>
           <Input autoFocus value={firma} onChange={e => setFirma(e.target.value)} placeholder="Muster GmbH" className="mt-0.5" />

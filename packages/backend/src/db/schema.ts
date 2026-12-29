@@ -57,6 +57,11 @@ export const mandanten = pgTable('mandanten', {
   auftragNettoPreise:       boolean('auftrag_netto_preise').notNull().default(false),
   belegnummernFormat:       varchar('belegnummern_format', { length: 10 }).$type<'laufend' | 'jahr'>().notNull().default('laufend'),
   rechnungLogo:             text('rechnung_logo'),
+  rechnungSiegel:           text('rechnung_siegel'),
+  rechnungBankname:         varchar('rechnung_bankname', { length: 100 }),
+  rechnungBriefkopfname:    varchar('rechnung_briefkopfname', { length: 120 }),
+  /** Ab hier zählen neue Kunden; leer = nach der höchsten Nummer */
+  kundennummerNaechste:     integer('kundennummer_naechste'),
   rechnungEinleitung:       varchar('rechnung_einleitung',  { length: 500 }),
   rechnungSchlusstext:      varchar('rechnung_schlusstext', { length: 1000 }),
   rechnungFusszeile:        varchar('rechnung_fusszeile',   { length: 1000 }),
@@ -762,6 +767,8 @@ export const offenePosten = pgTable('offene_posten', {
   bezahltCent: integer('bezahlt_cent').notNull().default(0),
   /** Einzelne Zahlungen mit Tag des Eingangs ([{ datum, betragCent }]); ältere Zahlungen stehen nur in bezahlt_cent */
   zahlungen:   jsonb('zahlungen').notNull().default([]),
+  /** Verschickte Mahnungen ([{ datum, stufe }]) */
+  mahnungen:   jsonb('mahnungen').notNull().default([]),
 
   notiz: text('notiz'),
 

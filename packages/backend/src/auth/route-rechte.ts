@@ -113,6 +113,7 @@ export const ROUTEN_RECHTE: ReadonlyArray<readonly [Zugriff, readonly RoutenSchl
       'GET /api/mandanten/module',
       'PATCH /api/mandanten/module',
       'PATCH /api/mandanten/stammdaten',
+      'GET /api/mandanten/nummernkreise',
       'GET /api/mandanten/stripe',
       'PATCH /api/mandanten/stripe',
       'POST /api/mandanten/stripe/test',
@@ -290,6 +291,7 @@ export const ROUTEN_RECHTE: ReadonlyArray<readonly [Zugriff, readonly RoutenSchl
       'GET /api/kunden/:id/belege',
       'GET /api/offene-posten',
       'GET /api/offene-posten/:id',
+      'POST /api/offene-posten/mahnung',
       'POST /api/offene-posten/:id/zahlung',
       'POST /api/offene-posten/:id/zahlung/zuruecknehmen',
     ],
@@ -306,6 +308,7 @@ export const ROUTEN_RECHTE: ReadonlyArray<readonly [Zugriff, readonly RoutenSchl
     recht('artikel.verwalten', 'kasse', 'belege.lesen', 'kunden.verwalten'),
     [
       'GET /api/kunden',
+      'GET /api/kunden/naechste-nummer',
       'GET /api/kunden/:id',
     ],
   ],

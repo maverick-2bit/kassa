@@ -22,6 +22,10 @@ export interface RechnungMandantInfo {
   zahlungszielTage?: number | undefined
   /** Aufdruck der Auftragsbelege: Logo (Data-URL), Einleitung über und Text unter den Positionen, Fußzeile */
   logo?:        string | null | undefined
+  /** Zweites Bild unter der Anschrift, Name der Bank und eigener Name im Briefkopf */
+  siegel?:        string | null | undefined
+  bankname?:      string | null | undefined
+  briefkopfname?: string | null | undefined
   einleitung?:  string | null | undefined
   schlusstext?: string | null | undefined
   fusszeile?:   string | null | undefined

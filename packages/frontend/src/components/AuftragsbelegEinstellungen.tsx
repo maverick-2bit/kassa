@@ -1,21 +1,19 @@
-/** Einstellungen → Auftragsbelege: Preisbasis, Nummernformat, Logo und Texte für Angebot, Lieferschein und Rechnung (A4). */
+/** Einstellungen → Auftragsbelege: Preisbasis, Logo und Texte für Angebot, Lieferschein und Rechnung (A4). */
 
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { BelegnummernFormat } from '@kassa/shared'
 import { mandantApi } from '../lib/api'
 import { fehlerText } from '../lib/fehler'
 import { Button } from './ui/Button'
 import { Field } from './ui/Field'
-import { Select } from './ui/Select'
 
-const LOGO_BREITE = 1000
-const LOGO_HOEHE  = 400
+const BILD_BREITE = 1000
+const BILD_HOEHE  = 400
 
 /** Auf Druckgröße verkleinern; PNG, damit durchsichtige Logos durchsichtig bleiben */
-async function ladeLogo(datei: File): Promise<string> {
+async function ladeBild(datei: File): Promise<string> {
   const bild   = await createImageBitmap(datei)
-  const faktor = Math.min(1, LOGO_BREITE / bild.width, LOGO_HOEHE / bild.height)
+  const faktor = Math.min(1, BILD_BREITE / bild.width, BILD_HOEHE / bild.height)
   const canvas = document.createElement('canvas')
   canvas.width  = Math.max(1, Math.round(bild.width * faktor))
   canvas.height = Math.max(1, Math.round(bild.height * faktor))
@@ -24,15 +22,29 @@ async function ladeLogo(datei: File): Promise<string> {
   return png.length <= 700_000 ? png : canvas.toDataURL('image/webp', 0.9)
 }
 
+function BildWahl({ name, bild, onWahl, onEntfernen }: { name: string; bild: string | null; onWahl: (f: File | undefined) => void; onEntfernen: () => void }) {
+  const datei = useRef<HTMLInputElement>(null)
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {bild && <img src={bild} alt={name} className="max-h-16 max-w-[14rem] rounded border border-line bg-white p-1" />}
+      <input ref={datei} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-label={`${name}-Datei`}
+             onChange={e => { onWahl(e.target.files?.[0]); e.target.value = '' }} />
+      <Button variant="secondary" size="sm" onClick={() => datei.current?.click()}>{bild ? `${name} ändern` : `${name} wählen`}</Button>
+      {bild && <Button variant="secondary" size="sm" aria-label={`${name} entfernen`} onClick={onEntfernen}>Entfernen</Button>}
+    </div>
+  )
+}
+
 const textarea = 'block w-full rounded-md border border-line-strong bg-panel px-3 py-2 text-sm shadow-sm outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500'
 
 export function AuftragsbelegEinstellungen() {
   const qc    = useQueryClient()
-  const datei = useRef<HTMLInputElement>(null)
   const stammdaten = useQuery({ queryKey: ['mandant-stammdaten'], queryFn: mandantApi.getStammdaten })
   const [netto,        setNetto]        = useState(false)
-  const [format,       setFormat]       = useState<BelegnummernFormat>('laufend')
   const [logo,         setLogo]         = useState<string | null>(null)
+  const [siegel,       setSiegel]       = useState<string | null>(null)
+  const [name,         setName]         = useState('')
+  const [bank,         setBank]         = useState('')
   const [einleitung,   setEinleitung]   = useState('')
   const [schlusstext,  setSchlusstext]  = useState('')
   const [fusszeile,    setFusszeile]    = useState('')
@@ -42,8 +54,10 @@ export function AuftragsbelegEinstellungen() {
     const d = stammdaten.data
     if (!d) return
     setNetto(d.auftragNettoPreise)
-    setFormat(d.belegnummernFormat)
     setLogo(d.rechnungLogo)
+    setSiegel(d.rechnungSiegel)
+    setName(d.rechnungBriefkopfname ?? '')
+    setBank(d.rechnungBankname ?? '')
     setEinleitung(d.rechnungEinleitung ?? '')
     setSchlusstext(d.rechnungSchlusstext ?? '')
     setFusszeile(d.rechnungFusszeile ?? '')
@@ -51,19 +65,19 @@ export function AuftragsbelegEinstellungen() {
 
   const speichern = useMutation({
     mutationFn: () => mandantApi.patchStammdaten({
-      auftragNettoPreise: netto, belegnummernFormat: format, rechnungLogo: logo,
+      auftragNettoPreise: netto, rechnungLogo: logo, rechnungSiegel: siegel,
+      rechnungBriefkopfname: name.trim() || null, rechnungBankname: bank.trim() || null,
       rechnungEinleitung: einleitung.trim() || null, rechnungSchlusstext: schlusstext.trim() || null, rechnungFusszeile: fusszeile.trim() || null,
     }),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['mandant-stammdaten'] }); setMeldung({ ok: true, text: 'Gespeichert' }) },
     onError:   (err) => setMeldung({ ok: false, text: fehlerText(err) }),
   })
-  const waehleLogo = async (f: File | undefined) => {
+  const waehle = (setzen: (bild: string) => void) => async (f: File | undefined) => {
     if (!f) return
     setMeldung(null)
-    try { setLogo(await ladeLogo(f)) } catch { setMeldung({ ok: false, text: 'Dieses Bild lässt sich nicht lesen. Bitte PNG oder JPG wählen.' }) }
+    try { setzen(await ladeBild(f)) } catch { setMeldung({ ok: false, text: 'Dieses Bild lässt sich nicht lesen. Bitte PNG oder JPG wählen.' }) }
   }
 
-  const jahr = new Date().getFullYear()
   return (
     <section className="space-y-5 rounded-lg border border-line bg-panel p-6 shadow-sm" data-testid="auftragsbeleg-einstellungen">
       <div>
@@ -82,21 +96,17 @@ export function AuftragsbelegEinstellungen() {
               <span className="block text-xs text-ink-muted">Preise werden netto erfasst und gedruckt, die Steuer kommt am Ende dazu. Gilt für neue Belege.</span>
             </span>
           </label>
-          <Field label="Belegnummern" htmlFor="ab-format"
-                 hint="Gilt ab dem nächsten Beleg. Die Jahresnummern beginnen jedes Jahr wieder bei 001. Achtung bei einem Umstieg mitten im Jahr: Nummern, die das alte Programm heuer schon vergeben hat, kämen sonst doppelt vor.">
-            <Select id="ab-format" value={format} onChange={e => { setFormat(e.target.value as BelegnummernFormat); setMeldung(null) }}>
-              <option value="laufend">Fortlaufend (SR-0001)</option>
-              <option value="jahr">Je Jahr (R{jahr}001)</option>
-            </Select>
-          </Field>
           <Field label="Logo" hint="Steht rechts oben. PNG oder JPG, wird automatisch verkleinert.">
-            <div className="flex flex-wrap items-center gap-3">
-              {logo && <img src={logo} alt="Logo" className="max-h-16 max-w-[14rem] rounded border border-line bg-white p-1" />}
-              <input ref={datei} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-label="Logo-Datei"
-                     onChange={e => { void waehleLogo(e.target.files?.[0]); e.target.value = '' }} />
-              <Button variant="secondary" size="sm" onClick={() => datei.current?.click()}>{logo ? 'Anderes Logo' : 'Logo wählen'}</Button>
-              {logo && <Button variant="secondary" size="sm" onClick={() => { setLogo(null); setMeldung(null) }}>Entfernen</Button>}
-            </div>
+            <BildWahl name="Logo" bild={logo} onWahl={f => void waehle(setLogo)(f)} onEntfernen={() => { setLogo(null); setMeldung(null) }} />
+          </Field>
+          <Field label="Siegel" hint="Zweites Bild unter der Anschrift, z. B. Mitgliedschaften oder Gütesiegel">
+            <BildWahl name="Siegel" bild={siegel} onWahl={f => void waehle(setSiegel)(f)} onEntfernen={() => { setSiegel(null); setMeldung(null) }} />
+          </Field>
+          <Field label="Name im Briefkopf" htmlFor="ab-name" hint="Leer = Firmenname. Anschrift und Telefon kommen aus dem Kopftext im Rechnungslayout.">
+            <input id="ab-name" maxLength={120} value={name} onChange={e => { setName(e.target.value); setMeldung(null) }} className={textarea} placeholder={stammdaten.data.firmenname} />
+          </Field>
+          <Field label="Name der Bank" htmlFor="ab-bank" hint="Steht in der Fußzeile über der IBAN">
+            <input id="ab-bank" maxLength={100} value={bank} onChange={e => { setBank(e.target.value); setMeldung(null) }} className={textarea} />
           </Field>
           <Field label="Einleitung auf Rechnungen" htmlFor="ab-einleitung">
             <textarea id="ab-einleitung" rows={2} maxLength={500} value={einleitung} onChange={e => { setEinleitung(e.target.value); setMeldung(null) }} className={textarea}

@@ -687,6 +687,13 @@
       "when": 1794614400000,
       "tag": "0099_lager_einkauf",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1794700800000,
+      "tag": "0100_rechnungslayout",
+      "breakpoints": true
     }
   ]
 }

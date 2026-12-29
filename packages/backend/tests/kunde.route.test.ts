@@ -16,6 +16,7 @@ function makeResult(data: unknown[]) {
     then:      (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
                  Promise.resolve(data).then(resolve, reject),
     limit:     () => Promise.resolve(data),
+    for:       () => Promise.resolve(data),
     orderBy:   () => ({ limit: () => Promise.resolve(data) }),
     innerJoin: () => ({ where: () => ({ orderBy: () => ({ limit: () => Promise.resolve(data) }) }) }),
   }
@@ -29,7 +30,8 @@ function mockDb(opts: {
   let idx = 0
   const queue = opts.selectQueue ?? []
 
-  return {
+  const db = {
+    transaction: (fn: (tx: unknown) => unknown) => fn(db),
     select: () => ({
       from: () => ({
         where:     () => makeResult(queue[idx++] ?? []),
@@ -45,11 +47,13 @@ function mockDb(opts: {
     update: () => ({
       set: () => ({
         where: () => ({
+          then:      (resolve: (v: unknown) => unknown) => Promise.resolve([]).then(resolve),
           returning: () => Promise.resolve(opts.updateReturning ?? []),
         }),
       }),
     }),
-  } as unknown as Db
+  }
+  return db as unknown as Db
 }
 
 // ---------------------------------------------------------------------------
@@ -154,9 +158,9 @@ describe('GET /api/kunden/:id', () => {
 
 describe('POST /api/kunden', () => {
   it('legt Kunden an (201)', async () => {
-    // selectQueue[0]: Nummern-Aggregate → [{naechsteNummer: 1}]
+    // Sperre, Zählerstand (leer), höchste Nummer + 1, belegte Nummern ab dort
     const srv = await buildTestServer(mockDb({
-      selectQueue:     [[{ naechsteNummer: 1 }]],
+      selectQueue:     [[{ id: TEST_MANDANT_ID }], [{ ab: null }], [{ ab: 1 }], []],
       insertReturning: [kundeRow()],
     }))
     const res = await srv.fastify.inject({
@@ -183,7 +187,7 @@ describe('POST /api/kunden', () => {
   it('akzeptiert Firma ohne Nachname', async () => {
     const row = kundeRow({ firma: 'Muster GmbH', vorname: null, nachname: null })
     const srv  = await buildTestServer(mockDb({
-      selectQueue:     [[{ naechsteNummer: 1 }]],
+      selectQueue:     [[{ id: TEST_MANDANT_ID }], [{ ab: null }], [{ ab: 1 }], []],
       insertReturning: [row],
     }))
     const res = await srv.fastify.inject({
