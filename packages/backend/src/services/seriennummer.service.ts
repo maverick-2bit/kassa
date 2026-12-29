@@ -5,7 +5,7 @@
  */
 
 import { and, eq } from 'drizzle-orm'
-import type { Seriennummer, SeriennummernErfassenInput } from '@kassa/shared'
+import type { Seriennummer, SeriennummernErfassenInput, SeriennummerStatus } from '@kassa/shared'
 import type { Db } from '../db/client.js'
 import { artikel, seriennummern } from '../db/schema.js'
 
@@ -20,7 +20,7 @@ function toDto(row: typeof seriennummern.$inferSelect): Seriennummer {
     id:             row.id,
     artikelId:      row.artikelId,
     seriennummer:   row.seriennummer,
-    status:         row.status as 'verfuegbar' | 'verkauft',
+    status:         row.status as SeriennummerStatus,
     belegId:        row.belegId,
     lieferscheinId: row.lieferscheinId,
     verkauftAm:     row.verkauftAm ? row.verkauftAm.toISOString() : null,
@@ -31,7 +31,7 @@ function toDto(row: typeof seriennummern.$inferSelect): Seriennummer {
 export async function listeSeriennummern(
   db: Db,
   mandantId: string,
-  opts: { artikelId?: string; status?: 'verfuegbar' | 'verkauft' } = {},
+  opts: { artikelId?: string; status?: SeriennummerStatus } = {},
 ): Promise<Seriennummer[]> {
   const conds = [eq(seriennummern.mandantId, mandantId)]
   if (opts.artikelId) conds.push(eq(seriennummern.artikelId, opts.artikelId))
@@ -72,6 +72,6 @@ export async function loescheSeriennummer(db: Db, mandantId: string, id: string)
     .where(and(eq(seriennummern.id, id), eq(seriennummern.mandantId, mandantId)))
     .limit(1)
   if (!row) throw new SeriennummerError(404, 'Seriennummer nicht gefunden')
-  if (row.status !== 'verfuegbar') throw new SeriennummerError(409, 'Verkaufte Seriennummer kann nicht gelöscht werden')
+  if (row.status !== 'verfuegbar') throw new SeriennummerError(409, 'Verkaufte oder ausgebuchte Seriennummern können nicht gelöscht werden')
   await db.delete(seriennummern).where(eq(seriennummern.id, id))
 }

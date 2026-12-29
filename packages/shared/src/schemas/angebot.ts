@@ -25,6 +25,8 @@ export const AngebotPositionSchema = z.object({
   artikelId:          z.string().guid().optional(),
   /** Zugewiesene Seriennummern (auf Lieferschein/Rechnung; für den Aufdruck) */
   seriennummern:      z.array(z.string()).optional(),
+  /** So viele Stück gingen ohne bekannte Seriennummer hinaus (nur intern sichtbar) */
+  ohneSeriennummer:   z.number().int().positive().optional(),
 })
 export type AngebotPosition = z.infer<typeof AngebotPositionSchema>
 

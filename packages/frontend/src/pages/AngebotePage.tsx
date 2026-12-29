@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { einzelbetrag, einzelpreis, formatBelegnummer, formatMenge, formatRabatt, istNettobeleg } from '@kassa/shared'
-import type { AngebotResponse, AngebotStatus, AngebotUpdate, LiferscheinResponse, LiferscheinStatus, SammelrechnungResponse } from '@kassa/shared'
+import type { AngebotResponse, AngebotStatus, AngebotUpdate, LiferscheinResponse, LiferscheinStatus, SammelrechnungResponse, SerialZuweisung } from '@kassa/shared'
 import { ANGEBOT_STATUS_LABELS, LIEFERSCHEIN_STATUS_LABELS } from '@kassa/shared'
 import { angebotApi, artikelApi, auftragApi, lieferscheinApi } from '../lib/api'
 import { getAuth } from '../lib/auth'
@@ -104,7 +104,7 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating, onBearbeiten
   >(null)
 
   const lieferscheinMutation = useMutation({
-    mutationFn: (serialZuweisungen?: { positionIndex: number; seriennummern: string[] }[]) =>
+    mutationFn: (serialZuweisungen?: SerialZuweisung[]) =>
       lieferscheinApi.create({ angebotId: angebot.id, ...(serialZuweisungen ? { serialZuweisungen, seriennummernErfassen: true } : {}) }),
     onSuccess: (ls) => {
       qc.invalidateQueries({ queryKey: ['lieferscheine', 'angebot', angebot.id] })

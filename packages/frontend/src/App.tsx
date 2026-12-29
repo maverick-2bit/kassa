@@ -30,6 +30,8 @@ const TagesabschlussPage        = lazyPage(() => import('./pages/TagesabschlussP
 const BerichtePage              = lazyPage(() => import('./pages/BerichtePage'), 'BerichtePage')
 const WareneingangPage          = lazyPage(() => import('./pages/WareneingangPage'), 'WareneingangPage')
 const LagerstandPage            = lazyPage(() => import('./pages/LagerstandPage'), 'LagerstandPage')
+const EingangsrechnungenPage   = lazyPage(() => import('./pages/EingangsrechnungenPage'), 'EingangsrechnungenPage')
+const LagerbuchungenPage       = lazyPage(() => import('./pages/LagerbuchungenPage'), 'LagerbuchungenPage')
 const InventurPage              = lazyPage(() => import('./pages/InventurPage'), 'InventurPage')
 const OffenePostenPage          = lazyPage(() => import('./pages/OffenePostenPage'), 'OffenePostenPage')
 const GutscheinPage             = lazyPage(() => import('./pages/GutscheinPage'), 'GutscheinPage')
@@ -111,6 +113,8 @@ function AppRoutes() {
           <Route path="/wareneingang"   element={<Require b="artikel.verwalten"            ><WareneingangPage /></Require>} />
           <Route path="/lagerstand"     element={<Require b="artikel.verwalten"            ><LagerstandPage /></Require>} />
           <Route path="/kds-zuordnung"  element={<Navigate to="/einstellungen?bereich=kassen#einrichtung-routing" replace />} />
+          <Route path="/eingangsrechnungen" element={<Require b="artikel.verwalten"        ><EingangsrechnungenPage /></Require>} />
+          <Route path="/lagerbuchungen" element={<Require b="artikel.verwalten"            ><LagerbuchungenPage /></Require>} />
           <Route path="/inventur"       element={<Require b="artikel.verwalten"            ><InventurPage /></Require>} />
           <Route path="/modifikatoren"    element={<Require b="artikel.verwalten"            ><ModifikatorenPage /></Require>} />
           <Route path="/preisregeln"      element={<Require b="artikel.verwalten"            ><PreisregelnPage /></Require>} />

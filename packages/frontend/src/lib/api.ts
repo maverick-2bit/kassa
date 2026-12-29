@@ -80,6 +80,14 @@ import type {
   SeeTestErgebnis,
   FiskalisierungVorpruefung,
   Seriennummer,
+  Lagerbuchung,
+  LagerAbgangInput,
+  LagerKorrekturInput,
+  LagerAnfangsbestandInput,
+  LagerAnfangsbestandErgebnis,
+  Wareneingang,
+  WareneingangInput,
+  WareneingangUpdate,
   TischplanBereich,
   TischplanBereichErstellen,
   TischplanBereichAktualisieren,
@@ -1400,6 +1408,22 @@ export const spracheApi = {
     request<ArtikelSynonymeErgebnis>('PUT', `/api/sprache/artikel/${artikelId}/synonyme`, { synonyme }),
 }
 
+export const lagerbuchungApi = {
+  list: (filter: { von?: string; bis?: string }) =>
+    request<Lagerbuchung[]>('GET', `/api/lagerbuchungen?${new URLSearchParams(filter).toString()}`),
+  abgang:         (input: LagerAbgangInput) => request<Lagerbuchung>('POST', '/api/lagerbuchungen/abgang', input),
+  korrektur:      (input: LagerKorrekturInput) => request<Lagerbuchung>('POST', '/api/lagerbuchungen/korrektur', input),
+  anfangsbestand: (input: LagerAnfangsbestandInput) => request<LagerAnfangsbestandErgebnis>('POST', '/api/lagerbuchungen/anfangsbestand', input),
+  stornieren:     (id: string) => request<Lagerbuchung>('POST', `/api/lagerbuchungen/${id}/stornieren`),
+}
+
+export const wareneingangApi = {
+  list:       () => request<Wareneingang[]>('GET', '/api/wareneingaenge'),
+  create:     (input: WareneingangInput) => request<Wareneingang>('POST', '/api/wareneingaenge', input),
+  update:     (id: string, input: WareneingangUpdate) => request<Wareneingang>('PATCH', `/api/wareneingaenge/${id}`, input),
+  stornieren: (id: string) => request<Wareneingang>('POST', `/api/wareneingaenge/${id}/stornieren`),
+}
+
 export const lagerstandApi = {
   bulk: (input: LagerstandBulkInput) =>
     request<void>('POST', '/api/lagerstand/bulk', input),
@@ -1779,6 +1803,7 @@ export interface InventurPositionDto {
   sollMenge:   number
   istMenge:    number | null
   differenz:   number | null
+  einkaufspreisCent: number | null
 }
 export interface InventurDetail {
   id:              string

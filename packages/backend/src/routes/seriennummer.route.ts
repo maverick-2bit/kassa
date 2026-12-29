@@ -7,7 +7,7 @@
 
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
-import { SeriennummernErfassenInputSchema } from '@kassa/shared'
+import { SeriennummernErfassenInputSchema, SeriennummerStatusSchema } from '@kassa/shared'
 import type { Db } from '../db/client.js'
 import {
   listeSeriennummern,
@@ -22,7 +22,7 @@ export interface SeriennummerRouteOptions {
 
 const ListQuerySchema = z.object({
   artikelId: z.string().guid().optional(),
-  status:    z.enum(['verfuegbar', 'verkauft']).optional(),
+  status:    SeriennummerStatusSchema.optional(),
 })
 
 const IdParamSchema = z.object({ id: z.string().guid() })

@@ -96,11 +96,16 @@ export async function sucheSeriennummern(db: Db, mandantId: string, q: string): 
     SELECT s.id, s.seriennummer, s.status, s.created_at AS erfasst, s.verkauft_am AS verkauft, a.bezeichnung AS artikel,
            l.id AS ls_id, l.nummer AS ls_nummer, r.id AS r_id, r.nummer AS r_nummer,
            b.id AS beleg_id, b.beleg_nummer AS beleg_nummer,
-           COALESCE(l.kunde_snapshot->>'bezeichnung', b.kunde_snapshot->>'bezeichnung') AS kunde
+           COALESCE(l.kunde_snapshot->>'bezeichnung', b.kunde_snapshot->>'bezeichnung') AS kunde,
+           w.id AS we_id, w.nummer AS we_nummer, w.datum::text AS we_datum, w.rechnungsnummer AS we_rechnung, lf.name AS we_lieferant,
+           lb.art AS lb_art, lb.datum::text AS lb_datum
     FROM seriennummern s
     JOIN artikel a ON a.id = s.artikel_id
     LEFT JOIN lieferscheine l ON l.id = s.lieferschein_id
     LEFT JOIN belege b ON b.id = s.beleg_id
+    LEFT JOIN wareneingaenge w ON w.id = s.wareneingang_id
+    LEFT JOIN lieferanten lf ON lf.id = w.lieferant_id
+    LEFT JOIN lagerbuchungen lb ON lb.id = s.lagerbuchung_id
     LEFT JOIN LATERAL (
       SELECT x.id, x.nummer FROM sammelrechnungen x
       WHERE x.mandant_id = s.mandant_id AND x.storniert_am IS NULL AND l.id IS NOT NULL AND x.lieferschein_ids ? l.id::text
@@ -108,9 +113,10 @@ export async function sucheSeriennummern(db: Db, mandantId: string, q: string): 
     WHERE s.mandant_id = ${mandantId} AND s.seriennummer ILIKE ${muster(q)}
     ORDER BY s.verkauft_am DESC NULLS FIRST, s.seriennummer LIMIT 100`)
   type S = {
-    id: string; seriennummer: string; status: 'verfuegbar' | 'verkauft'; erfasst: Date | string; verkauft: Date | string | null; artikel: string
+    id: string; seriennummer: string; status: SeriennummerTreffer['status']; erfasst: Date | string; verkauft: Date | string | null; artikel: string
     ls_id: string | null; ls_nummer: number | null; r_id: string | null; r_nummer: number | null
     beleg_id: string | null; beleg_nummer: number | null; kunde: string | null
+    we_id: string | null; we_nummer: string; we_datum: string; we_rechnung: string | null; we_lieferant: string; lb_art: string | null; lb_datum: string
   }
   return [...(zeilen as unknown as Iterable<S>)].map(z => ({
     id: z.id, seriennummer: z.seriennummer, status: z.status, artikel: z.artikel, erfasstAm: new Date(z.erfasst).toISOString(),
@@ -119,5 +125,7 @@ export async function sucheSeriennummern(db: Db, mandantId: string, q: string): 
     ...(z.ls_id ? { lieferschein: { id: z.ls_id, nummer: Number(z.ls_nummer) } } : {}),
     ...(z.r_id  ? { rechnung: { id: z.r_id, nummer: Number(z.r_nummer) } } : {}),
     ...(z.beleg_id ? { belegId: z.beleg_id, belegNummer: Number(z.beleg_nummer) } : {}),
+    ...(z.we_id ? { wareneingang: { id: z.we_id, nummer: z.we_nummer, datum: z.we_datum, lieferant: z.we_lieferant, ...(z.we_rechnung ? { rechnungsnummer: z.we_rechnung } : {}) } } : {}),
+    ...(z.lb_art ? { ausgebucht: { art: z.lb_art, datum: z.lb_datum } } : {}),
   }))
 }

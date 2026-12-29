@@ -10,6 +10,8 @@
 import { and, asc, count, desc, eq, inArray } from 'drizzle-orm'
 import type { Db } from '../db/client.js'
 import { artikel, inventurPositionen, inventuren } from '../db/schema.js'
+import { wienJetzt } from './auto-abschluss.service.js'
+import { bucheLager } from './lagerbuchung.service.js'
 
 export class InventurError extends Error {
   constructor(public readonly httpStatus: number, message: string) {
@@ -34,6 +36,8 @@ export interface InventurPositionDto {
   sollMenge:   number
   istMenge:    number | null
   differenz:   number | null
+  /** Einkaufspreis netto je Stück: laufend vom Artikel, nach dem Abschluss festgehalten */
+  einkaufspreisCent: number | null
 }
 
 export interface InventurDetail {
@@ -172,8 +176,12 @@ export async function holeInventur(id: string, mandantId: string, db: Db): Promi
   const kopf = await ladeKopf(id, mandantId, db)
   if (kopf.status === 'offen') await ergaenzeNeueLagerArtikel(id, mandantId, db)
   const positionen = await db
-    .select()
+    .select({
+      artikelId: inventurPositionen.artikelId, bezeichnung: inventurPositionen.bezeichnung, sollMenge: inventurPositionen.sollMenge,
+      istMenge: inventurPositionen.istMenge, festgehalten: inventurPositionen.einkaufspreisCent, aktuell: artikel.einkaufspreisCent,
+    })
     .from(inventurPositionen)
+    .innerJoin(artikel, eq(artikel.id, inventurPositionen.artikelId))
     .where(eq(inventurPositionen.inventurId, id))
     .orderBy(asc(inventurPositionen.bezeichnung))
 
@@ -190,6 +198,7 @@ export async function holeInventur(id: string, mandantId: string, db: Db): Promi
       sollMenge:   p.sollMenge,
       istMenge:    p.istMenge,
       differenz:   p.istMenge === null ? null : p.istMenge - p.sollMenge,
+      einkaufspreisCent: kopf.status === 'offen' ? p.aktuell : p.festgehalten,
     })),
   }
 }
@@ -225,6 +234,7 @@ export async function schliesseInventurAb(
   id:        string,
   mandantId: string,
   db:        Db,
+  benutzer = '',
 ): Promise<{ gebucht: number; ungezaehlt: number }> {
   return await db.transaction(async (tx) => {
     // Idempotenter Claim: nur ein Aufrufer darf offen → abgeschlossen buchen
@@ -244,19 +254,20 @@ export async function schliesseInventurAb(
       throw new InventurError(409, 'Inventur ist bereits abgeschlossen')
     }
 
+    // Warenwert zum Stichtag: Einkaufspreise jetzt festhalten
+    await tx.update(inventurPositionen).set({ einkaufspreisCent: artikel.einkaufspreisCent }).from(artikel)
+      .where(and(eq(inventurPositionen.inventurId, id), eq(artikel.id, inventurPositionen.artikelId)))
     const positionen = await tx
       .select({ artikelId: inventurPositionen.artikelId, istMenge: inventurPositionen.istMenge })
       .from(inventurPositionen)
       .where(eq(inventurPositionen.inventurId, id))
+    const datum = wienJetzt(new Date()).datum
 
     let gebucht = 0, ungezaehlt = 0
     for (const p of positionen) {
       if (p.istMenge === null) { ungezaehlt++; continue }
-      // Absolut setzen — mandantId- + lagerstandAktiv-Guard (Muster lagerstand.service.ts)
-      await tx
-        .update(artikel)
-        .set({ lagerstandMenge: p.istMenge, updatedAt: new Date() })
-        .where(and(eq(artikel.id, p.artikelId), eq(artikel.mandantId, mandantId), eq(artikel.lagerstandAktiv, true)))
+      // Absolut setzen, nur Artikel mit Lagerführung; eine Abweichung wird mit ihrem Einkaufswert gebucht
+      await bucheLager(tx, mandantId, { artikelId: p.artikelId, art: 'inventur', datum, benutzer, absolut: p.istMenge, inventurId: id })
       gebucht++
     }
     return { gebucht, ungezaehlt }
@@ -275,12 +286,14 @@ export async function loescheInventur(id: string, mandantId: string, db: Db): Pr
 
 export async function inventurProtokollCsv(id: string, mandantId: string, db: Db): Promise<{ dateiname: string; csv: string }> {
   const detail = await holeInventur(id, mandantId, db)
-  const zeilen = ['Artikel;Soll;Ist;Differenz']
+  const euro   = (cent: number | null) => cent === null ? '' : (cent / 100).toFixed(2).replace('.', ',')
+  const zeilen = ['Artikel;Soll;Ist;Differenz;Einkaufspreis netto;Warenwert Ist;Wert der Differenz']
   for (const p of detail.positionen) {
     const ist = p.istMenge === null ? '' : String(p.istMenge)
     const diff = p.differenz === null ? '' : String(p.differenz)
+    const ek   = p.einkaufspreisCent
     // Semikolon-getrennt (DE-Excel); Bezeichnung in Anführungszeichen, interne " verdoppelt
-    zeilen.push(`"${p.bezeichnung.replace(/"/g, '""')}";${p.sollMenge};${ist};${diff}`)
+    zeilen.push(`"${p.bezeichnung.replace(/"/g, '""')}";${p.sollMenge};${ist};${diff};${euro(ek)};${euro(ek === null || p.istMenge === null ? null : p.istMenge * ek)};${euro(ek === null || p.differenz === null ? null : p.differenz * ek)}`)
   }
   const datum = detail.createdAt.toISOString().slice(0, 10)
   return { dateiname: `inventur-${datum}.csv`, csv: zeilen.join('\r\n') + '\r\n' }

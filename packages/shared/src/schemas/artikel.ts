@@ -101,7 +101,8 @@ export const ArtikelSchema = z.object({
   rasterPosition:       z.number().int().positive().nullable(),
   aktiv:                z.boolean(),
   lagerstandAktiv:      z.boolean(),
-  lagerstandMenge:      z.number().int().nonnegative().nullable(),
+  /** Negativ, wenn mehr geliefert wurde, als eingebucht war (Wareneingang fehlt noch) */
+  lagerstandMenge:      z.number().int().nullable(),
   mindestbestand:       z.number().int().nonnegative().nullable(),
   /** Storno bucht zurück ins Lager? null = automatisch (ohne Rezeptur ja, mit Rezeptur nein) */
   stornoLagerRueck:     z.boolean().nullable().optional(),
@@ -184,7 +185,7 @@ export const ArtikelUpdateSchema = z.object({
   rasterPosition:       z.number().int().positive().max(999).optional().nullable(),
   aktiv:                z.boolean().optional(),
   lagerstandAktiv:      z.boolean().optional(),
-  lagerstandMenge:      z.number().int().nonnegative().nullable().optional(),
+  lagerstandMenge:      z.number().int().nullable().optional(),
   mindestbestand:       z.number().int().nonnegative().nullable().optional(),
   stornoLagerRueck:     z.boolean().nullable().optional(),
   seriennummernAktiv:   z.boolean().optional(),

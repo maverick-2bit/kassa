@@ -93,7 +93,7 @@ export const inventurRoute: FastifyPluginAsync<InventurRouteOptions> = async (fa
     const p = IdParam.safeParse(request.params)
     if (!p.success) return reply.status(400).send({ fehler: 'Ungültige ID' })
     try {
-      return reply.send(await schliesseInventurAb(p.data.id, request.user.mandantId, db))
+      return reply.send(await schliesseInventurAb(p.data.id, request.user.mandantId, db, request.user.name))
     } catch (err) {
       if (err instanceof InventurError) return reply.status(err.httpStatus).send({ fehler: err.message })
       throw err

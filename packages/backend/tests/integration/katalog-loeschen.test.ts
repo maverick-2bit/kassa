@@ -211,6 +211,7 @@ describe('Sauberer Neustart: Katalog löschen (Integration, echtes PostgreSQL)',
       'kategorien.parent_id -> kategorien (SET NULL)',
       // Sonderpreis einer Preisliste verschwindet mit dem Artikel (Preisliste und Kunden bleiben)
       'preislisten_preise.artikel_id -> artikel (CASCADE)',
+      'lagerbuchungen.artikel_id -> artikel (SET NULL)',
       'modifikatoren.gruppe_id -> modifikator_gruppen (CASCADE)',
       'seriennummern.artikel_id -> artikel (NO ACTION)',
     ]

@@ -31,13 +31,13 @@ export const lagerstandRoute: FastifyPluginAsync<LagerstandRouteOptions> = async
   fastify.post('/lagerstand/bulk', auth, async (request, reply) => {
     const parsed = LagerstandBulkInputSchema.safeParse(request.body)
     if (!parsed.success) return reply.status(400).send({ fehler: parsed.error.issues })
-    await bulkLagerstandAktualisieren(parsed.data, request.user.mandantId, db)
+    await bulkLagerstandAktualisieren(parsed.data, request.user.mandantId, db, request.user.name)
     return reply.status(204).send()
   })
 
   /**
    * POST /lagerstand/wareneingang-ausgabe — Bon des soeben erfassten Eingangs
-   * (Wareneingänge haben keine Historie; die Positionsliste liefert der Client).
+   * (Schnellerfassung ohne Lieferant; die Positionsliste liefert der Client).
    */
   fastify.post('/lagerstand/wareneingang-ausgabe', auth, async (request, reply) => {
     const body = z.object({

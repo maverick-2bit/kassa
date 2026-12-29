@@ -25,6 +25,7 @@ import { artikel, auditLogs, kassen, modifikatoren, tabEreignisse, tischTabs } f
 import type { BelegServiceDeps } from './beleg.service.js'
 import { BelegError, erstelleBarzahlungsbeleg } from './beleg.service.js'
 import { ladeRezepte, wendeBestandteilDeltasAn } from './bestandteil.service.js'
+import { restNachVerkauf } from './lagerbuchung.service.js'
 import { bonierBestellung } from './bonier.service.js'
 import { pruefeStornoFreigabe, type FreigabeKontext } from './freigabe.service.js'
 import { fachfehlerStatus } from '../fehler-handler.js'
@@ -164,7 +165,7 @@ async function aktualisiereStockDeltas(
       if (!row.lagerstandAktiv || row.lagerstandMenge === null) continue
       const d = artikelDeltas.find(x => x.id === row.id)
       if (!d) continue
-      const neueMenge = Math.max(0, row.lagerstandMenge - d.delta)
+      const neueMenge = restNachVerkauf(row.lagerstandMenge, d.delta)
       await db.update(artikel)
         .set({ lagerstandMenge: neueMenge, updatedAt: new Date() })
         .where(and(eq(artikel.id, row.id), eq(artikel.mandantId, mandantId)))

@@ -5,6 +5,7 @@ import { AusgabeDialog } from '../components/AusgabeDialog'
 import { getKasseIdentity } from '../lib/kasse'
 import { getAuth } from '../lib/auth'
 import { druckeInventur } from '../lib/rechnung'
+import { formatPreis } from '../lib/format'
 
 // ---------------------------------------------------------------------------
 // Inventur — Liste + Detail (Zählung / Protokoll)
@@ -115,6 +116,7 @@ function InventurDetailView({ id, onBack }: { id: string; onBack: () => void }) 
   const [entwurf, setEntwurf] = useState<Record<string, string>>({})
   const [suche, setSuche]     = useState('')
   const [nurUngezaehlt, setNurUngezaehlt] = useState(false)
+  const [nurBestand, setNurBestand] = useState(false)
 
   // Server-Ist als Startwert; lokale Eingaben (entwurf) haben Vorrang.
   const istWert = (artikelId: string, serverIst: number | null): string =>
@@ -124,11 +126,12 @@ function InventurDetailView({ id, onBack }: { id: string; onBack: () => void }) 
     const q = suche.trim().toLowerCase()
     return (inv?.positionen ?? []).filter(p => {
       if (q && !p.bezeichnung.toLowerCase().includes(q)) return false
+      if (nurBestand && p.sollMenge === 0 && istWert(p.artikelId, p.istMenge) === '') return false
       if (nurUngezaehlt && (istWert(p.artikelId, p.istMenge) !== '')) return false
       return true
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inv, suche, nurUngezaehlt, entwurf])
+  }, [inv, suche, nurUngezaehlt, nurBestand, entwurf])
 
   const speichern = useMutation({
     mutationFn: () => inventurApi.patchZaehlung(id, (inv?.positionen ?? []).map(p => ({
@@ -156,6 +159,10 @@ function InventurDetailView({ id, onBack }: { id: string; onBack: () => void }) 
   const offen        = inv.status === 'offen'
   const dirty        = Object.keys(entwurf).length > 0
   const gezaehlt     = inv.positionen.filter(p => istWert(p.artikelId, p.istMenge) !== '').length
+  const zahlVon      = (p: InventurDetail['positionen'][number]) => { const r = istWert(p.artikelId, p.istMenge); return r === '' ? null : Number(r) }
+  const warenwert    = inv.positionen.reduce((s, p) => s + (zahlVon(p) ?? 0) * (p.einkaufspreisCent ?? 0), 0)
+  const abweichung   = inv.positionen.reduce((s, p) => { const ist = zahlVon(p); return s + (ist === null ? 0 : (ist - p.sollMenge) * (p.einkaufspreisCent ?? 0)) }, 0)
+  const ohneEk       = inv.positionen.filter(p => (zahlVon(p) ?? 0) > 0 && p.einkaufspreisCent === null).length
 
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-4">
@@ -206,8 +213,18 @@ function InventurDetailView({ id, onBack }: { id: string; onBack: () => void }) 
             <input type="checkbox" checked={nurUngezaehlt} onChange={e => setNurUngezaehlt(e.target.checked)} />
             nur ungezählte
           </label>
+          <label className="flex items-center gap-2 text-sm text-ink-muted">
+            <input type="checkbox" checked={nurBestand} onChange={e => setNurBestand(e.target.checked)} />
+            nur mit Bestand
+          </label>
         </div>
       )}
+
+      <p className="text-sm text-ink-muted" data-testid="inventur-wert">
+        Warenwert der gezählten Artikel zum Einkaufspreis: <strong className="text-ink">{formatPreis(warenwert)}</strong> netto
+        {' · '}Wert der Differenzen: <strong className="text-ink">{formatPreis(abweichung)}</strong>
+        {ohneEk > 0 && <span className="text-amber-700"> · {ohneEk} Artikel ohne Einkaufspreis, nicht enthalten</span>}
+      </p>
 
       <div className="overflow-x-auto rounded-lg border border-line bg-panel">
         <table className="w-full text-sm">
@@ -217,6 +234,8 @@ function InventurDetailView({ id, onBack }: { id: string; onBack: () => void }) 
               <th className="px-4 py-2 text-right">Soll</th>
               <th className="px-4 py-2 text-right">Ist</th>
               <th className="px-4 py-2 text-right">Differenz</th>
+              <th className="px-4 py-2 text-right">EK netto</th>
+              <th className="px-4 py-2 text-right">Warenwert</th>
             </tr>
           </thead>
           <tbody>
@@ -244,11 +263,13 @@ function InventurDetailView({ id, onBack }: { id: string; onBack: () => void }) 
                   <td className={`px-4 py-2 text-right font-mono ${diff === null ? 'text-ink-subtle' : diff === 0 ? 'text-ink-muted' : diff > 0 ? 'text-emerald-600' : 'text-red-600'}`}>
                     {diff === null ? '—' : diff > 0 ? `+${diff}` : diff}
                   </td>
+                  <td className="px-4 py-2 text-right font-mono text-ink-muted">{p.einkaufspreisCent === null ? '—' : formatPreis(p.einkaufspreisCent)}</td>
+                  <td className="px-4 py-2 text-right font-mono text-ink">{ist === null || Number.isNaN(ist) || p.einkaufspreisCent === null ? '—' : formatPreis(ist * p.einkaufspreisCent)}</td>
                 </tr>
               )
             })}
             {positionen.length === 0 && (
-              <tr><td colSpan={4} className="px-4 py-6 text-center text-ink-subtle">Keine Positionen{suche || nurUngezaehlt ? ' (Filter aktiv)' : ''}.</td></tr>
+              <tr><td colSpan={6} className="px-4 py-6 text-center text-ink-subtle">Keine Positionen{suche || nurUngezaehlt ? ' (Filter aktiv)' : ''}.</td></tr>
             )}
           </tbody>
         </table>

@@ -58,7 +58,7 @@ export async function bereitePositionenVor(
     .select({ id: artikel.id, nummer: artikel.artikelnummer }).from(artikel)
     .where(and(eq(artikel.mandantId, mandantId), inArray(artikel.id, ohneNummer)))
   const nummern = new Map(rows.map(r => [r.id, r.nummer]))
-  return positionen.map(({ auftragPos: _a, seriennummern: _s, ...p }) => {
+  return positionen.map(({ auftragPos: _a, seriennummern: _s, ohneSeriennummer: _o, ...p }) => {
     const nummer = p.artikelnummer || (p.artikelId ? nummern.get(p.artikelId) : null)
     return mitPreisbasis({ ...p, ...(nummer ? { artikelnummer: nummer } : {}) }, netto)
   })
@@ -71,13 +71,16 @@ function artikelMengen(positionen: AngebotPosition[]): { artikelId: string; meng
   return [...mengen].map(([artikelId, menge]) => ({ artikelId, menge: Math.round(menge) })).filter(m => m.menge > 0)
 }
 
-/** Ware verlässt mit dem Lieferschein das Lager (Artikel mit Lagerführung und Rohstoffe von Rezepturen) */
+/**
+ * Ware verlässt mit dem Lieferschein das Lager (Artikel mit Lagerführung und Rohstoffe von Rezepturen). Der Bestand darf
+ * unter 0 gehen: Dann fehlt ein Wareneingang, und mit dem Nachbuchen oder dem Storno stimmt er wieder.
+ */
 export async function bucheLieferungAb(tx: DbOrTx, mandantId: string, positionen: AngebotPosition[]): Promise<void> {
   const mengen = artikelMengen(positionen)
   if (mengen.length === 0) return
   for (const { artikelId, menge } of mengen) {
     await tx.update(artikel)
-      .set({ lagerstandMenge: sql`GREATEST(0, COALESCE(${artikel.lagerstandMenge}, 0) - ${menge})`, updatedAt: new Date() })
+      .set({ lagerstandMenge: sql`COALESCE(${artikel.lagerstandMenge}, 0) - ${menge}`, updatedAt: new Date() })
       .where(and(eq(artikel.id, artikelId), eq(artikel.mandantId, mandantId), eq(artikel.lagerstandAktiv, true)))
   }
   await dekrementiereBestandteile(tx, mandantId, mengen, await ladeRezepte(tx, mandantId, mengen.map(m => m.artikelId)))

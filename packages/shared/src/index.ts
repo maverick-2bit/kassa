@@ -1249,6 +1249,33 @@ export type {
   Preisregel,
 } from './schemas/preisregel.js'
 
+// Lagerbuchungen und Wareneingänge
+export {
+  LagerAbgangArtSchema,
+  LagerbuchungArtSchema,
+  LAGERBUCHUNG_ART_LABELS,
+  LagerAbgangInputSchema,
+  LagerKorrekturInputSchema,
+  LagerAnfangsbestandInputSchema,
+  LagerbuchungSchema,
+  WareneingangInputSchema,
+  WareneingangUpdateSchema,
+} from './schemas/lager.js'
+export type {
+  LagerAbgangArt,
+  LagerbuchungArt,
+  LagerAbgangInput,
+  LagerKorrekturInput,
+  LagerAnfangsbestandInput,
+  LagerAnfangsbestandErgebnis,
+  Lagerbuchung,
+  WareneingangPositionInput,
+  WareneingangInput,
+  WareneingangUpdate,
+  WareneingangPosition,
+  Wareneingang,
+} from './schemas/lager.js'
+
 // Seriennummern (striktes Pool-Modell pro Artikel)
 export {
   SeriennummerStatusSchema,

@@ -10,7 +10,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import type { AngebotStatus, BelegSucheTreffer, KundenauftragStatus, LiferscheinStatus, LiferscheinResponse, SammelrechnungResponse, SeriennummerTreffer } from '@kassa/shared'
+import { LAGERBUCHUNG_ART_LABELS } from '@kassa/shared'
+import type { AngebotStatus, BelegSucheTreffer, KundenauftragStatus, LagerbuchungArt, LiferscheinStatus, LiferscheinResponse, SammelrechnungResponse, SeriennummerTreffer } from '@kassa/shared'
 import {
   ANGEBOT_STATUS_LABELS, belegsumme, formatDatumDe, einzelbetrag, einzelpreis, formatBelegnummer, formatMenge, formatRabatt, istNettobeleg,
   KUNDENAUFTRAG_STATUS_LABELS, LIEFERSCHEIN_STATUS_LABELS,
@@ -277,6 +278,7 @@ export function BelegArchivPage() {
                           SN: {p.seriennummern.join(', ')}
                         </span>
                       )}
+                      {p.ohneSeriennummer && <span className="block text-xs text-amber-700">{p.ohneSeriennummer} Stück ohne Seriennummer</span>}
                     </td>
                     <td className="py-1.5 text-right font-mono">{formatMenge(p.menge)}{p.einheit ? ` ${p.einheit}` : ''}</td>
                     <td className="py-1.5 text-right font-mono">
@@ -420,15 +422,18 @@ function Suchergebnis({ belege, seriennummern, laedt, fehler, oeffne }: {
         <div className="overflow-x-auto rounded-xl border border-line" data-testid="treffer-seriennummern">
           <table className="w-full text-sm">
             <thead className="border-b border-line bg-panel-2 text-left text-xs uppercase text-ink-muted">
-              <tr><th className="px-4 py-2">Seriennummer</th><th className="px-4 py-2">Artikel</th><th className="px-4 py-2">Kunde</th><th className="px-4 py-2">Geliefert</th><th className="px-4 py-2">Belege</th></tr>
+              <tr><th className="px-4 py-2">Seriennummer</th><th className="px-4 py-2">Artikel</th><th className="px-4 py-2">Gekauft bei</th><th className="px-4 py-2">Kunde</th><th className="px-4 py-2">Geliefert</th><th className="px-4 py-2">Belege</th></tr>
             </thead>
             <tbody className="divide-y divide-line">
               {seriennummern.map(s => (
                 <tr key={s.id}>
                   <td className="px-4 py-2 font-mono font-medium text-ink">{s.seriennummer}</td>
                   <td className="px-4 py-2 text-ink">{s.artikel}</td>
+                  <td className="px-4 py-2 text-ink">{s.wareneingang
+                    ? <>{s.wareneingang.lieferant}<span className="block text-xs text-ink-muted">{formatDatumDe(s.wareneingang.datum)} · {s.wareneingang.rechnungsnummer ? `Rechnung ${s.wareneingang.rechnungsnummer}` : s.wareneingang.nummer}</span></>
+                    : '–'}</td>
                   <td className="px-4 py-2 text-ink">{s.kunde ?? '–'}</td>
-                  <td className="px-4 py-2 text-ink-muted">{s.status === 'verfuegbar' ? 'im Lager' : s.verkauftAm ? datum(s.verkauftAm) : '–'}</td>
+                  <td className="px-4 py-2 text-ink-muted">{s.status === 'verfuegbar' ? 'im Lager' : s.ausgebucht ? `${LAGERBUCHUNG_ART_LABELS[s.ausgebucht.art as LagerbuchungArt]} ${formatDatumDe(s.ausgebucht.datum)}` : s.verkauftAm ? datum(s.verkauftAm) : '–'}</td>
                   <td className="space-x-3 px-4 py-2">
                     {s.lieferschein && <button type="button" className={link} onClick={() => oeffne('lieferschein', s.lieferschein!.id)}>{formatBelegnummer('lieferschein', s.lieferschein.nummer)}</button>}
                     {s.rechnung && <button type="button" className={link} onClick={() => oeffne('rechnung', s.rechnung!.id)}>{formatBelegnummer('rechnung', s.rechnung.nummer)}</button>}

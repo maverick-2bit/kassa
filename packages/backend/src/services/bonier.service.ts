@@ -13,6 +13,7 @@ import { and, eq, inArray, lt, sql } from 'drizzle-orm'
 import { hatBonRouting, type BonierungErgebnis, type BonierungInput, type Station } from '@kassa/shared'
 import type { Db } from '../db/client.js'
 import { artikel, bonierdrucker, bonierLagerabzuege, kategorien, kassen, kasseBonierdruckerSichtbarkeit } from '../db/schema.js'
+import { bestandNachVerkauf } from './lagerbuchung.service.js'
 
 /** Gemerkte Lagerabzüge von Bonierungen: so lange kann ein Beleg sie noch verrechnen */
 const LAGERABZUG_AUFBEWAHRUNG_MS = 14 * 24 * 60 * 60_000
@@ -347,7 +348,7 @@ export async function bonierBestellung(
 
   // 10. Lagerstand dekrementieren (atomar, direkt in der DB)
   //     Countdown-Artikel: Menge beim Bonieren abziehen, nicht erst beim Kassieren.
-  //     SQL GREATEST(0, …) verhindert negative Bestände.
+  //     Der Bestand geht dabei nicht unter 0.
   //     ohneLagerabzug: Tisch-Bonierung (Parken/Sofort-Kassieren) — der Lagerstand
   //     läuft dort allein über aktualisiereStockDeltas, hier NICHT abziehen.
   //     Wiederholung ("Nochmal senden"): der Lagerstand wurde beim ersten Mal schon abgezogen.
@@ -375,7 +376,7 @@ export async function bonierBestellung(
         await tx
           .update(artikel)
           .set({
-            lagerstandMenge: sql`GREATEST(0, COALESCE(${artikel.lagerstandMenge}, 0) - ${menge})`,
+            lagerstandMenge: bestandNachVerkauf(menge),
             updatedAt:       new Date(),
           })
           .where(and(eq(artikel.id, a.id), eq(artikel.mandantId, kasse.mandantId)))

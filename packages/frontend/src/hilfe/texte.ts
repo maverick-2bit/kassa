@@ -378,8 +378,41 @@ export const HILFE_THEMEN: HilfeThema[] = [
     schritte: [
       'Nur Artikel mit aktiviertem Lagerstand erscheinen hier. Lagerstand schaltest du im Artikel ein.',
       'Wareneingang: Artikel oder Variante suchen, gelieferte Menge eintragen, speichern.',
-      'Inventur: eine Inventur anlegen, die gezählten Mengen je Artikel eintragen und abschließen — die Kassa korrigiert den Bestand.',
+      'Inventur: eine Inventur anlegen, die gezählten Mengen je Artikel eintragen und abschließen — die Kassa korrigiert den Bestand und hält den Warenwert zum Einkaufspreis fest.',
+      'Nur einen Artikel nachgezählt? Das geht unter „Schwund & Korrektur" mit „Bestand korrigieren".',
     ],
+  },
+  {
+    id: 'eingangsrechnungen',
+    titel: 'Eingangsrechnungen',
+    zweck: 'Lieferungen mit Lieferant, Rechnung, Einkaufspreisen und Seriennummern einbuchen und Zahlungen im Blick behalten.',
+    pfade: ['/eingangsrechnungen'],
+    stichworte: ['lieferant', 'einkauf', 'wareneingang', 'rechnung', 'bezahlt', 'seriennummer', 'garantie'],
+    schritte: [
+      '„+ Wareneingang erfassen": Lieferant wählen, Artikel suchen, Menge und Einkaufspreis eintragen, einbuchen. Artikel ohne Lagerführung bekommen dabei eine.',
+      'Seriennummern sind freiwillig. Was du hier erfasst, steht beim Lieferschein zur Auswahl.',
+      'Die Rechnungsdaten kannst du später ergänzen: Nummer des Wareneingangs antippen.',
+      '„Als bezahlt markieren" hält den Zahlungstag fest. „Offene drucken" gibt alle offenen Eingangsrechnungen aus.',
+      '„Je Lieferant" zeigt Warenwert, Rechnungen und offene Beträge für einen Zeitraum.',
+    ],
+    tipps: [
+      'Falsch eingebucht? Wareneingang öffnen, stornieren und mit „Berichtigt neu erfassen" noch einmal buchen.',
+      'Von wem ein Gerät stammt, findest du unter „Auftragsbelege" über seine Seriennummer.',
+      'Hast du etwas geliefert, bevor der Wareneingang gebucht war, zeigt der Bestand eine Minuszahl. Mit dem Nachbuchen stimmt er wieder.',
+    ],
+  },
+  {
+    id: 'lagerbuchungen',
+    titel: 'Schwund & Korrektur',
+    zweck: 'Schwund, Bruch und Eigenverbrauch ausbuchen, einzelne Bestände korrigieren und die Aufstellung für die Buchhaltung ausgeben.',
+    pfade: ['/lagerbuchungen'],
+    stichworte: ['schwund', 'bruch', 'eigenverbrauch', 'korrektur', 'einzelinventur', 'einkaufswert', 'buchhaltung'],
+    schritte: [
+      '„+ Schwund, Bruch, Eigenverbrauch": Art wählen, Artikel suchen, Menge und Datum eintragen, buchen.',
+      '„Bestand korrigieren": Artikel suchen und den gezählten Bestand eintragen. Die Kassa bucht die Differenz.',
+      'Zeitraum einstellen und mit „Aufstellung drucken" oder „CSV" für die Buchhaltung ausgeben.',
+    ],
+    tipps: ['Der Einkaufspreis wird beim Buchen festgehalten. Spätere Preisänderungen verändern alte Aufstellungen nicht.'],
   },
   {
     id: 'lagerstand',

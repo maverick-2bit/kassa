@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ArtikelInputSchema, KundeInputSchema, LieferantInputSchema, WartungsvertragInputSchema, ersteVertragsperiode, positionFaellig, rechnungFaellig } from '@kassa/shared'
 import {
-  beginnFuerErstenMonat, landCode, mwstAusProzent, parseVertraege, vertragInput, vertragJahresnettoCent, nettoZuBruttoCent, parseArtikel, parseKunden, parseLieferanten, parsePreisgruppen, text, zahl,
+  beginnFuerErstenMonat, landCode, mwstAusProzent, parseVertraege, vertragInput, vertragJahresnettoCent, nettoZuBruttoCent, parseArtikel, parseBestand, parseKunden, parseLieferanten, parsePreisgruppen, text, zahl,
 } from './selectline-import'
 
 describe('Spaltenzugriff', () => {
@@ -203,5 +203,18 @@ describe('Wartungsverträge', () => {
   })
   it('Beginn liegt immer am letzten Tag des Vormonats', () => {
     expect(beginnFuerErstenMonat('2028-03')).toBe('2028-02-29')
+  })
+})
+
+describe('Lagerbestand aus SelectLine', () => {
+  it('nimmt nur aktive Lagerartikel; negative Bestände werden 0 und gemeldet', () => {
+    const z = (nr: string, bestand: unknown, extra: object = {}) => ({ Artikelnummer: nr, Bezeichnung: `Artikel ${nr}`, Lagerartikel: 'ja', Lagerbestand: bestand, 'Einkaufspreis (letzter)': 12.345, ...extra })
+    const r = parseBestand([z('1', 3), z('2', -4), z('3', null, { 'Einkaufspreis (letzter)': null }), z('4', 5, { Lagerartikel: 'nein' }), z('5', 5, { Inaktiv: 'ja' }), { Bezeichnung: 'ohne Nummer', Lagerartikel: 'ja' }])
+    expect(r.eintraege).toEqual([
+      { nummer: '1', bezeichnung: 'Artikel 1', menge: 3, einkaufspreisCent: 1235 },
+      { nummer: '2', bezeichnung: 'Artikel 2', menge: 0, einkaufspreisCent: 1235 },
+      { nummer: '3', bezeichnung: 'Artikel 3', menge: 0, einkaufspreisCent: null },
+    ])
+    expect(r.negativ).toEqual(['Artikel 2: -4'])
   })
 })
