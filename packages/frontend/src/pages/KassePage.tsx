@@ -756,7 +756,8 @@ export function KassePage() {
         ...(p.modifikatoren.length > 0
           ? { bezeichnungZusatz: p.modifikatoren.map(m => m.name).join(', ') }
           : {}),
-        ...(gewaehlteSerials && gewaehlteSerials.length > 0 ? { seriennummern: gewaehlteSerials } : {}),
+        ...(gewaehlteSerials && gewaehlteSerials.length > 0
+          ? { seriennummern: gewaehlteSerials, ...(gewaehlteSerials.length < Math.round(p.menge) ? { ohneSeriennummer: true } : {}) } : {}),
       }
     })
     serialsRef.current = null

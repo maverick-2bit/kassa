@@ -47,6 +47,8 @@ export const ArtikelPositionSchema = z.object({
   bezeichnungZusatz:      z.string().max(200).optional(),
   /** Gewählte Seriennummern aus dem Pool (bei serialisierten Artikeln) */
   seriennummern:          z.array(z.string()).optional(),
+  /** Bewusst weniger Nummern als Stück (Nummer unbekannt) */
+  ohneSeriennummer:       z.boolean().optional(),
 })
 export type ArtikelPosition = z.infer<typeof ArtikelPositionSchema>
 

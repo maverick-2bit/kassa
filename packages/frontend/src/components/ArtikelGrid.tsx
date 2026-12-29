@@ -262,7 +262,7 @@ export function ArtikelGrid({ artikel, kategorien, artikelGruppen, onArtikelClic
         : `Kein Artikel mit EAN ${code}`)
       return
     }
-    if ((a.lagerstandAktiv && a.lagerstandMenge === 0) || a.verfuegbareMenge === 0) {
+    if ((a.lagerstandAktiv && a.lagerstandMenge !== null && a.lagerstandMenge <= 0) || a.verfuegbareMenge === 0) {
       setScanHinweis(`„${a.bezeichnung}" ist ausverkauft`)
       return
     }

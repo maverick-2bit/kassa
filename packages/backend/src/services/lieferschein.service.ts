@@ -201,7 +201,7 @@ async function ladeQuelle(tx: DbOrTx, mandantId: string, input: LiferscheinInput
 /**
  * Prüft die Seriennummern-Zuweisungen und setzt sie auf die Positionen. Mit `erfassen` werden Nummern, die es für den
  * Artikel noch nicht gibt, gleich angelegt (beim Liefern eingetippt statt im Wareneingang); eine bereits verkaufte
- * Nummer wird immer abgelehnt.
+ * Nummer wird immer abgelehnt. `ohneSeriennummer` erlaubt bewusst weniger Nummern als Stück.
  */
 async function weiseSeriennummernZu(
   tx: DbOrTx, mandantId: string, positionen: AngebotPosition[],
@@ -212,14 +212,18 @@ async function weiseSeriennummernZu(
     const pos = positionen[z.positionIndex]
     if (!pos)           throw new LiferscheinError(400, 'Ungültiger Positions-Index')
     if (!pos.artikelId) throw new LiferscheinError(400, `Position „${pos.bezeichnung}" hat keinen Artikel-Bezug für Seriennummern`)
-    if (z.seriennummern.length !== Math.round(pos.menge)) {
-      throw new LiferscheinError(400, `Für „${pos.bezeichnung}" müssen genau ${Math.round(pos.menge)} Seriennummern gewählt werden`)
+    const stueck = Math.round(pos.menge)
+    const ohne   = stueck - z.seriennummern.length
+    if (ohne < 0 || (ohne > 0 && !z.ohneSeriennummer)) {
+      throw new LiferscheinError(400, `Für „${pos.bezeichnung}" müssen genau ${stueck} Seriennummern gewählt werden`)
     }
     for (const sn of z.seriennummern) {
       const schluessel = `${pos.artikelId}\n${sn}`
       if (vergeben.has(schluessel)) throw new LiferscheinError(400, `Seriennummer „${sn}" ist doppelt angegeben`)
       vergeben.add(schluessel)
     }
+    if (ohne > 0) pos.ohneSeriennummer = ohne
+    if (z.seriennummern.length === 0) continue
 
     if (input.seriennummernErfassen) {
       const zuLang = z.seriennummern.find(sn => sn.length > 100)
@@ -262,9 +266,9 @@ async function weiseSeriennummernZu(
   for (const pos of geliefert) {
     if (!serialIds.has(pos.artikelId!)) continue
     if (!Number.isInteger(pos.menge)) throw new LiferscheinError(400, `„${pos.bezeichnung}" führt Seriennummern und lässt sich nur in ganzen Stück liefern`)
-    if (!pos.seriennummern?.length) {
+    if (!pos.seriennummern?.length && !pos.ohneSeriennummer) {
       throw new LiferscheinError(400,
-        `Für „${pos.bezeichnung}" müssen Seriennummern gewählt werden — bitte den Lieferschein auf der Seite „Angebote" oder „Aufträge" erstellen`)
+        `Für „${pos.bezeichnung}" müssen Seriennummern gewählt oder ausdrücklich weggelassen werden — bitte den Lieferschein auf der Seite „Angebote" oder „Aufträge" erstellen`)
     }
   }
 }

@@ -7,7 +7,8 @@
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { eanSchluessel, type Artikel, type ArtikelInput, type ArtikelUpdate } from '@kassa/shared'
 import type { Db } from '../db/client.js'
-import { artikel, lieferanten } from '../db/schema.js'
+import { artikel, lagerbuchungen, lieferanten } from '../db/schema.js'
+import { wienJetzt } from './auto-abschluss.service.js'
 import {
   berechneVerfuegbareMenge,
   ladeRezepteAngereichert,
@@ -233,6 +234,7 @@ export async function aktualisiereArtikel(
   db: Db,
   id: string,
   update: ArtikelUpdate,
+  benutzer = '',
 ): Promise<Artikel | null> {
   const values: Partial<typeof artikel.$inferInsert> = { updatedAt: new Date() }
   if (update.bezeichnung     !== undefined) values.bezeichnung     = update.bezeichnung
@@ -273,12 +275,23 @@ export async function aktualisiereArtikel(
       if (a && typeof update.lieferantId === 'string') await pruefeLieferant(tx, a.mandantId, update.lieferantId)
       if (a && typeof update.ean === 'string') await pruefeEanFrei(tx, a.mandantId, update.ean, id)
     }
+    const [vorher] = values.lagerstandMenge === undefined ? [] : await tx
+      .select({ aktiv: artikel.lagerstandAktiv, menge: artikel.lagerstandMenge }).from(artikel).where(eq(artikel.id, id)).for('update').limit(1)
     const [row] = await tx
       .update(artikel)
       .set(values)
       .where(eq(artikel.id, id))
       .returning()
     if (!row) return null
+    // Bestand am Artikel von Hand geändert: als Korrektur festhalten
+    const differenz = (row.lagerstandMenge ?? 0) - (vorher?.menge ?? 0)
+    if (vorher && row.lagerstandAktiv && differenz !== 0) {
+      await tx.insert(lagerbuchungen).values({
+        mandantId: row.mandantId, artikelId: row.id, bezeichnung: row.bezeichnung.slice(0, 200), art: 'korrektur',
+        datum: wienJetzt(new Date()).datum, menge: differenz, bestandNachher: row.lagerstandMenge ?? 0,
+        einkaufspreisCent: row.einkaufspreisCent, mwstSatz: row.mwstSatz, grund: 'Bestand am Artikel geändert', benutzer: benutzer.slice(0, 120),
+      })
+    }
     // Rezept nur ersetzen, wenn explizit mitgeschickt (undefined = unverändert lassen).
     if (update.bestandteile !== undefined) {
       await schreibeRezept(tx, row.id, row.mandantId, update.bestandteile)

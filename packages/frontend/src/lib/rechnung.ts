@@ -875,7 +875,7 @@ export interface InventurDruckDaten {
   status:          string
   erstelltVon:     string
   abgeschlossenAm: string | null
-  positionen:      Array<{ bezeichnung: string; sollMenge: number; istMenge: number | null; differenz: number | null }>
+  positionen:      Array<{ bezeichnung: string; sollMenge: number; istMenge: number | null; differenz: number | null; einkaufspreisCent: number | null }>
 }
 
 export function druckeInventur(inv: InventurDruckDaten, mandant: MandantInfo): void {
@@ -888,8 +888,12 @@ export function druckeInventur(inv: InventurDruckDaten, mandant: MandantInfo): v
       <td class="r">${p.sollMenge}</td>
       <td class="r">${p.istMenge ?? '–'}</td>
       <td class="r" style="color:${farbe};font-weight:600">${p.istMenge === null ? '–' : (diff > 0 ? '+' : '') + diff}</td>
+      <td class="r">${p.einkaufspreisCent === null ? '–' : centZuEuro(p.einkaufspreisCent)}</td>
+      <td class="r">${p.einkaufspreisCent === null || p.istMenge === null ? '–' : centZuEuro(p.istMenge * p.einkaufspreisCent)}</td>
     </tr>`
   }).join('')
+  const summe = (menge: (p: InventurDruckDaten['positionen'][number]) => number | null) =>
+    centZuEuro(inv.positionen.reduce((s, p) => s + (menge(p) ?? 0) * (p.einkaufspreisCent ?? 0), 0))
   const html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Inventur — ${inv.bezeichnung}</title>
   <style>
     body{font-family:Arial,sans-serif;margin:2rem;color:#111}
@@ -901,8 +905,10 @@ export function druckeInventur(inv: InventurDruckDaten, mandant: MandantInfo): v
   </style></head><body onload="print()">
   <h1>Inventur-Protokoll — ${inv.bezeichnung}${inv.status === 'offen' ? ' (Zwischenstand)' : ''}</h1>
   <p class="sub">${mandant.firmenname} · ${datum} · erfasst von ${inv.erstelltVon}</p>
-  <table><thead><tr><th>Artikel</th><th class="r">Soll</th><th class="r">Ist</th><th class="r">Differenz</th></tr></thead>
-  <tbody>${zeilen}</tbody></table>
+  <table><thead><tr><th>Artikel</th><th class="r">Soll</th><th class="r">Ist</th><th class="r">Differenz</th><th class="r">EK netto</th><th class="r">Warenwert</th></tr></thead>
+  <tbody>${zeilen}</tbody>
+  <tfoot><tr><td colspan="5"><b>Warenwert netto zum Einkaufspreis</b></td><td class="r"><b>${summe(p => p.istMenge)}</b></td></tr>
+  <tr><td colspan="5">Wert der Differenzen</td><td class="r">${summe(p => p.differenz)}</td></tr></tfoot></table>
   </body></html>`
   const win = window.open('', '_blank', 'width=900,height=1200')
   if (!win) { alert('Bitte Pop-ups für diese Seite erlauben.'); return }

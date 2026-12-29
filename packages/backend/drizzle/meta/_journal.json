@@ -680,6 +680,13 @@
       "when": 1794528000000,
       "tag": "0098_rechnung_korrektur",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1794614400000,
+      "tag": "0099_lager_einkauf",
+      "breakpoints": true
     }
   ]
 }

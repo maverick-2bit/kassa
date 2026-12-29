@@ -132,9 +132,8 @@ function Formular({ art, auftrag, angebot, lieferschein, korrektur, onClose, onF
       if (typeof p === 'string') { setFehler(`Position ${i + 1}: ${p}`); return }
       positionen.push(p)
     }
-    // Bestehende Position ohne Seriennummern (z. B. vor Beginn der Verwaltung geliefert): nicht nachfordern
+    // Beim Ändern sind die bisherigen Nummern vorgewählt; fehlende lassen sich hier nachtragen
     const offen = art !== 'lieferschein' ? [] : serialPositionen(positionen, artikel.data ?? [])
-      .filter(p => zeilen[p.positionIndex]!.seriennummern?.length !== 0)
       .map(p => { const sn = zeilen[p.positionIndex]!.seriennummern; return sn ? { ...p, vorgabe: sn } : p })
     if (offen.length > 0) setSerial({ positionen, offen })
     else speichern.mutate({ positionen })

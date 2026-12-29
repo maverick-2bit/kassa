@@ -246,6 +246,31 @@ export function parseArtikel(zeilen: Zeile[]): { eintraege: ParsedArtikel[]; ueb
 }
 
 // ---------------------------------------------------------------------------
+// Lagerbestand
+// ---------------------------------------------------------------------------
+
+export interface ParsedBestand { nummer: string; bezeichnung: string; menge: number; einkaufspreisCent: number | null }
+
+/**
+ * Bestand aller Lagerartikel aus derselben Artikel-Datei. Negative Bestände gibt es in Wirklichkeit nicht: Sie kommen
+ * als 0 herein und stehen in `negativ`, damit jemand nachzählt.
+ */
+export function parseBestand(zeilen: Zeile[]): { eintraege: ParsedBestand[]; negativ: string[] } {
+  const eintraege: ParsedBestand[] = []
+  const negativ: string[] = []
+  for (const z of zeilen) {
+    const nummer = text(z, 'Artikelnummer')
+    if (!nummer || text(z, 'Inaktiv').toLowerCase() === 'ja' || text(z, 'Lagerartikel').toLowerCase() !== 'ja') continue
+    const bezeichnung = text(z, 'Bezeichnung')
+    const bestand = Math.round(zahl(z, 'Lagerbestand') ?? 0)
+    if (bestand < 0) negativ.push(`${bezeichnung || nummer}: ${bestand}`)
+    const ek = zahl(z, 'Einkaufspreis (letzter)', 'Einkaufspreis')
+    eintraege.push({ nummer, bezeichnung, menge: Math.max(0, bestand), einkaufspreisCent: ek !== null && ek > 0 ? eurZuCent(ek) : null })
+  }
+  return { eintraege, negativ }
+}
+
+// ---------------------------------------------------------------------------
 // Preisgruppen (Sonderpreise) → Preislisten
 // ---------------------------------------------------------------------------
 

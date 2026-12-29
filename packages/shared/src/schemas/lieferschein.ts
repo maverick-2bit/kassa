@@ -23,7 +23,9 @@ export const LIEFERSCHEIN_STATUS_LABELS: Record<LiferscheinStatus, string> = {
 /** Zuweisung von Seriennummern zu einer Position (Index in den Positionen von Angebot, Auftrag bzw. Eingabe). */
 export const SerialZuweisungSchema = z.object({
   positionIndex: z.number().int().nonnegative(),
-  seriennummern: z.array(z.string().trim().min(1)).min(1),
+  seriennummern: z.array(z.string().trim().min(1)),
+  /** Bewusst weniger Nummern als Stück: Der Rest geht ohne Seriennummer hinaus (Nummer unbekannt) */
+  ohneSeriennummer: z.boolean().optional(),
 })
 export type SerialZuweisung = z.infer<typeof SerialZuweisungSchema>
 

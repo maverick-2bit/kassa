@@ -181,7 +181,7 @@ export const artikelRoute: FastifyPluginAsync<ArtikelRouteOptions> = async (fast
     const update = ArtikelUpdateSchema.safeParse(request.body)
     if (!update.success) return reply.status(400).send({ fehler: update.error.issues })
 
-    const result = await aktualisiereArtikel(opts.db, id.data.id, update.data)
+    const result = await aktualisiereArtikel(opts.db, id.data.id, update.data, request.user.name)
     if (!result) return reply.status(404).send({ fehler: 'Artikel nicht gefunden' })
     return reply.send(result)
   })

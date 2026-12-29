@@ -15,6 +15,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import type { LagerstandBulkInput } from '@kassa/shared'
 import { artikelApi, kategorieApi, lagerstandApi, modifikatorApi } from '../lib/api'
 import { getKasseIdentity } from '../lib/kasse'
@@ -186,7 +187,7 @@ export function WareneingangPage() {
   // Mutation
   // ---------------------------------------------------------------------------
   // Zuletzt gebuchte Positionen (mit Bezeichnung) — Grundlage für die Ausgabe.
-  // Wareneingänge haben keine Historie, deshalb hier im State festhalten.
+  // Die Schnellerfassung kennt keinen Beleg, deshalb hier im State festhalten.
   const [letzteBuchung, setLetzteBuchung] = useState<{ bezeichnung: string; menge: number }[]>([])
   const [ausgabeOffen,  setAusgabeOffen]  = useState(false)
 
@@ -265,6 +266,9 @@ export function WareneingangPage() {
         <h1 className="text-2xl font-bold text-ink">Wareneingang / Inventur</h1>
         <p className="mt-1 text-sm text-ink-muted">
           Lagerbestände schnell und übersichtlich pflegen — einzeln oder als Gesamtzählung.
+        </p>
+        <p className="mt-1 text-sm">
+          <Link to="/eingangsrechnungen" className="text-brand-600 hover:underline">Lieferung mit Lieferant, Rechnung und Einkaufspreisen erfassen →</Link>
         </p>
       </div>
 

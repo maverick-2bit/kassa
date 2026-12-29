@@ -4,12 +4,13 @@ import { z } from 'zod'
 // Seriennummern — striktes Pool-Modell PRO ARTIKEL.
 //
 // Beim Wareneingang werden die Seriennummern der Stücke erfasst (Status
-// 'verfuegbar'); der Lagerstand eines seriennummern-geführten Artikels ist die
-// Anzahl freier Seriennummern. Beim Verkauf (Lieferschein/Rechnung) werden
-// konkrete Seriennummern aus dem freien Pool gewählt → 'verkauft' + Verweis.
+// 'verfuegbar') — freiwillig, der Lagerstand zählt unabhängig davon. Beim Verkauf
+// (Lieferschein/Rechnung) werden Seriennummern aus dem freien Pool gewählt →
+// 'verkauft' + Verweis; Stücke ohne bekannte Nummer gehen ausdrücklich ohne hinaus.
+// Schwund, Bruch und Eigenverbrauch setzen sie auf 'ausgebucht'.
 // ---------------------------------------------------------------------------
 
-export const SeriennummerStatusSchema = z.enum(['verfuegbar', 'verkauft'])
+export const SeriennummerStatusSchema = z.enum(['verfuegbar', 'verkauft', 'ausgebucht'])
 export type SeriennummerStatus = z.infer<typeof SeriennummerStatusSchema>
 
 export const SeriennummerSchema = z.object({

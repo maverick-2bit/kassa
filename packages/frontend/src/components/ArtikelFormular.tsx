@@ -590,7 +590,6 @@ export function ArtikelFormular({ mandantId, initial, kategorien, bonierdrucker,
             <Field label="Aktueller Bestand" hint="Leer lassen = unbegrenzt">
               <Input
                 type="number"
-                min="0"
                 step="1"
                 placeholder="z. B. 12"
                 {...register('lagerstandMengeStr')}

@@ -219,8 +219,10 @@ function baueNavGruppen(): NavGruppe[] {
     gruppe('Artikel & Lager', [
       wenn(b('artikel.verwalten'), '/artikel',      'Artikel'),
       wenn(b('artikel.verwalten'), '/wareneingang', 'Wareneingang'),
+      wenn(b('artikel.verwalten'), '/eingangsrechnungen', 'Eingangsrechnungen'),
       wenn(b('artikel.verwalten'), '/lagerstand',   'Lagerstand'),
       wenn(b('artikel.verwalten'), '/inventur',     'Inventur'),
+      wenn(b('artikel.verwalten'), '/lagerbuchungen', 'Schwund & Korrektur'),
       wenn(b('artikel.verwalten'), '/modifikatoren', 'Optionen'),
       wenn(b('artikel.verwalten'), '/preisregeln',  'Aktionen'),
       wenn(b('artikel.verwalten'), '/preislisten',  'Preislisten'),

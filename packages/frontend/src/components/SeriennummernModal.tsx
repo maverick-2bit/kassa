@@ -94,7 +94,7 @@ export function SeriennummernModal({
                   <span className="font-mono text-ink">{s.seriennummer}</span>
                   <span className="flex items-center gap-2">
                     <span className={`text-xs px-1.5 py-0.5 rounded ${s.status === 'verfuegbar' ? 'bg-green-100 text-green-800' : 'bg-panel-2 text-ink-muted'}`}>
-                      {s.status === 'verfuegbar' ? 'verfügbar' : 'verkauft'}
+                      {s.status === 'verfuegbar' ? 'verfügbar' : s.status === 'verkauft' ? 'verkauft' : 'ausgebucht'}
                     </span>
                     {s.status === 'verfuegbar' && (
                       <button

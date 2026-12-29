@@ -53,6 +53,7 @@ import type {
 import { ArtikelPositionSchema, wienerZeitpunkt } from '@kassa/shared'
 import type { Db } from '../db/client.js'
 import { artikel, belege, bonierLagerabzuege, kassen, kategorien, mandanten, modifikatoren, seriennummern } from '../db/schema.js'
+import { bestandNachVerkauf } from './lagerbuchung.service.js'
 import { erstelleKunde, ladeKundeSnapshot } from './kunde.service.js'
 import { pruefeRabattFreigabe, type FreigabeKontext } from './freigabe.service.js'
 import { logAudit } from './audit.service.js'
@@ -724,7 +725,8 @@ export async function erstelleBarzahlungsbeleg(
         if (!p || !('artikelId' in p) || !p.seriennummern || p.seriennummern.length === 0) continue
         const a = artikelById.get(p.artikelId)
         if (!a?.seriennummernAktiv) throw new BelegError(400, `Artikel „${a?.bezeichnung ?? ''}" führt keine Seriennummern`)
-        if (p.seriennummern.length !== Math.round(p.menge)) {
+        const stueck = Math.round(p.menge)
+        if (p.seriennummern.length > stueck || (p.seriennummern.length < stueck && !p.ohneSeriennummer)) {
           throw new BelegError(400, `Für „${a.bezeichnung}" müssen genau ${Math.round(p.menge)} Seriennummern gewählt werden`)
         }
         const frei = await tx
@@ -851,7 +853,7 @@ export async function erstelleBarzahlungsbeleg(
             await tx
               .update(artikel)
               .set({
-                lagerstandMenge: sql`GREATEST(0, COALESCE(${artikel.lagerstandMenge}, 0) - ${menge})`,
+                lagerstandMenge: bestandNachVerkauf(menge),
                 updatedAt:       new Date(),
               })
               .where(and(eq(artikel.id, a.id), eq(artikel.mandantId, mandantId)))

@@ -33,6 +33,7 @@ import { preisregelRoute } from './routes/preisregel.route.js'
 import { seriennummerRoute } from './routes/seriennummer.route.js'
 import { lagerstandRoute } from './routes/lagerstand.route.js'
 import { inventurRoute } from './routes/inventur.route.js'
+import { lagerRoute } from './routes/lager.route.js'
 import { sseRoute } from './routes/sse.route.js'
 import { bonierdruckerRoute } from './routes/bonierdrucker.route.js'
 import { netzscanRoute } from './routes/netzscan.route.js'
@@ -292,6 +293,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     await api.register(seriennummerRoute, { db:  deps.db })
     await api.register(lagerstandRoute,     { db:   deps.db, config: deps.config })
     await api.register(inventurRoute,       { db:   deps.db, config: deps.config })
+    await api.register(lagerRoute,          { db:   deps.db })
     await api.register(bonierdruckerRoute,  { db:   deps.db })
     await api.register(netzscanRoute,       { db:   deps.db, ...(deps.netzscan ? { scan: deps.netzscan } : {}) })
     await api.register(druckerPoolRoute,    { db:   deps.db })

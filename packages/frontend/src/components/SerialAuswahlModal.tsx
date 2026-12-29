@@ -2,11 +2,13 @@
  * SerialAuswahlModal — für jede serialisierte Position genau `menge` Seriennummern
  * aus dem freien Pool des Artikels wählen. Wird beim Lieferschein-Erstellen und
  * beim Kassieren (Rechnung/Bon) verwendet. Mit `erfassen` lassen sich Nummern auch eintippen oder scannen, die noch
- * nicht im Lager erfasst sind — der Lieferschein legt sie dann gleich an.
+ * nicht im Lager erfasst sind — der Lieferschein legt sie dann gleich an. Ist eine Nummer unbekannt, geht der Rest
+ * ausdrücklich ohne Seriennummer hinaus.
  */
 
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import type { SerialZuweisung } from '@kassa/shared'
 import { seriennummerApi } from '../lib/api'
 import { Button } from './ui/Button'
 import { Modal } from './ui/Modal'
@@ -34,7 +36,7 @@ export function SerialAuswahlModal({
   positionen:    SerialPos[]
   open:          boolean
   loading:       boolean
-  onConfirm:     (zuweisungen: { positionIndex: number; seriennummern: string[] }[]) => void
+  onConfirm:     (zuweisungen: SerialZuweisung[]) => void
   onClose:       () => void
   title?:        string
   confirmLabel?: string
@@ -46,10 +48,15 @@ export function SerialAuswahlModal({
 
   const setPos = (idx: number, serials: string[]) => setAuswahl(prev => ({ ...prev, [idx]: serials }))
 
-  const alleVollstaendig = positionen.every(p => (auswahl[p.positionIndex]?.length ?? 0) === Math.round(p.menge))
+  // Beim Ändern: Was schon ohne Nummer geliefert wurde, bleibt es, bis jemand eine nachträgt
+  const [ohne, setOhne] = useState<Record<number, boolean>>(() =>
+    Object.fromEntries(positionen.map(p => [p.positionIndex, !!p.vorgabe && p.vorgabe.length < Math.round(p.menge)])))
+  const fehlt = (p: SerialPos) => Math.round(p.menge) - (auswahl[p.positionIndex]?.length ?? 0)
+
+  const alleVollstaendig = positionen.every(p => fehlt(p) === 0 || (fehlt(p) > 0 && ohne[p.positionIndex]))
 
   const handleConfirm = () => {
-    onConfirm(positionen.map(p => ({ positionIndex: p.positionIndex, seriennummern: auswahl[p.positionIndex] ?? [] })))
+    onConfirm(positionen.map(p => ({ positionIndex: p.positionIndex, seriennummern: auswahl[p.positionIndex] ?? [], ...(fehlt(p) > 0 ? { ohneSeriennummer: true } : {}) })))
   }
 
   return (
@@ -62,6 +69,8 @@ export function SerialAuswahlModal({
             gewaehlt={auswahl[p.positionIndex] ?? []}
             erfassen={erfassen}
             autoFocus={p === positionen[0]}
+            ohne={!!ohne[p.positionIndex]}
+            onOhne={(an) => setOhne(prev => ({ ...prev, [p.positionIndex]: an }))}
             onChange={(serials) => setPos(p.positionIndex, serials)}
           />
         ))}
@@ -82,12 +91,16 @@ function PositionPicker({
   gewaehlt,
   erfassen,
   autoFocus,
+  ohne,
+  onOhne,
   onChange,
 }: {
   pos:      SerialPos
   gewaehlt: string[]
   erfassen: boolean
   autoFocus: boolean
+  ohne:     boolean
+  onOhne:   (an: boolean) => void
   onChange: (serials: string[]) => void
 }) {
   const soll = Math.round(pos.menge)
@@ -158,7 +171,7 @@ function PositionPicker({
         </div>
       )}
       {erfassen && frei.length === 0 ? null : frei.length === 0 ? (
-        <p className="text-xs text-red-600">Keine freien Seriennummern im Pool — bitte zuerst im Wareneingang erfassen.</p>
+        <p className="text-xs text-red-600">Für diesen Artikel ist keine Seriennummer auf Lager erfasst.</p>
       ) : (
         <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
           {frei.map(sn => (
@@ -176,6 +189,12 @@ function PositionPicker({
             </button>
           ))}
         </div>
+      )}
+      {gewaehlt.length < soll && (
+        <label className="mt-2 flex items-center gap-2 text-sm text-ink">
+          <input type="checkbox" checked={ohne} onChange={e => onOhne(e.target.checked)} />
+          {gewaehlt.length === 0 ? 'Ohne Seriennummer ausgeben' : `${soll - gewaehlt.length} Stück ohne Seriennummer ausgeben`}
+        </label>
       )}
     </div>
   )

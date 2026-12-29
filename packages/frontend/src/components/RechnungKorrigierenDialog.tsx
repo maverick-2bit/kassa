@@ -18,8 +18,9 @@ import { Modal } from './ui/Modal'
 const mitInhalt = (ls: LiferscheinResponse, inhalt: LiferscheinInhalt | undefined): LiferscheinResponse => !inhalt ? ls : {
   ...ls,
   positionen: inhalt.positionen.map((p, i) => {
-    const sn = inhalt.serialZuweisungen?.find(z => z.positionIndex === i)?.seriennummern
-    return sn ? { ...p, seriennummern: sn } : p
+    const z = inhalt.serialZuweisungen?.find(x => x.positionIndex === i)
+    const ohne = z ? Math.round(p.menge) - z.seriennummern.length : 0
+    return z ? { ...p, seriennummern: z.seriennummern, ...(ohne > 0 ? { ohneSeriennummer: ohne } : {}) } : p
   }),
 }
 

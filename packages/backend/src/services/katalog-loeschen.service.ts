@@ -21,6 +21,8 @@
  *    auch bei BEHALTENEN Artikeln, deren Optionen ja mitgeloescht werden. Nichts bleibt haengen, und nichts
  *    geht verloren, was man vermisst: nach einem Katalog-Neustart sind die Artikel neu, also auch die
  *    Entscheidungen. Deshalb steht es bewusst NICHT im Loeschbericht.
+ *  - lagerbuchungen (Set-null) und wareneingaenge (jsonb) bleiben: Bezeichnung und Einkaufswert stehen in der Zeile,
+ *    die Aufstellung für die Buchhaltung ändert sich durch den Neustart nicht.
  *  - jsonb ohne FK: preisregeln (kategorie_ids, artikel_ids, artikel_preise) → bereinigt; wird eine
  *    eingegrenzte Regel dadurch scope-los (würde sonst für ALLE Artikel gelten), wird sie deaktiviert.
  *  - FALLBACK: Artikel mit laufenden Vorgängen (offener Tisch, laufende SB-/Gast-Bestellung, offene

@@ -1914,16 +1914,21 @@ export const seriennummern = pgTable('seriennummern', {
   mandantId:      uuid('mandant_id').notNull().references(() => mandanten.id),
   artikelId:      uuid('artikel_id').notNull().references(() => artikel.id),
   seriennummer:   varchar('seriennummer', { length: 100 }).notNull(),
-  /** verfuegbar | verkauft */
+  /** verfuegbar | verkauft | ausgebucht */
   status:         varchar('status', { length: 20 }).notNull().default('verfuegbar'),
   belegId:        uuid('beleg_id'),
   lieferscheinId: uuid('lieferschein_id'),
   verkauftAm:     timestamp('verkauft_am', { withTimezone: true }),
+  /** Mit diesem Wareneingang gekommen (NULL = ohne Wareneingang erfasst) */
+  wareneingangId: uuid('wareneingang_id').references((): AnyPgColumn => wareneingaenge.id, { onDelete: 'set null' }),
+  /** Mit dieser Buchung ausgeschieden (Schwund, Bruch, Eigenverbrauch) */
+  lagerbuchungId: uuid('lagerbuchung_id').references((): AnyPgColumn => lagerbuchungen.id, { onDelete: 'set null' }),
   createdAt:      timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   // Eine Seriennummer ist pro Artikel eindeutig
   artikelSnUnique: uniqueIndex('seriennummern_artikel_sn_unique').on(t.artikelId, t.seriennummer),
   artikelStatusIdx: index('seriennummern_artikel_status_idx').on(t.artikelId, t.status),
+  wareneingangIdx: index('seriennummern_wareneingang_idx').on(t.wareneingangId),
 }))
 
 export type Seriennummer    = typeof seriennummern.$inferSelect
@@ -2025,6 +2030,8 @@ export const inventurPositionen = pgTable('inventur_positionen', {
   sollMenge:   integer('soll_menge').notNull(),
   /** Gezählter Bestand (null = noch nicht gezählt) */
   istMenge:    integer('ist_menge'),
+  /** Einkaufspreis netto beim Abschluss (Warenwert zum Stichtag) */
+  einkaufspreisCent: integer('einkaufspreis_cent'),
   createdAt:   timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   inventurArtikelIdx: uniqueIndex('inventur_positionen_inventur_artikel_idx').on(t.inventurId, t.artikelId),
@@ -2032,6 +2039,66 @@ export const inventurPositionen = pgTable('inventur_positionen', {
 
 export type InventurRow             = typeof inventuren.$inferSelect
 export type InventurPositionRow     = typeof inventurPositionen.$inferSelect
+
+// ---------------------------------------------------------------------------
+// Wareneingänge (Lieferung + Eingangsrechnung) und Lagerbuchungen
+// ---------------------------------------------------------------------------
+
+export const wareneingaenge = pgTable('wareneingaenge', {
+  id:              uuid('id').primaryKey().defaultRandom(),
+  mandantId:       uuid('mandant_id').notNull().references(() => mandanten.id),
+  /** Laufende Nummer je Mandant und Jahr, z. B. WE2027001 */
+  nummer:          varchar('nummer', { length: 20 }).notNull(),
+  lieferantId:     uuid('lieferant_id').notNull().references(() => lieferanten.id),
+  datum:           date('datum', { mode: 'string' }).notNull(),
+  rechnungsnummer: varchar('rechnungsnummer', { length: 60 }),
+  rechnungsdatum:  date('rechnungsdatum', { mode: 'string' }),
+  /** Rechnungsbetrag brutto */
+  rechnungsbetragCent: integer('rechnungsbetrag_cent'),
+  faelligAm:       date('faellig_am', { mode: 'string' }),
+  bezahltAm:       date('bezahlt_am', { mode: 'string' }),
+  notiz:           text('notiz'),
+  /** Momentaufnahme: [{artikelId, bezeichnung, menge, einkaufspreisCent, seriennummern}] */
+  positionen:      jsonb('positionen').notNull(),
+  /** Summe der Positionen netto */
+  warenwertCent:   integer('warenwert_cent').notNull().default(0),
+  benutzer:        varchar('benutzer', { length: 120 }).notNull().default(''),
+  storniertAm:     timestamp('storniert_am', { withTimezone: true }),
+  createdAt:       timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt:       timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  nummerIdx:    uniqueIndex('wareneingaenge_nummer_idx').on(t.mandantId, t.nummer),
+  datumIdx:     index('wareneingaenge_datum_idx').on(t.mandantId, t.datum),
+  lieferantIdx: index('wareneingaenge_lieferant_idx').on(t.lieferantId),
+}))
+
+export const lagerbuchungen = pgTable('lagerbuchungen', {
+  id:          uuid('id').primaryKey().defaultRandom(),
+  mandantId:   uuid('mandant_id').notNull().references(() => mandanten.id),
+  /** NULL, wenn der Artikel später gelöscht wurde — Bezeichnung und Wert bleiben */
+  artikelId:   uuid('artikel_id').references(() => artikel.id, { onDelete: 'set null' }),
+  bezeichnung: varchar('bezeichnung', { length: 200 }).notNull(),
+  /** schwund | bruch | eigenverbrauch | korrektur | inventur | wareneingang | anfangsbestand */
+  art:         varchar('art', { length: 20 }).notNull(),
+  datum:       date('datum', { mode: 'string' }).notNull(),
+  /** Zugang positiv, Abgang negativ */
+  menge:       integer('menge').notNull(),
+  /** NULL bei Artikeln ohne Lagerführung */
+  bestandNachher:    integer('bestand_nachher'),
+  /** Einkaufspreis netto je Stück zum Zeitpunkt der Buchung */
+  einkaufspreisCent: integer('einkaufspreis_cent'),
+  mwstSatz:       varchar('mwst_satz', { length: 20 }).notNull(),
+  grund:          varchar('grund', { length: 300 }),
+  seriennummern:  jsonb('seriennummern').notNull().default([]),
+  benutzer:       varchar('benutzer', { length: 120 }).notNull().default(''),
+  wareneingangId: uuid('wareneingang_id').references(() => wareneingaenge.id),
+  inventurId:     uuid('inventur_id').references(() => inventuren.id),
+  storniertAm:    timestamp('storniert_am', { withTimezone: true }),
+  createdAt:      timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  datumIdx:   index('lagerbuchungen_datum_idx').on(t.mandantId, t.datum),
+  artikelIdx: index('lagerbuchungen_artikel_idx').on(t.artikelId),
+}))
 
 // ---------------------------------------------------------------------------
 // Ticketing — Events, Bänder (Jugendschutz), Ticketarten, Tickets

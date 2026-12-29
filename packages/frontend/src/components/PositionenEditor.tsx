@@ -3,12 +3,12 @@
  * Rabatt, Zusatztext. Der Preis ist netto oder brutto, je nach Einstellung des Betriebs.
  */
 
-import { useMemo, useState } from 'react'
 import type { Artikel, MwStSatz } from '@kassa/shared'
 import { belegsumme, berechneSteueraufteilungVonPositionen, einzelbetrag, formatMenge, MWST_LABELS, nettoAusBrutto } from '@kassa/shared'
 import { formatPreis } from '../lib/format'
 import { listenPreisFuer, type ListenPreise } from '../lib/preisliste'
 import { leereZeile, zeileZuPosition, type Zeile } from '../lib/positionen'
+import { ArtikelSuche } from './ArtikelSuche'
 import { Button } from './ui/Button'
 import { Input } from './ui/Input'
 import { Select } from './ui/Select'
@@ -23,16 +23,6 @@ export function PositionenEditor({ zeilen, onChange, netto, artikel, preise }: {
   /** Sonderpreise des Kunden (brutto) */
   preise:   ListenPreise | null
 }) {
-  const [suche, setSuche] = useState('')
-  const treffer = useMemo(() => {
-    const worte = suche.trim().toLowerCase().split(/\s+/).filter(Boolean)
-    if (worte.length === 0) return []
-    return artikel.filter(a => {
-      const text = `${a.bezeichnung} ${a.artikelnummer ?? ''} ${a.ean ?? ''} ${a.herstellerArtikelnummer ?? ''}`.toLowerCase()
-      return worte.every(w => text.includes(w))
-    }).slice(0, 12)
-  }, [suche, artikel])
-
   const nimm = (a: Artikel) => {
     const brutto = listenPreisFuer(preise, a) ?? a.preisBruttoCent
     onChange([...zeilen, {
@@ -40,7 +30,6 @@ export function PositionenEditor({ zeilen, onChange, netto, artikel, preise }: {
       ...(a.artikelnummer ? { artikelnummer: a.artikelnummer } : {}),
       preis: euro(netto ? nettoAusBrutto(brutto, a.mwstSatz) : brutto),
     }])
-    setSuche('')
   }
   const setze = (i: number, patch: Partial<Zeile>) => onChange(zeilen.map((z, k) => (k === i ? { ...z, ...patch } : z)))
 
@@ -49,36 +38,10 @@ export function PositionenEditor({ zeilen, onChange, netto, artikel, preise }: {
 
   return (
     <div className="space-y-3">
-      <div className="relative">
-        <Input
-          aria-label="Artikel suchen"
-          placeholder="Artikel suchen: Bezeichnung, Artikelnummer oder EAN"
-          value={suche}
-          onChange={e => setSuche(e.target.value)}
-          onKeyDown={e => {
-            if (e.key === 'Enter') { e.preventDefault(); if (treffer[0]) nimm(treffer[0]) }
-            if (e.key === 'Escape' && suche) { e.stopPropagation(); setSuche('') }
-          }}
-          className="w-full"
-        />
-        {suche.trim() && (
-          <div className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-md border border-line bg-panel shadow-lg">
-            {treffer.length === 0 && <p className="px-3 py-2 text-sm text-ink-subtle">Kein Artikel gefunden</p>}
-            {treffer.map(a => (
-              <button key={a.id} type="button" onClick={() => nimm(a)}
-                      className="flex w-full items-baseline justify-between gap-3 border-b border-line px-3 py-2 text-left text-sm last:border-0 hover:bg-panel-2">
-                <span className="min-w-0 text-ink">
-                  {a.bezeichnung}
-                  <span className="ml-2 text-xs text-ink-subtle">{a.artikelnummer}{a.lagerstandAktiv ? ` · Lager ${a.lagerstandMenge ?? 0}` : ''}{a.seriennummernAktiv ? ' · Seriennummer' : ''}</span>
-                </span>
-                <span className="shrink-0 font-mono text-ink-muted">
-                  {formatPreis(netto ? nettoAusBrutto(listenPreisFuer(preise, a) ?? a.preisBruttoCent, a.mwstSatz) : listenPreisFuer(preise, a) ?? a.preisBruttoCent)}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      <ArtikelSuche artikel={artikel} onWahl={nimm} rechts={a => {
+        const brutto = listenPreisFuer(preise, a) ?? a.preisBruttoCent
+        return formatPreis(netto ? nettoAusBrutto(brutto, a.mwstSatz) : brutto)
+      }} />
 
       {zeilen.map((z, i) => {
         const p = zeileZuPosition(z, netto)

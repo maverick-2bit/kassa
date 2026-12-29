@@ -13,6 +13,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { Db } from '../db/client.js'
 import { artikel, artikelBestandteile } from '../db/schema.js'
+import { bestandNachVerkauf, restNachVerkauf } from './lagerbuchung.service.js'
 
 /** Db oder laufende Transaktion — beide teilen die Query-Builder-Oberfläche. */
 export type DbOrTx = Db | Parameters<Parameters<Db['transaction']>[0]>[0]
@@ -184,7 +185,7 @@ export async function schreibeRezept(
 
 /**
  * Bucht den Bestandteil-Bedarf aus Verkaufs-Positionen (artikelId × menge) atomar
- * vom Lagerstand ab (GREATEST(0, …), nur lagerstandAktiv, nur Artikel des Mandanten).
+ * vom Lagerstand ab (nicht unter 0, nur lagerstandAktiv, nur Artikel des Mandanten).
  * Für Positive-Abbuchung an den Direktverkauf-/Bonier-Hooks. Artikel ohne Rezept
  * werden ignoriert.
  */
@@ -200,7 +201,7 @@ export async function dekrementiereBestandteile(
     await tx
       .update(artikel)
       .set({
-        lagerstandMenge: sql`GREATEST(0, COALESCE(${artikel.lagerstandMenge}, 0) - ${menge})`,
+        lagerstandMenge: bestandNachVerkauf(menge),
         updatedAt:       new Date(),
       })
       .where(and(eq(artikel.id, bestandteilId), eq(artikel.mandantId, mandantId), eq(artikel.lagerstandAktiv, true)))
@@ -230,7 +231,7 @@ export async function wendeBestandteilDeltasAn(
     if (!row.lagerstandAktiv || row.lagerstandMenge === null) continue
     const delta = bedarf.get(row.id) ?? 0
     if (delta === 0) continue
-    const neueMenge = Math.max(0, row.lagerstandMenge - delta)
+    const neueMenge = restNachVerkauf(row.lagerstandMenge, delta)
     await db.update(artikel)
       .set({ lagerstandMenge: neueMenge, updatedAt: new Date() })
       .where(and(eq(artikel.id, row.id), eq(artikel.mandantId, mandantId)))

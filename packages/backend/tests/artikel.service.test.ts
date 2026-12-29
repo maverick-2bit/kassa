@@ -60,13 +60,14 @@ function mockDb(z: Zustand = {}) {
           // zwei verschiedene Abfragen auf `artikel`: Mandant des Artikels (Feld mandantId) bzw. Bestandteil-Prüfung (Feld id)
           treffer = felder && 'mandantId' in felder
             ? (z.artikelMandant ?? [{ mandantId: MANDANT }])
+            : felder && 'menge' in felder ? [{ aktiv: false, menge: null }]   // Bestand vor der Änderung
             : (z.vorhandeneBestandteile ?? [])
         } else if (tabelle === artikelBestandteile) {
           treffer = []                                  // Rezept-Join beim Zurücklesen des DTO
         }
         return sel
       },
-      innerJoin: () => sel, leftJoin: () => sel, where: () => sel,
+      innerJoin: () => sel, leftJoin: () => sel, where: () => sel, for: () => sel,
       limit:   () => Promise.resolve(treffer),
       orderBy: () => Promise.resolve(treffer),
       then: (ok: (v: unknown) => unknown, err: (e: unknown) => unknown) => Promise.resolve(treffer).then(ok, err),
@@ -138,6 +139,8 @@ describe('aktualisiereArtikel: jedes mitgeschickte Feld wird geschrieben', () =>
       farbe: '#336699', lieferantId: LIEFERANT, mindestbestand: 3, istBestandteil: true,
       bonierBeiDirektverkauf: true, seriennummernAktiv: true, lagerstandAktiv: true, lagerstandMenge: 12,
     })
+    // Der neue Bestand steht als Korrektur im Lagerjournal
+    expect(spy.inserts).toMatchObject([{ art: 'korrektur', menge: 12, bestandNachher: 12, artikelId: ARTIKEL, mandantId: MANDANT }])
   })
 
   it('der Lieferant wird gegen den Mandanten DES ARTIKELS geprüft — fremder Lieferant → 400, kein UPDATE', async () => {

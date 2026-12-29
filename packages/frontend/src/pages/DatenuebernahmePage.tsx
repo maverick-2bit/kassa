@@ -2,7 +2,7 @@
  * DatenuebernahmePage — Stammdaten aus der bisherigen Warenwirtschaft (SelectLine) per Excel übernehmen.
  *
  * Reihenfolge: 1. Lieferanten, 2. Kunden, 3. Artikel (Artikel verknüpfen sich mit den Lieferanten),
- * danach Preislisten und Wartungsverträge (brauchen Kunden und Artikel).
+ * danach Preislisten, Wartungsverträge und Lagerbestand (brauchen Kunden bzw. Artikel).
  * Mehrfaches Übernehmen derselben Datei ist gefahrlos: Bereits übernommene Einträge werden erkannt
  * (Markierung in Notiz bzw. Artikelnummer beim Lieferanten) und übersprungen.
  */
@@ -10,14 +10,15 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { WARTUNGS_INTERVALL_LABELS, type MwStSatz } from '@kassa/shared'
-import { artikelApi, kategorieApi, kundeApi, lieferantApi, preislisteApi, wartungsvertragApi } from '../lib/api'
+import { artikelApi, kategorieApi, kundeApi, lagerbuchungApi, lieferantApi, preislisteApi, wartungsvertragApi } from '../lib/api'
 import { getAuth } from '../lib/auth'
 import { getKasseIdentity } from '../lib/kasse'
 import { formatPreis } from '../lib/format'
+import { heuteKalendertag } from '../lib/geschaeftstag'
 import { Button } from '../components/ui/Button'
 import {
-  kundeMarke, lieferantMarke, nettoZuBruttoCent, parseArtikel, parseKunden, parseLieferanten, parsePreisgruppen, parseVertraege, vertragInput, vertragJahresnettoCent, vertragMarke,
-  type ParsedArtikel, type ParsedKunde, type ParsedLieferant, type ParsedPreisgruppe, type ParsedVertrag, type Zeile,
+  kundeMarke, lieferantMarke, nettoZuBruttoCent, parseArtikel, parseBestand, parseKunden, parseLieferanten, parsePreisgruppen, parseVertraege, vertragInput, vertragJahresnettoCent, vertragMarke,
+  type ParsedArtikel, type ParsedBestand, type ParsedKunde, type ParsedLieferant, type ParsedPreisgruppe, type ParsedVertrag, type Zeile,
 } from '../lib/selectline-import'
 
 async function leseExcel(datei: File, blattPrefix: string): Promise<Zeile[]> {
@@ -447,13 +448,85 @@ function VertraegeKarte() {
 
 // ---------------------------------------------------------------------------
 
+function BestandKarte() {
+  const auth = getAuth()
+  const qc = useQueryClient()
+  const [vorschau, setVorschau] = useState<{ eintraege: ParsedBestand[]; negativ: string[] } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [fehler, setFehler] = useState<string | null>(null)
+  const [ergebnis, setErgebnis] = useState<{ uebernommen: number; uebersprungen: number; fehlend: string[] } | null>(null)
+
+  async function waehle(f: File | undefined) {
+    setErgebnis(null); setFehler(null); setVorschau(null)
+    if (!f) return
+    try { setVorschau(parseBestand(await leseExcel(f, 'Artikel'))) }
+    catch (e) { setFehler(e instanceof Error ? e.message : 'Datei nicht lesbar') }
+  }
+
+  async function uebernehmen() {
+    if (!vorschau || !auth) return
+    setBusy(true); setFehler(null)
+    try {
+      const bestehend = await qc.fetchQuery({ queryKey: ['artikel', auth.mandant.id, false], queryFn: () => artikelApi.list(auth.mandant.id, false), staleTime: 0 })
+      const idJeNr = new Map(bestehend.flatMap(a => a.lieferantenArtikelnummer ? [[a.lieferantenArtikelnummer, a.id] as const] : []))
+      const da = vorschau.eintraege.filter(e => idJeNr.has(e.nummer))
+      const res = { uebernommen: 0, uebersprungen: 0, fehlend: vorschau.eintraege.filter(e => !idJeNr.has(e.nummer) && e.menge > 0).map(e => `${e.bezeichnung} (${e.menge} Stk.)`) }
+      for (let i = 0; i < da.length; i += 1000) {
+        const r = await lagerbuchungApi.anfangsbestand({ datum: heuteKalendertag(), positionen: da.slice(i, i + 1000).map(e => ({
+          artikelId: idJeNr.get(e.nummer)!, menge: e.menge, ...(e.einkaufspreisCent !== null ? { einkaufspreisCent: e.einkaufspreisCent } : {}),
+        })) })
+        res.uebernommen += r.uebernommen; res.uebersprungen += r.uebersprungen
+      }
+      for (const k of ['artikel', 'lagerbuchungen']) void qc.invalidateQueries({ queryKey: [k] })
+      setErgebnis(res)
+    } catch (e) { setFehler(e instanceof Error ? e.message : 'Fehler') }
+    finally { setBusy(false) }
+  }
+
+  const mitBestand = vorschau?.eintraege.filter(e => e.menge > 0) ?? []
+  return (
+    <Karte nr={6} titel="Lagerbestand" hinweis="Dieselbe Datei „Artikel.xlsx“ wie bei den Artikeln. Alle Lagerartikel bekommen eine Lagerführung mit ihrem Bestand und dem letzten Einkaufspreis. Erst nach Schritt 3 und vor den ersten eigenen Lagerbuchungen.">
+      <input type="file" accept=".xlsx" className="block w-full max-w-full text-sm" data-testid="uebernahme-bestand-datei" onChange={e => void waehle(e.target.files?.[0])} />
+      {vorschau && (
+        <div className="space-y-2">
+          <p className="text-sm" data-testid="uebernahme-bestand-summe">
+            {vorschau.eintraege.length} Lagerartikel, davon {mitBestand.length} mit Bestand ({mitBestand.reduce((s, e) => s + e.menge, 0)} Stück,
+            Wert {formatPreis(mitBestand.reduce((s, e) => s + e.menge * (e.einkaufspreisCent ?? 0), 0))} netto zum letzten Einkaufspreis).
+          </p>
+          {vorschau.negativ.length > 0 && (
+            <details className="text-xs text-amber-700" data-testid="uebernahme-bestand-negativ">
+              <summary className="cursor-pointer">{vorschau.negativ.length} Artikel haben in SelectLine einen Bestand unter 0. Sie kommen mit 0 herein, bitte nachzählen.</summary>
+              <ul className="max-h-32 list-disc overflow-auto pl-5">{vorschau.negativ.map((t, i) => <li key={i}>{t}</li>)}</ul>
+            </details>
+          )}
+          <Button loading={busy} disabled={vorschau.eintraege.length === 0} onClick={() => void uebernehmen()} data-testid="uebernahme-bestand-start">Lagerbestand übernehmen</Button>
+        </div>
+      )}
+      {fehler && <p className="text-sm text-red-600" role="alert">{fehler}</p>}
+      {ergebnis && (
+        <div className="space-y-1 text-sm" data-testid="uebernahme-bestand-ergebnis">
+          <p className="text-green-700">{ergebnis.uebernommen} Bestände übernommen{ergebnis.uebersprungen > 0 ? `, ${ergebnis.uebersprungen} übersprungen (schon Lagerbuchungen vorhanden)` : ''}.</p>
+          {ergebnis.fehlend.length > 0 && (
+            <details className="text-red-700">
+              <summary className="cursor-pointer">{ergebnis.fehlend.length} Artikel mit Bestand fehlen in der Kassa (Schritt 3, auch ohne Verkaufspreis übernehmen)</summary>
+              <ul className="max-h-40 list-disc overflow-auto pl-5 text-xs">{ergebnis.fehlend.map((t, i) => <li key={i}>{t}</li>)}</ul>
+            </details>
+          )}
+        </div>
+      )}
+    </Karte>
+  )
+}
+
+// ---------------------------------------------------------------------------
+
 export function DatenuebernahmePage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 space-y-4">
       <div>
         <h1 className="text-2xl font-bold text-ink">Datenübernahme</h1>
         <p className="text-sm text-ink-muted mt-0.5">
-          Lieferanten, Kunden, Artikel, Sonderpreise und Wartungsverträge aus der bisherigen Warenwirtschaft übernehmen. Bitte der Reihe nach vorgehen.
+          Lieferanten, Kunden, Artikel, Sonderpreise, Wartungsverträge und Lagerbestand aus der bisherigen Warenwirtschaft übernehmen. Bitte der Reihe nach vorgehen.
           Eine Datei kann gefahrlos mehrmals übernommen werden — Vorhandenes wird erkannt und übersprungen.
         </p>
       </div>
@@ -462,6 +535,7 @@ export function DatenuebernahmePage() {
       <ArtikelKarte />
       <PreislistenKarte />
       <VertraegeKarte />
+      <BestandKarte />
     </div>
   )
 }

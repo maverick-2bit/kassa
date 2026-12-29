@@ -76,7 +76,7 @@ export type BelegSucheTreffer = z.infer<typeof BelegSucheTrefferSchema>
 export const SeriennummerTrefferSchema = z.object({
   id:           z.string().guid(),
   seriennummer: z.string(),
-  status:       z.enum(['verfuegbar', 'verkauft']),
+  status:       z.enum(['verfuegbar', 'verkauft', 'ausgebucht']),
   artikel:      z.string(),
   erfasstAm:    z.string(),
   verkauftAm:   z.string().optional(),
@@ -85,5 +85,9 @@ export const SeriennummerTrefferSchema = z.object({
   rechnung:     z.object({ id: z.string().guid(), nummer: z.number().int() }).optional(),
   belegId:      z.string().guid().optional(),
   belegNummer:  z.number().int().optional(),
+  /** Herkunft: von wem und wann geliefert (Garantie) */
+  wareneingang: z.object({ id: z.string().guid(), nummer: z.string(), datum: z.string(), lieferant: z.string(), rechnungsnummer: z.string().optional() }).optional(),
+  /** Ausgeschieden als Schwund, Bruch oder Eigenverbrauch */
+  ausgebucht:   z.object({ art: z.string(), datum: z.string() }).optional(),
 })
 export type SeriennummerTreffer = z.infer<typeof SeriennummerTrefferSchema>
