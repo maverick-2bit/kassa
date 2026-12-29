@@ -3,6 +3,7 @@
  * Werden von Backend (API-Validierung) und Frontend (Formular-Validierung) gemeinsam genutzt.
  */
 
+import { normalisiereFirmenkennung } from '../firmenkennung.js'
 import { z } from 'zod'
 import { AdminUserInputSchema } from './auth.js'
 import { KartePinSchema } from './see.js'
@@ -90,7 +91,13 @@ export function loeseSignaturAuf(
 
 export const SetupInputSchema = z.object({
   firmenname: z.string().trim().min(1, 'Firmenname ist erforderlich'),
-  uid:        z.string().trim().regex(/^ATU\d{8}$/, 'UID ungültig (Format: ATU + 8 Ziffern)'),
+  /** UID-Nummer oder Steuernummer (siehe firmenkennung.ts) */
+  uid:        z.string().transform((v, ctx) => {
+    const kennung = normalisiereFirmenkennung(v)
+    if (kennung) return kennung
+    ctx.addIssue({ code: 'custom', message: 'Bitte UID (ATU + 8 Ziffern) oder Steuernummer (9 Ziffern, z. B. 12 345/6789) eingeben' })
+    return z.NEVER
+  }),
   kassenId:   z.string().trim().min(1, 'Kassen-ID ist erforderlich').max(40),
   /**
    * FinanzOnline-Zugangsdaten. Optional: fehlen sie (oder sind alle Felder
@@ -150,6 +157,8 @@ export const SetupResponseSchema = z.object({
   kasseId:     z.string().guid().optional(),
   startbelegNummer: z.number().int().optional(),
   startbelegMaschinenlesbareCode: z.string().optional(),
+  /** false = provisorische Kasse, die Meldung an FinanzOnline ist noch nachzutragen */
+  fonRegistriert: z.boolean().optional(),
   pruefwert:   z.string().optional(),
   schritte:    z.array(EinrichtungsSchrittSchema),
   fehler:      z.string().optional(),

@@ -93,6 +93,9 @@ test('Onboarding: Setup-Formular richtet Kasse ein und signiert den Startbeleg',
   await expect(page.getByRole('heading', { name: 'Kasse erfolgreich eingerichtet' }))
     .toBeVisible({ timeout: 30_000 })
 
+  await expect(page.getByText(/Die Kasse ist bei FinanzOnline registriert/)).toBeVisible()
+  await expect(page.getByRole('img', { name: 'QR-Code des Startbelegs' })).toBeVisible()
+
   // Startbeleg-Nummer wird angezeigt (Beweis, dass signiert + persistiert wurde)
   await expect(page.getByText('Startbeleg-Nr.')).toBeVisible()
 

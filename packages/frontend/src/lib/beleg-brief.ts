@@ -7,10 +7,10 @@
  */
 
 import QRCode from 'qrcode'
-import type { AngebotPosition, AngebotResponse, AuftragResponse, LiferscheinResponse, RechnungMandantInfo, SammelrechnungResponse } from '@kassa/shared'
+import type { AngebotPosition, AngebotResponse, AuftragResponse, LiferscheinResponse, QrRaster, RechnungMandantInfo, SammelrechnungResponse } from '@kassa/shared'
 import {
   belegsumme, berechneSteueraufteilungVonPositionen, centZuEuro, einzelbetrag, einzelpreis, esc, formatBelegnummer, formatDatumDe,
-  formatiereIban, formatMenge, formatMwstProzent, istNettobeleg, MWST_SAETZE, normalisiereIban,
+  formatiereIban, formatMenge, formatMwstProzent, istNettobeleg, MWST_SAETZE, normalisiereIban, qrRasterSvg, uidZeile,
 } from '@kassa/shared'
 import { MASSE, paginiere, type SeitenZeile } from './sammelrechnung-seiten'
 
@@ -35,13 +35,10 @@ export function epcInhalt(z: { empfaenger: string; iban: string; bic?: string | 
   ].join('\n')
 }
 
+export const qrRaster = (inhalt: string): QrRaster => QRCode.create(inhalt, { errorCorrectionLevel: 'M' }).modules
+
 export function qrSvg(inhalt: string, mm: number): string {
-  const { modules } = QRCode.create(inhalt, { errorCorrectionLevel: 'M' })
-  let pfad = ''
-  for (let y = 0; y < modules.size; y++) {
-    for (let x = 0; x < modules.size; x++) if (modules.get(y, x)) pfad += `M${x} ${y}h1v1h-1z`
-  }
-  return `<svg width="${mm}mm" height="${mm}mm" viewBox="0 0 ${modules.size} ${modules.size}" shape-rendering="crispEdges" role="img" aria-label="Zahlungs-QR-Code"><path d="${pfad}" fill="#000"/></svg>`
+  return qrRasterSvg(qrRaster(inhalt), mm, 'Zahlungs-QR-Code')
 }
 
 // ---------------------------------------------------------------------------
@@ -156,7 +153,7 @@ function erzeugeBrief(b: Brief, m: RechnungMandantInfo): string {
   const unterschriftHtml = b.unterschrift ? '<div class="unterschrift"><div>Ware erhalten: Datum, Unterschrift</div></div>' : ''
 
   // ---- Fußzeile und Seitenmaße ----
-  const bank      = [m.iban ? `IBAN ${formatiereIban(m.iban)}` : '', m.bic ? `BIC ${m.bic}` : '', `UID ${m.uid}`].filter(Boolean).join('  ·  ')
+  const bank      = [m.iban ? `IBAN ${formatiereIban(m.iban)}` : '', m.bic ? `BIC ${m.bic}` : '', uidZeile(m.uid)].filter(Boolean).join('  ·  ')
   const fussMm    = 7 + 3.3 * (1 + (m.fusszeile ? zeilenZahl(m.fusszeile, 125) : 0))
   const nutzhoehe = HOEHE - OBEN - UNTEN - fussMm - 3
   const kopfMm    = KOPFZONE + 9 + 4.8 * b.daten.reduce((n, [, w]) => n + zeilenZahl(w, 70), 0) + (b.einleitung ? 4 + 4.6 * zeilenZahl(b.einleitung, 88) : 0) + 4
@@ -245,7 +242,6 @@ function erzeugeBrief(b: Brief, m: RechnungMandantInfo): string {
 <body>
 <div class="seiten">${seitenHtml}
 </div>
-<script>window.onload = () => window.print()</script>
 </body>
 </html>`
 }

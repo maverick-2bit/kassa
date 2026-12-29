@@ -7,6 +7,7 @@
  * Aktionen wie Nachdruck/E-Mail).
  */
 
+import { uidZeile } from '@kassa/shared'
 import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
@@ -60,7 +61,7 @@ export function OeffentlicherBelegPage() {
               {/* Kopf */}
               <div className="px-5 pt-5 pb-4 text-center border-b border-dashed border-gray-300">
                 <p className="text-lg font-bold text-gray-900">{firmenname}</p>
-                <p className="text-xs text-gray-500">UID: {uid}</p>
+                <p className="text-xs text-gray-500">{uidZeile(uid)}</p>
                 <p className="mt-2 text-sm font-semibold text-gray-800">{beleg.belegTyp}</p>
                 <p className="text-xs text-gray-500">
                   Beleg-Nr. {beleg.belegNummer} · {formatDatum(beleg.belegDatum)}

@@ -1,3 +1,4 @@
+import { uidZeile } from '@kassa/shared'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -725,7 +726,7 @@ export function TabPage() {
               <div className="bg-white text-gray-900 rounded-2xl px-5 py-4 mb-4 shadow-lg">
                 <div className="text-center border-b border-dashed border-gray-300 pb-2">
                   <p className="text-lg font-black">{fb.firmenname}</p>
-                  <p className="text-xs text-gray-500">UID: {fb.uid} · Beleg #{fb.beleg.belegNummer}</p>
+                  <p className="text-xs text-gray-500">{uidZeile(fb.uid) && `${uidZeile(fb.uid)} · `}Beleg #{fb.beleg.belegNummer}</p>
                 </div>
                 <table className="w-full text-sm my-2">
                   <tbody>

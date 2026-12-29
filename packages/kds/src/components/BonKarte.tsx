@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react'
-import { generiereRechnungHtml } from '@kassa/shared'
+import QRCode from 'qrcode'
+import { generiereRechnungHtml, schreibeUndDrucke } from '@kassa/shared'
 import type { KdsBon, KdsPosition } from '../types'
 import { bonErledigt, bonTeilbon, positionHaken, sbRechnung } from '../api'
 
@@ -42,11 +43,10 @@ function RechnungButton({ sbBestellungId, token }: { sbBestellungId: string; tok
     setLaedt(true)
     try {
       const { beleg, mandant } = await sbRechnung(sbBestellungId, token)
-      const html = generiereRechnungHtml(beleg, mandant)
+      const html = generiereRechnungHtml(beleg, mandant, code => QRCode.create(code, { errorCorrectionLevel: 'M' }).modules)
       const win  = window.open('', '_blank', 'width=900,height=1200')
       if (!win) { alert('Bitte Pop-ups erlauben, um die Rechnung zu drucken.'); return }
-      win.document.write(html)
-      win.document.close()
+      schreibeUndDrucke(win, html)
     } catch (e) {
       alert('Rechnung konnte nicht geladen werden: ' + (e instanceof Error ? e.message : e))
     } finally {

@@ -3,6 +3,7 @@
  * Zeigt Positionen, Steueraufteilung und den RKSV-Maschinencode.
  */
 
+import { uidZeile } from '@kassa/shared'
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
@@ -71,7 +72,7 @@ export function BonAnzeige({ beleg, codeAufgeklappt = false, belegModus, onAkzep
         <div data-testid="foto-beleg-kopf" className="border-b border-dashed border-line-strong pb-3 text-center">
           <p className="text-lg font-bold text-ink">{auth.mandant.firmenname}</p>
           {kopftext && <p className="whitespace-pre-line text-xs text-ink-muted">{kopftext}</p>}
-          <p className="text-xs text-ink-muted">UID: {auth.mandant.uid}</p>
+          <p className="text-xs text-ink-muted">{uidZeile(auth.mandant.uid)}</p>
         </div>
       )}
 
@@ -179,7 +180,7 @@ export function BonAnzeige({ beleg, codeAufgeklappt = false, belegModus, onAkzep
           {/* Beim Link-Code reicht eine Zeile — beim Foto-Beleg steht der volle Kopf oben */}
           {auth && !fotoBeleg && (
             <p className="text-xs text-ink-muted text-center">
-              <span className="font-semibold text-ink">{auth.mandant.firmenname}</span> · UID {auth.mandant.uid}
+              <span className="font-semibold text-ink">{auth.mandant.firmenname}</span>{uidZeile(auth.mandant.uid) && ` · ${uidZeile(auth.mandant.uid)}`}
             </p>
           )}
           <div className="rounded-lg bg-white p-2 border border-line">

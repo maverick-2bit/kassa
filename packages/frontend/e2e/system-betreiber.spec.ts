@@ -192,7 +192,8 @@ test.describe.serial('Betreiber der Installation', () => {
     await expect(page.locator('#firmenname')).toBeVisible()
 
     await page.fill('#firmenname', neu.firmenname)
-    await page.fill('#uid', neu.uid)
+    // Kleinunternehmen ohne UID: die Steuernummer genügt
+    await page.fill('#uid', `12-${neu.uid.slice(3, 6)}/${neu.uid.slice(6, 10)}`)
     await page.fill('#kassenId', neu.kassenId)
     await page.fill('#admin-name', neu.admin.name)
     await page.fill('#admin-email', neu.admin.email)
@@ -203,6 +204,8 @@ test.describe.serial('Betreiber der Installation', () => {
     await page.getByRole('button', { name: 'Kasse einrichten' }).click()
 
     await expect(page.getByRole('heading', { name: 'Kasse erfolgreich eingerichtet' })).toBeVisible({ timeout: 30_000 })
+    // Ohne FinanzOnline-Zugangsdaten angelegt: das muss auch dastehen
+    await expect(page.getByText(/noch nicht bei FinanzOnline gemeldet/)).toBeVisible()
     await expect(page.getByRole('button', { name: /Am neuen Mandanten anmelden/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /Zur Kasse/ })).toHaveCount(0)
 

@@ -333,7 +333,7 @@ function TabWarengruppen({
                       className="h-3 w-3 rounded-full flex-shrink-0"
                       style={{ backgroundColor: farbeZuHex(k.farbe) ?? '#9ca3af' }}
                     />
-                    <span className="flex-1 text-sm font-medium text-ink">{k.name}</span>
+                    <span className="flex-1 min-w-0 break-words text-sm font-medium text-ink">{k.name}</span>
                     {!k.aktiv && (
                       <span className="text-xs text-ink-subtle italic">inaktiv</span>
                     )}

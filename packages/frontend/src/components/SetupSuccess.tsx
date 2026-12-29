@@ -1,4 +1,5 @@
 import type { SetupResponse } from '@kassa/shared'
+import { QRCodeSVG } from 'qrcode.react'
 
 interface Props {
   data: SetupResponse
@@ -17,9 +18,9 @@ export function SetupSuccess({ data }: Props) {
           Kasse erfolgreich eingerichtet
         </h2>
         <p className="mt-2 max-w-sm text-sm text-ink-muted">
-          Die Kasse ist bei FinanzOnline registriert. Prüfe den Startbeleg zum
-          Abschluss mit der BMF-BelegCheck-App (QR-Code scannen). Du kannst jetzt
-          Belege erstellen.
+          {data.fonRegistriert
+            ? 'Die Kasse ist bei FinanzOnline registriert. Prüfe den Startbeleg zum Abschluss mit der BMF-BelegCheck-App (QR-Code unten scannen). Du kannst jetzt Belege erstellen.'
+            : 'Die Kasse ist noch nicht bei FinanzOnline gemeldet. Trage die Meldung zeitnah nach — in der Kasse über den Hinweis „FinanzOnline-Registrierung ausstehend“. Danach prüfst du den Startbeleg mit der BMF-BelegCheck-App (QR-Code unten scannen).'}
         </p>
       </div>
 
@@ -40,6 +41,9 @@ export function SetupSuccess({ data }: Props) {
               <dt className="font-medium text-ink-muted mb-1">Maschinenlesbarer Code</dt>
               <dd className="font-mono text-xs text-ink break-all bg-panel p-2 rounded border border-line">
                 {data.startbelegMaschinenlesbareCode}
+              </dd>
+              <dd className="mt-3 flex justify-center">
+                <QRCodeSVG value={data.startbelegMaschinenlesbareCode} size={180} level="M" includeMargin title="QR-Code des Startbelegs" />
               </dd>
             </div>
           )}

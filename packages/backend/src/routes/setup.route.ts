@@ -16,6 +16,7 @@
  * Eigenes enges Rate-Limit je Client-IP (nicht je Token): die Route ist öffentlich.
  */
 
+import { normalisiereFirmenkennung } from '@kassa/shared'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { SetupInputSchema, type SetupResponse } from '@kassa/shared'
@@ -166,7 +167,7 @@ export const setupRoute: FastifyPluginAsync<SetupRoutePluginOptions> = async (fa
     const berechtigt = await ermittleErlaubnis(request)
     if (!berechtigt) return reply.status(403).send({ erfolgreich: false, fehler: SETUP_GESPERRT_MELDUNG })
     const body = (request.body ?? {}) as { uid?: unknown }
-    const uid = typeof body.uid === 'string' && /^ATU\d{8}$/.test(body.uid.trim()) ? body.uid.trim() : null
+    const uid = typeof body.uid === 'string' ? normalisiereFirmenkennung(body.uid) : null
     const k = await pruefeSignaturkarte(opts.deps.kartenTransport, { uid, probeKennung: 'SETUP' })
     if (!k.ok) return reply.send({ erfolgreich: false, fehler: k.fehler })
     return reply.send({

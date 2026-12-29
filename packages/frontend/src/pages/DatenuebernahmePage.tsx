@@ -10,7 +10,7 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { WARTUNGS_INTERVALL_LABELS, type MwStSatz } from '@kassa/shared'
-import { artikelApi, kategorieApi, kundeApi, lagerbuchungApi, lieferantApi, preislisteApi, wartungsvertragApi } from '../lib/api'
+import { artikelApi, kategorieApi, kundeApi, lagerbuchungApi, lieferantApi, preislisteApi, wartungsvertragApi, ApiError } from '../lib/api'
 import { getAuth } from '../lib/auth'
 import { getKasseIdentity } from '../lib/kasse'
 import { formatPreis } from '../lib/format'
@@ -27,6 +27,17 @@ async function leseExcel(datei: File, blattPrefix: string): Promise<Zeile[]> {
   const name = wb.SheetNames.find(n => n.toLowerCase().startsWith(blattPrefix.toLowerCase())) ?? wb.SheetNames[0]
   if (!name) return []
   return XLSX.utils.sheet_to_json<Zeile>(wb.Sheets[name]!, { defval: null, raw: true })
+}
+
+/** Der Server bremst nach 300 Anfragen je Minute (429): abwarten und denselben Datensatz noch einmal senden */
+async function mitGeduld<T>(senden: () => Promise<T>): Promise<T> {
+  for (let versuch = 1; ; versuch++) {
+    try { return await senden() }
+    catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 429 || versuch > 12) throw e
+      await new Promise(r => setTimeout(r, 10_000))
+    }
+  }
 }
 
 interface Ergebnis { erstellt: number; vorhanden: number; fehler: string[] }
@@ -96,7 +107,7 @@ function LieferantenKarte() {
       const marken = new Set(bestehend.map(l => l.notiz ?? '').flatMap(n => n.split('\n')).map(s => s.trim()))
       for (const e of vorschau.eintraege) {
         if (marken.has(lieferantMarke(e.nummer)) || namen.has(e.input.name.trim().toLowerCase())) { res.vorhanden++; continue }
-        try { await lieferantApi.create(e.input); res.erstellt++ }
+        try { await mitGeduld(() => lieferantApi.create(e.input)); res.erstellt++ }
         catch (err) { res.fehler.push(`${e.input.name}: ${err instanceof Error ? err.message : 'Fehler'}`) }
       }
       setErgebnis(res)
@@ -144,7 +155,7 @@ function KundenKarte() {
       const marken = new Set(bestehend.flatMap(k => (k.notizen ?? '').split('\n')).map(s => s.trim()))
       for (const e of vorschau.eintraege) {
         if (marken.has(kundeMarke(e.nummer))) { res.vorhanden++; continue }
-        try { await kundeApi.create(e.input); res.erstellt++ }
+        try { await mitGeduld(() => kundeApi.create(e.input)); res.erstellt++ }
         catch (err) { res.fehler.push(`${e.input.firma ?? e.input.nachname}: ${err instanceof Error ? err.message : 'Fehler'}`) }
       }
       setErgebnis(res)
@@ -396,7 +407,7 @@ function VertraegeKarte() {
           res.fehler.push(`${v.nummer} ${v.kundeName}: Artikel ${fehlend.map(p => p.artikelNr || p.bezeichnung).join(', ')} nicht gefunden — bitte zuerst die Artikel übernehmen (Schritt 3)`)
           continue
         }
-        try { await wartungsvertragApi.create(vertragInput(v, kasseId, kundeId, artikelIdJeNr)); res.erstellt++ }
+        try { await mitGeduld(() => wartungsvertragApi.create(vertragInput(v, kasseId, kundeId, artikelIdJeNr))); res.erstellt++ }
         catch (err) { res.fehler.push(`${v.nummer} ${v.kundeName}: ${err instanceof Error ? err.message : 'Fehler'}`) }
       }
       void qc.invalidateQueries({ queryKey: ['wartungsvertraege'] })

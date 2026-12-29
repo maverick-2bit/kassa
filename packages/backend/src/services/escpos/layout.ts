@@ -29,6 +29,7 @@
  *   └──────────────────────────┘
  */
 
+import { istSteuernummer, uidZeile } from '@kassa/shared'
 import { Buffer } from 'node:buffer'
 import {
   MWST_LABELS, MWST_PROZENT_SATZ, LIEFERBESTELLUNG_PROVIDER_LABELS, wienerZeit,
@@ -75,7 +76,7 @@ export function baueBon(
   add(ep.font({ bold: true, doubleHeight: true, doubleWidth: true }))
   add(ep.textLine(truncate(mandant.firmenname.toUpperCase(), Math.floor(W / 2))))
   add(ep.font())
-  add(ep.textLine(mandant.uid))
+  if (!istSteuernummer(mandant.uid)) add(ep.textLine(mandant.uid))
   add(ep.textLine(`Kasse: ${mandant.kassenId}`))
   add(ep.newline())
 
@@ -346,7 +347,7 @@ export function baueZBon(
   add(ep.font({ bold: true, doubleHeight: true, doubleWidth: true }))
   add(ep.textLine(truncate(mandant.firmenname.toUpperCase(), Math.floor(W / 2))))
   add(ep.font())
-  add(ep.textLine(mandant.uid))
+  if (!istSteuernummer(mandant.uid)) add(ep.textLine(mandant.uid))
   add(ep.textLine(`Kasse: ${mandant.kassenId}`))
   add(ep.newline())
 
@@ -678,7 +679,7 @@ export function baueLieferscheinBon(opts: LieferscheinBonOptionen): Buffer {
 
   add(ep.align('center'))
   if (opts.firmenname) add(ep.textLine(truncate(opts.firmenname, W)))
-  if (opts.uid)        add(ep.textLine(`UID: ${opts.uid}`))
+  if (uidZeile(opts.uid)) add(ep.textLine(uidZeile(opts.uid)))
   add(ep.newline())
   add(ep.bold(true))
   add(ep.textSize(2, 2))
@@ -754,7 +755,7 @@ export function baueRechnungBon(opts: RechnungBonOptionen): Buffer {
 
   add(ep.align('center'))
   if (opts.firmenname) add(ep.textLine(truncate(opts.firmenname, W)))
-  if (opts.uid)        add(ep.textLine(`UID: ${opts.uid}`))
+  if (uidZeile(opts.uid)) add(ep.textLine(uidZeile(opts.uid)))
   add(ep.newline())
   add(ep.bold(true))
   add(ep.textSize(2, 2))
@@ -1157,7 +1158,7 @@ export function baueLieferbestellungBon(
   add(ep.font({ bold: true, doubleHeight: true, doubleWidth: true }))
   add(ep.textLine(truncate(mandant.firmenname.toUpperCase(), Math.floor(W / 2))))
   add(ep.font())
-  add(ep.textLine(mandant.uid))
+  if (!istSteuernummer(mandant.uid)) add(ep.textLine(mandant.uid))
   add(ep.newline())
 
   // ----- Typ -----

@@ -1,6 +1,7 @@
 /** Einfache A4-Liste mit Überschrift und Summenzeilen in einem Druckfenster */
 
 import { esc } from '@kassa/shared'
+import { oeffneDruckfenster } from './druckfenster'
 
 export interface Druckliste {
   titel:   string
@@ -27,7 +28,7 @@ export function drucklisteHtml(d: Druckliste): string {
     thead th{background:#f5f5f5;font-size:.7rem;color:#555} tr{break-inside:avoid}
     tfoot td{border-bottom:0;font-weight:bold} .hinweis{font-size:.75rem;color:#555;margin-top:1rem}
     @media print{body{margin:0}}
-  </style></head><body onload="print()">
+  </style></head><body>
   <h1>${esc(d.titel)}</h1><p class="sub">${esc(d.zusatz)}</p>
   <table><thead><tr>${d.kopf.map((k, i) => zelle(k.replace(/^>/, ''), i, 'th')).join('')}</tr></thead>
   <tbody>${d.zeilen.map(z => `<tr>${z.map((t, i) => zelle(t, i, 'td')).join('')}</tr>`).join('')}</tbody>
@@ -37,8 +38,5 @@ export function drucklisteHtml(d: Druckliste): string {
 }
 
 export function drucke(d: Druckliste): void {
-  const win = window.open('', '_blank', 'width=900,height=1200')
-  if (!win) { alert('Bitte Pop-ups für diese Seite erlauben.'); return }
-  win.document.write(drucklisteHtml(d))
-  win.document.close()
+  oeffneDruckfenster(drucklisteHtml(d))
 }

@@ -1518,3 +1518,7 @@ export type {
 // Adressen der Apps unter einer Domain (Caddy davor, Zentralserver)
 export { DOMAIN_APPS, domainAusHost, domainAdresse, belegLink } from './domain-adressen.js'
 export type { DomainApp } from './domain-adressen.js'
+
+export { qrRasterSvg, type QrRaster } from './qr-svg.js'
+export { schreibeUndDrucke, type Druckfenster } from './druckfenster.js'
+export { firmaMitUid, istSteuernummer, normalisiereFirmenkennung, uidZeile } from './firmenkennung.js'

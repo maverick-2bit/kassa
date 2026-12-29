@@ -11,6 +11,7 @@
  * Lücken, sobald jemand einen Monatsbeleg selbst erstellt. Sonderbelege haben keine Positionen und keine Personendaten.
  */
 
+import { istSteuernummer } from '@kassa/shared'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -85,7 +86,7 @@ export async function erzeugeSonderbelegPdf(b: BelegZeile): Promise<Buffer> {
   const ausfall = istAusfallBeleg(b.signaturwert)
   doc.font('Helvetica-Bold').fontSize(18).text(b.belegTyp)
   doc.moveDown(0.3).font('Helvetica').fontSize(11).fillColor('#444444')
-    .text(`${b.firmenname} · UID ${b.uid}`)
+    .text(`${b.firmenname} · ${istSteuernummer(b.uid) ? 'Steuernummer' : 'UID'} ${b.uid}`)
   doc.moveDown(1).fillColor('#000000').fontSize(11)
   const zeile = (k: string, v: string) => {
     doc.font('Helvetica-Bold').text(`${k}: `, { continued: true }).font('Helvetica').text(v)

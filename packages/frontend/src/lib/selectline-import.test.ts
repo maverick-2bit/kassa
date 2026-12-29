@@ -57,6 +57,19 @@ describe('Lieferanten', () => {
 })
 
 describe('Kunden', () => {
+  it('übernimmt das Zahlungsziel; Skonto steht in den Notizen, „bereits bezahlt" (0 Tage) zählt nicht', () => {
+    const [zehn, skonto, bezahlt, alt] = parseKunden([
+      { Nummer: '1', Firma: 'A', 'Zahlungsbed.': '3', 'Zahlungsbedingung (Text)': '10 Tage netto', 'Zahlungsziel (Tage)': 10 },
+      { Nummer: '2', Firma: 'B', 'Zahlungsbed.': '2', 'Zahlungsbedingung (Text)': '10 T 2%, 30 Tage netto', 'Zahlungsziel (Tage)': 30 },
+      { Nummer: '3', Firma: 'C', 'Zahlungsbed.': '14', 'Zahlungsbedingung (Text)': 'bereits bezahlt', 'Zahlungsziel (Tage)': 0 },
+      { Nummer: '4', Firma: 'D', 'Zahlungsbed.': '9' },
+    ]).eintraege.map(e => e.input)
+    expect(zehn).toMatchObject({ zahlungszielTage: 10, notizen: 'SelectLine Kd.-Nr. 1' })
+    expect(skonto).toMatchObject({ zahlungszielTage: 30, notizen: 'SelectLine Kd.-Nr. 2\nZahlungsbedingung: 10 T 2%, 30 Tage netto' })
+    expect(bezahlt).not.toHaveProperty('zahlungszielTage')
+    expect(alt).not.toHaveProperty('zahlungszielTage')
+  })
+
   const r = parseKunden([
     { Nummer: '5053', Firma: 'API Österreich GmbH', 'Straße': 'Wienerstraße 111', PLZ: '2700', Ort: 'Wiener Neustadt', Land: 'A', Telefon: '0502155-0', 'E-Mail': 'vertrieb@api.at', UID: 'ATU1' },
     { Nummer: '3002', Name: 'Danci', Vorname: 'Ion', Ort: 'Unterpremstätten' },

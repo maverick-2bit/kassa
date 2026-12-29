@@ -48,6 +48,14 @@ const API_PROXY = {
   '/sse': { target: 'http://127.0.0.1:3000', changeOrigin: true, agent: keepAliveAgent },
 }
 
+/**
+ * Die Sicherheitsregeln (CSP) der Auslieferung auch in der Vorschau: die E2E-Tests laufen gegen `vite preview` und
+ * sahen sonst nicht, was in der Produktion blockiert wird (z. B. Druckbefehle in Druckfenstern).
+ */
+const CSP = readFileSync(new URL('./nginx.conf', import.meta.url), 'utf-8')
+  .match(/add_header Content-Security-Policy\s+"([^"]+)"/)?.[1]
+if (!CSP) throw new Error('nginx.conf: Content-Security-Policy nicht gefunden')
+
 export default defineConfig({
   define: {
     // zur Laufzeit als globale Konstante verfügbar: __APP_VERSION__
@@ -58,5 +66,5 @@ export default defineConfig({
   // loest localhost teils zuerst auf ::1 (IPv6) auf -> ECONNREFUSED.
   // Fuer server (dev) und preview (E2E gegen das gebaute Bundle) identisch.
   server:  { port: 5173, proxy: API_PROXY },
-  preview: { port: 5173, proxy: API_PROXY },
+  preview: { port: 5173, proxy: API_PROXY, headers: { 'Content-Security-Policy': CSP } },
 })
