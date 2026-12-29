@@ -76,6 +76,10 @@ describe('validiereKasseEinrichtenInput', () => {
     expect(fehler).toContain('Firmenname ist erforderlich')
   })
 
+  it('nimmt statt der UID die Steuernummer', () => {
+    expect(validiereKasseEinrichtenInput(validerInput({ uid: '12 345/6789' }))).toEqual([])
+  })
+
   it('lehnt ungültige UID ab', () => {
     const fehler = validiereKasseEinrichtenInput(validerInput({ uid: 'ATU123' }))
     expect(fehler.some(f => f.includes('UID ungültig'))).toBe(true)

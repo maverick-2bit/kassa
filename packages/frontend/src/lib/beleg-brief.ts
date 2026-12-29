@@ -10,7 +10,7 @@ import QRCode from 'qrcode'
 import type { AngebotPosition, AngebotResponse, AuftragResponse, LiferscheinResponse, QrRaster, RechnungMandantInfo, SammelrechnungResponse } from '@kassa/shared'
 import {
   belegsumme, berechneSteueraufteilungVonPositionen, centZuEuro, einzelbetrag, einzelpreis, esc, formatBelegnummer, formatDatumDe,
-  formatiereIban, formatMenge, formatMwstProzent, istNettobeleg, MWST_SAETZE, normalisiereIban, qrRasterSvg,
+  formatiereIban, formatMenge, formatMwstProzent, istNettobeleg, MWST_SAETZE, normalisiereIban, qrRasterSvg, uidZeile,
 } from '@kassa/shared'
 import { MASSE, paginiere, type SeitenZeile } from './sammelrechnung-seiten'
 
@@ -153,7 +153,7 @@ function erzeugeBrief(b: Brief, m: RechnungMandantInfo): string {
   const unterschriftHtml = b.unterschrift ? '<div class="unterschrift"><div>Ware erhalten: Datum, Unterschrift</div></div>' : ''
 
   // ---- Fußzeile und Seitenmaße ----
-  const bank      = [m.iban ? `IBAN ${formatiereIban(m.iban)}` : '', m.bic ? `BIC ${m.bic}` : '', `UID ${m.uid}`].filter(Boolean).join('  ·  ')
+  const bank      = [m.iban ? `IBAN ${formatiereIban(m.iban)}` : '', m.bic ? `BIC ${m.bic}` : '', uidZeile(m.uid)].filter(Boolean).join('  ·  ')
   const fussMm    = 7 + 3.3 * (1 + (m.fusszeile ? zeilenZahl(m.fusszeile, 125) : 0))
   const nutzhoehe = HOEHE - OBEN - UNTEN - fussMm - 3
   const kopfMm    = KOPFZONE + 9 + 4.8 * b.daten.reduce((n, [, w]) => n + zeilenZahl(w, 70), 0) + (b.einleitung ? 4 + 4.6 * zeilenZahl(b.einleitung, 88) : 0) + 4

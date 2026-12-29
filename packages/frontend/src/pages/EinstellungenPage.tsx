@@ -1,3 +1,4 @@
+import { istSteuernummer, uidZeile } from '@kassa/shared'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -523,7 +524,7 @@ function BelegVorschau({
       {kopftext && kopftext.split('\n').map((l, i) => (
         <p key={i} className="text-center text-ink-muted">{l}</p>
       ))}
-      <p className="text-center text-ink-muted">UID: {uid || 'ATU12345678'}</p>
+      <p className="text-center text-ink-muted">{uidZeile(uid || 'ATU12345678')}</p>
       <p className="text-ink-subtle my-1">{line}</p>
 
       {/* Beispiel-Positionen */}
@@ -667,7 +668,7 @@ function RechnungslayoutSektion() {
                 </p>
               </div>
               <div>
-                <p className="text-xs font-medium text-ink-muted mb-1">UID-Nummer</p>
+                <p className="text-xs font-medium text-ink-muted mb-1">{istSteuernummer(d.uid) ? 'Steuernummer' : 'UID-Nummer'}</p>
                 <p className="text-sm font-mono text-ink bg-panel-2 rounded-md px-3 py-2 border border-line">
                   {d.uid}
                 </p>

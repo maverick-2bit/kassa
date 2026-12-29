@@ -8,6 +8,7 @@ import { einzelbetrag, runde } from './auftragsbeleg.js'
 import type { AngebotPosition } from './schemas/angebot.js'
 import { MWST_PROZENT_SATZ } from './schemas/artikel.js'
 import type { BelegResponse } from './schemas/beleg.js'
+import { uidZeile } from './firmenkennung.js'
 import { qrRasterSvg, type QrRaster } from './qr-svg.js'
 
 export interface RechnungMandantInfo {
@@ -393,7 +394,7 @@ export function generiereRechnungHtml(
   <div class="kopf">
     <div>
       <div class="firmenname">${esc(mandant.firmenname)}</div>
-      <div class="firmen-uid">UID: ${esc(mandant.uid)}</div>
+      <div class="firmen-uid">${esc(uidZeile(mandant.uid))}</div>
     </div>
     <div class="rechnungstitel">
       <h1>Rechnung</h1>

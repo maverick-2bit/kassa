@@ -1521,3 +1521,4 @@ export type { DomainApp } from './domain-adressen.js'
 
 export { qrRasterSvg, type QrRaster } from './qr-svg.js'
 export { schreibeUndDrucke, type Druckfenster } from './druckfenster.js'
+export { firmaMitUid, istSteuernummer, normalisiereFirmenkennung, uidZeile } from './firmenkennung.js'

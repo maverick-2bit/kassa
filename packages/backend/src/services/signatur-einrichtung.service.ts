@@ -7,6 +7,7 @@
  * stimmt, soll gar nicht erst gemeldet werden.
  */
 
+import { istSteuernummer } from '@kassa/shared'
 import { X509Certificate } from 'node:crypto'
 import {
   ATrustHsmEinheit,
@@ -48,7 +49,7 @@ export async function pruefeSignaturkarte(
     const kartenUid = /CN=UID ([A-Z0-9]+)/.exec(zert.subject)?.[1] ?? null
     const betriebsUid = opts.uid?.replace(/\s+/g, '').toUpperCase() ?? null
     if (betriebsUid && kartenUid && kartenUid !== betriebsUid) {
-      return { ok: false, status: 400, fehler: `Die Signaturkarte gehört zur UID ${kartenUid}, der Betrieb hat die UID ${betriebsUid} — bitte die Karte dieses Betriebs stecken.` }
+      return { ok: false, status: 400, fehler: `Die Signaturkarte gehört zur UID ${kartenUid}, der Betrieb ist mit ${opts.uid && istSteuernummer(opts.uid) ? 'der Steuernummer' : 'der UID'} ${opts.uid} eingerichtet — bitte die Karte dieses Betriebs stecken.` }
     }
     const gueltigBis = new Date(zert.validTo)
     if (gueltigBis <= new Date()) {

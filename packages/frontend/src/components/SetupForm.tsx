@@ -81,10 +81,10 @@ export function SetupForm({ onSubmit, loading = false, error }: Props) {
           />
         </Field>
         <Field
-          label="UID-Nummer"
+          label="UID-Nummer oder Steuernummer"
           htmlFor="uid"
           required
-          hint="Österreichische Umsatzsteuer-ID, Format: ATU + 8 Ziffern"
+          hint="UID: ATU + 8 Ziffern. Ohne UID (z. B. Kleinunternehmen) die Steuernummer, 9 Ziffern: 12 345/6789. Das Signaturzertifikat muss auf dieselbe Nummer lauten."
           error={errors.uid?.message}
         >
           <Input

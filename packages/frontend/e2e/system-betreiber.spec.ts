@@ -192,7 +192,8 @@ test.describe.serial('Betreiber der Installation', () => {
     await expect(page.locator('#firmenname')).toBeVisible()
 
     await page.fill('#firmenname', neu.firmenname)
-    await page.fill('#uid', neu.uid)
+    // Kleinunternehmen ohne UID: die Steuernummer genügt
+    await page.fill('#uid', `12-${neu.uid.slice(3, 6)}/${neu.uid.slice(6, 10)}`)
     await page.fill('#kassenId', neu.kassenId)
     await page.fill('#admin-name', neu.admin.name)
     await page.fill('#admin-email', neu.admin.email)

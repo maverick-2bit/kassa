@@ -7,6 +7,7 @@
  *   3. SEE-Private-Key wird vor dem Speichern mit Master-Key verschlüsselt
  */
 
+import { istSteuernummer } from '@kassa/shared'
 import { eq, and, sql } from 'drizzle-orm'
 import {
   kasseAutomatischEinrichten,
@@ -75,10 +76,10 @@ export async function fuehreSetupDurch(
       schritte: [{
         schritt:     'eingabe-validierung',
         status:      'fehler',
-        meldung:     `Mandant mit UID ${input.uid} ist bereits aktiv registriert`,
+        meldung:     `Mandant mit ${istSteuernummer(input.uid) ? 'Steuernummer' : 'UID'} ${input.uid} ist bereits aktiv registriert`,
         zeitstempel: new Date().toISOString(),
       }],
-      fehler: `Mandant mit UID ${input.uid} ist bereits aktiv registriert`,
+      fehler: `Mandant mit ${istSteuernummer(input.uid) ? 'Steuernummer' : 'UID'} ${input.uid} ist bereits aktiv registriert`,
     }
   }
 

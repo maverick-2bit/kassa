@@ -46,7 +46,7 @@ import type { SignaturEinheit } from './see/signatur-einheit.js'
 export interface KasseEinrichtenInput {
   /** Firmenname (z.B. "Restaurant Mustermann GmbH") */
   firmenname: string
-  /** Österreichische UID (Format: ATU + 8 Ziffern) */
+  /** Österreichische UID (ATU + 8 Ziffern) oder Steuernummer („12 345/6789") */
   uid: string
   /** Eindeutige Kassen-Identifikationsnummer (z.B. "KASSE-001") */
   kassenId: string
@@ -143,7 +143,8 @@ function artSeFuer(einheit: SignaturEinheit | undefined): ArtSe {
 // Eingabevalidierung
 // ---------------------------------------------------------------------------
 
-const UID_REGEX = /^ATU\d{8}$/
+/** UID oder Steuernummer („12 345/6789") — beide sind als Ordnungsbegriff zulässig (§ 3 Z 19 RKSV) */
+const UID_REGEX = /^(ATU\d{8}|\d{2} \d{3}\/\d{4})$/
 
 export function validiereKasseEinrichtenInput(input: KasseEinrichtenInput): string[] {
   const fehler: string[] = []
@@ -152,9 +153,9 @@ export function validiereKasseEinrichtenInput(input: KasseEinrichtenInput): stri
     fehler.push('Firmenname ist erforderlich')
   }
   if (!input.uid?.trim()) {
-    fehler.push('UID ist erforderlich')
+    fehler.push('UID oder Steuernummer ist erforderlich')
   } else if (!UID_REGEX.test(input.uid)) {
-    fehler.push('UID ungültig (Format: ATU + 8 Ziffern, z.B. ATU12345678)')
+    fehler.push('UID ungültig (Format: ATU + 8 Ziffern, z.B. ATU12345678, oder Steuernummer 12 345/6789)')
   }
   if (!input.kassenId?.trim()) {
     fehler.push('Kassen-ID ist erforderlich')

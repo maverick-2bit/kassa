@@ -14,7 +14,7 @@ import {
   esc,
   formatDatumDe,
   generiereBaseCss,
-  generiereRechnungHtml,
+  generiereRechnungHtml, firmaMitUid, uidZeile,
   formatiereIban,
   formatBelegnummer,
   formatMenge,
@@ -110,7 +110,7 @@ export function generiereAngebotHtml(angebot: AngebotResponse, mandant: MandantI
   <div class="kopf">
     <div>
       <div class="firmenname">${esc(mandant.firmenname)}</div>
-      <div class="firmen-uid">UID: ${esc(mandant.uid)}</div>
+      <div class="firmen-uid">${esc(uidZeile(mandant.uid))}</div>
     </div>
     <div class="rechnungstitel">
       <h1>Angebot</h1>
@@ -192,7 +192,7 @@ export function generiereAngebotHtml(angebot: AngebotResponse, mandant: MandantI
   </div>
 
   <div class="fusszeile">
-    <div>${esc(mandant.firmenname)} | UID: ${esc(mandant.uid)}</div>
+    <div>${esc(firmaMitUid(mandant.firmenname, mandant.uid, ' | '))}</div>
     <div style="text-align:right;color:#bbb;font-size:7pt">
       Dieses Dokument wurde elektronisch erstellt und ist ohne Unterschrift gültig.
     </div>
@@ -297,7 +297,7 @@ export function generiereLiferscheinHtml(ls: LiferscheinResponse, mandant: Manda
   <div class="kopf">
     <div>
       <div class="firmenname">${esc(mandant.firmenname)}</div>
-      <div class="firmen-uid">UID: ${esc(mandant.uid)}</div>
+      <div class="firmen-uid">${esc(uidZeile(mandant.uid))}</div>
     </div>
     <div class="rechnungstitel">
       <h1>Lieferschein</h1>
@@ -338,7 +338,7 @@ export function generiereLiferscheinHtml(ls: LiferscheinResponse, mandant: Manda
     <div class="unterschrift-feld">Übernahme bestätigt (Empfänger)</div>
   </div>
   <div class="fusszeile" style="margin-top:8mm">
-    <div>${esc(mandant.firmenname)} | UID: ${esc(mandant.uid)}</div>
+    <div>${esc(firmaMitUid(mandant.firmenname, mandant.uid, ' | '))}</div>
     <div style="text-align:right;font-size:7pt;color:#bbb">Lieferschein – enthält keine Preisangaben</div>
   </div>
 </div>
@@ -512,7 +512,7 @@ export function generiereSammelrechnungHtml(srOriginal: SammelrechnungResponse, 
 
   const fuss = (nr: number) => `
     <div class="fusszeile">
-      <div>${esc(mandant.firmenname)} | UID: ${esc(mandant.uid)}</div>
+      <div>${esc(firmaMitUid(mandant.firmenname, mandant.uid, ' | '))}</div>
       <div style="text-align:right">
         Seite ${nr} von ${seitenZahl}<br>
         <span style="font-size:7pt;color:#bbb">Diese ${titel} wurde elektronisch erstellt.</span>
@@ -527,7 +527,7 @@ export function generiereSammelrechnungHtml(srOriginal: SammelrechnungResponse, 
         <div>
           <div class="firmenname">${esc(mandant.firmenname)}</div>
           ${mandant.kopftext ? `<div class="firmen-uid">${esc(mandant.kopftext).replace(/\n/g, '<br>')}</div>` : ''}
-          <div class="firmen-uid">UID: ${esc(mandant.uid)}</div>
+          <div class="firmen-uid">${esc(uidZeile(mandant.uid))}</div>
         </div>
         <div class="rechnungstitel">
           <h1>${titel}</h1>
@@ -824,7 +824,7 @@ body { font-family: Arial, Helvetica, sans-serif; }
 
     <div class="gs-hinweis">
       Dieser Gutschein ist an der Kasse einzulösen.<br>
-      ${mandant.firmenname} · ${mandant.uid}
+      ${firmaMitUid(mandant.firmenname, mandant.uid)}
     </div>
   </div>
 </div>

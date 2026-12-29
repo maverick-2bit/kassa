@@ -169,6 +169,22 @@ describe('Einrichtung mit Signaturwahl (Integration, echtes PostgreSQL + Kartens
     expect(kasseInBetriebNehmen.mock.calls[0]![0]).toMatchObject({ artSe: 'HSM_DIENSTLEISTER', vdaId: 'AT1' })
   })
 
+  it('Betrieb ohne UID: Einrichtung mit Steuernummer, einheitlich gespeichert, Meldung bei FinanzOnline, kein zweites Mal', async () => {
+    kasseInBetriebNehmen.mockClear()
+    const betrieb = (uid: string, email: string) => setup({
+      ...grund, uid, kassenId: 'SS-STNR', admin: { name: 'Klein', email, passwort: ADMIN_PASSWORT }, signatur: { art: 'software' },
+    }, { authorization: `Bearer ${token}` })
+    const res = await betrieb('98-765/4321', 'klein@setup-signatur.at')
+    expect(res.statusCode, res.body).toBe(201)
+    expect(res.json()).toMatchObject({ erfolgreich: true, fonRegistriert: true })
+    const [m] = await idb.db.select().from(mandanten).where(eq(mandanten.id, res.json().mandantId))
+    expect(m!.uid).toBe('98 765/4321')
+    expect(kasseInBetriebNehmen).toHaveBeenCalledTimes(1)
+
+    const nochmal = await betrieb('987654321', 'klein2@setup-signatur.at')
+    expect(nochmal.json()).toMatchObject({ erfolgreich: false, fehler: expect.stringContaining('Steuernummer 98 765/4321') })
+  })
+
   it('A-Trust online mit fremder Adresse: abgewiesen, bevor Zugangsdaten irgendwohin gehen', async () => {
     const res = await setup({
       ...grund, uid: 'ATU99999915', kassenId: 'SS-X', admin: { name: 'X', email: 'x@setup-signatur.at', passwort: ADMIN_PASSWORT },

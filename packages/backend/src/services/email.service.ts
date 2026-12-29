@@ -5,6 +5,7 @@
  * Ohne SMTP-Konfiguration gibt isEmailAktiv() false zurück.
  */
 
+import { firmaMitUid, uidZeile } from '@kassa/shared'
 import nodemailer, { type SendMailOptions } from 'nodemailer'
 import {
   berechneSteueraufteilungVonPositionen,
@@ -118,7 +119,7 @@ export async function sendeBelegEmail(
     <div style="padding:20px 28px">
       <p style="margin:0 0 4px;font-size:13px;color:#6b7280">Aussteller</p>
       <p style="margin:0;font-weight:600;color:#111827">${daten.firmenname}</p>
-      <p style="margin:2px 0 0;font-size:12px;color:#6b7280">UID: ${daten.uid}</p>
+      <p style="margin:2px 0 0;font-size:12px;color:#6b7280">${uidZeile(daten.uid)}</p>
     </div>
 
     <table style="width:100%;border-collapse:collapse">
@@ -794,7 +795,7 @@ function kaufBloecke(kauf: TicketKaufInfo): { oben: string; unten: string } {
   const unten = `
     <div style="border-top:1px solid #e5e7eb;padding:16px 28px;background:#f9fafb">
       <div style="font-size:13px;font-weight:700;color:#1a2027">Beleg Nr. ${b.belegNummer} · ${esc(datum)}</div>
-      <div style="font-size:12px;color:#6b7280;margin-top:2px">${esc(b.firmenname)} · UID ${esc(b.uid)} · bezahlt mit Karte/online</div>
+      <div style="font-size:12px;color:#6b7280;margin-top:2px">${esc(firmaMitUid(b.firmenname, b.uid))} · bezahlt mit Karte/online</div>
       <table style="width:100%;border-collapse:collapse;margin-top:8px;font-size:11px;color:#6b7280">${steuer}</table>
       ${b.rechnungUrl ? `<div style="margin-top:10px"><a href="${esc(b.rechnungUrl)}" style="font-size:12px;color:#1f2a52">Rechnung (A4) öffnen</a></div>` : ''}
       <div style="margin-top:10px;font-size:9px;color:#9ca3af;font-family:Consolas,monospace;word-break:break-all">${esc(b.maschinenlesbareCode)}</div>
@@ -893,7 +894,7 @@ export async function sendeTicketEmail(
       '',
       ...kauf.positionen.map(p => `${p.menge} × ${p.bezeichnung}: ${euro(p.preisCent * p.menge)}`),
       `Gesamt: ${euro(kauf.summeCent)}`,
-      ...(kauf.beleg ? [`Beleg Nr. ${kauf.beleg.belegNummer} · ${kauf.beleg.firmenname} · UID ${kauf.beleg.uid}`] : []),
+      ...(kauf.beleg ? [`Beleg Nr. ${kauf.beleg.belegNummer} · ${firmaMitUid(kauf.beleg.firmenname, kauf.beleg.uid)}`] : []),
       ...(kauf.bestellUrl ? [`Bestellung: ${kauf.bestellUrl}`] : []),
     ] : []),
   ].join('\n')

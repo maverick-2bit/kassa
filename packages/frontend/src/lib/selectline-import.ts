@@ -78,7 +78,7 @@ export function parseLieferanten(zeilen: Zeile[]): { eintraege: ParsedLieferant[
     const name = text(z, 'Firma') || [text(z, 'Vorname'), text(z, 'Name')].filter(Boolean).join(' ')
     if (!name) { uebersprungen.push(`Nr. ${nummer || '?'}: ohne Name`); continue }
     if (text(z, 'Inaktiv').toLowerCase() === 'ja') { uebersprungen.push(`${name}: inaktiv in SelectLine`); continue }
-    const zb = text(z, 'Zahlungsbed.', 'Zahlungsbedingung')
+    const zb = text(z, 'Zahlungsbedingung (Text)') || text(z, 'Zahlungsbed.', 'Zahlungsbedingung')
     const notizTeile = [nummer ? lieferantMarke(nummer) : '', text(z, 'Notiz')].filter(Boolean)
     eintraege.push({
       nummer,
@@ -125,7 +125,9 @@ export function parseKunden(zeilen: Zeile[]): { eintraege: ParsedKunde[]; uebers
     if (!firma && !nachname) { uebersprungen.push(`Kd.-Nr. ${nummer || '?'}: ohne Name`); continue }
     if (text(z, 'Inaktiv').toLowerCase() === 'ja') { uebersprungen.push(`${firma || nachname}: inaktiv in SelectLine`); continue }
     const zusatz = [text(z, 'Zusatz'), text(z, 'Zusatz2')].filter(Boolean).join(', ')
-    const notizen = [nummer ? kundeMarke(nummer) : '', zusatz, text(z, 'Notiz')].filter(Boolean).join('\n').slice(0, 2000)
+    // Skonto kennt die Kassa nicht als Feld — die Bedingung bleibt lesbar in den Notizen
+    const bedingung = text(z, 'Zahlungsbedingung (Text)')
+    const notizen = [nummer ? kundeMarke(nummer) : '', zusatz, bedingung.includes('%') ? `Zahlungsbedingung: ${bedingung}` : '', text(z, 'Notiz')].filter(Boolean).join('\n').slice(0, 2000)
     const input: KundeInput = {
       land:  landCode(text(z, 'Land')),
       kreditAktiv: false,
@@ -136,6 +138,8 @@ export function parseKunden(zeilen: Zeile[]): { eintraege: ParsedKunde[]; uebers
     if (nachname) input.nachname = nachname.slice(0, 100)
     if (firma && vorname && name) input.vorname = vorname.slice(0, 100)
     else if (!firma && name && vorname) input.vorname = vorname.slice(0, 100)
+    const ziel = zahl(z, 'Zahlungsziel (Tage)')
+    if (ziel !== null && Number.isInteger(ziel) && ziel > 0 && ziel <= 365) input.zahlungszielTage = ziel
     const email = gueltigeEmail(text(z, 'E-Mail'))
     if (email) input.email = email.slice(0, 200)
     const tel = (text(z, 'Telefon') || text(z, 'Telefon 2') || text(z, 'Telefon 3')).slice(0, 50)

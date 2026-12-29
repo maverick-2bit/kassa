@@ -7,6 +7,7 @@
  * Seitenumbruch mit wiederholtem Tabellenkopf.
  */
 
+import { uidZeile } from '@kassa/shared'
 import PDFDocument from 'pdfkit'
 import type { EinkaufBestellung } from '@kassa/shared'
 
@@ -73,7 +74,7 @@ export async function erzeugeBestellungPdf(
   doc.font('Helvetica-Bold').fontSize(15).fillColor('#111111').text(firma.firmenname, RAND, RAND)
   doc.font('Helvetica').fontSize(9).fillColor('#444444')
   if (firma.kopftext) doc.text(firma.kopftext, { width: INHALT_B * 0.6 })
-  if (firma.uid) doc.text(`UID: ${firma.uid}`)
+  if (uidZeile(firma.uid)) doc.text(uidZeile(firma.uid))
 
   // ---- Anschrift Lieferant
   let y = Math.max(doc.y + 24, 150)
