@@ -1,13 +1,14 @@
 /**
  * Bestell-PDF (A4) einer Einkaufsbestellung — geht an den Lieferanten.
  *
- * Aufbau: Briefkopf (eigene Firma), Anschrift des Lieferanten, Titel mit Nummer/Datum/Wunschtermin,
+ * Derselbe Aufbau wie die Auftragsbelege im Frontend (lib/beleg-brief.ts): Logo und Firma rechts oben, Anschrift im
+ * Fensterbereich, Titel mit Nummer, Belegdaten,
  * Positionstabelle (Pos., Art.-Nr. beim Lieferanten, Bezeichnung, Menge, EK netto, Summe), Gesamtsumme,
  * Bemerkung, Zahlungsbedingung, Fußtext. Schrift Helvetica (WinAnsi: Umlaute und „€" sind abgedeckt).
  * Seitenumbruch mit wiederholtem Tabellenkopf.
  */
 
-import { uidZeile } from '@kassa/shared'
+import { formatiereIban, uidZeile } from '@kassa/shared'
 import PDFDocument from 'pdfkit'
 import type { EinkaufBestellung } from '@kassa/shared'
 
@@ -16,6 +17,13 @@ export interface BestellPdfFirma {
   uid?:       string | null
   kopftext?:  string | null
   fusstext?:  string | null
+  /** Data-URLs; pdfkit kann PNG und JPEG */
+  logo?:      string | null
+  siegel?:    string | null
+  briefkopfname?: string | null
+  bankname?:  string | null
+  iban?:      string | null
+  bic?:       string | null
 }
 
 export interface BestellPdfLieferant {
@@ -31,11 +39,11 @@ export interface BestellPdfLieferant {
   zahlungsbedingung?: string | null
 }
 
-const SEITE_B = 595.28
-const SEITE_H = 841.89
-const RAND = 50
-const INHALT_B = SEITE_B - 2 * RAND
-const UNTEN = SEITE_H - 70
+const MM = 72 / 25.4
+const SEITE_B = 210 * MM
+const SEITE_H = 297 * MM
+const RAND = 20 * MM
+const INHALT_B = SEITE_B - RAND - 10 * MM
 
 /** 1250 → „12,50 €" (Tausenderpunkte) */
 export function formatEuro(cent: number): string {
@@ -60,7 +68,7 @@ export async function erzeugeBestellungPdf(
   bestellung: EinkaufBestellung, firma: BestellPdfFirma, lieferant: BestellPdfLieferant,
 ): Promise<Buffer> {
   const doc = new PDFDocument({
-    size: 'A4', margin: RAND, bufferPages: true,
+    size: 'A4', margins: { top: RAND, left: RAND, right: 0, bottom: 0 }, bufferPages: true,   // Seiten bricht nur der Code um
     info: { Title: `Bestellung ${bestellung.nummer}`, Author: firma.firmenname, Creator: 'Kassa' },
   })
   const teile: Buffer[] = []
@@ -70,120 +78,131 @@ export async function erzeugeBestellungPdf(
     doc.on('error', reject)
   })
 
+  const schwarz = '#000000'
+  const linie = (yy: number, dicke = 0.6) => doc.moveTo(RAND, yy).lineTo(RAND + INHALT_B, yy).lineWidth(dicke).strokeColor(schwarz).stroke()
+  const bild = (url: string | null | undefined, yMm: number, bMm: number, hMm: number): void => {
+    const m = /^data:image\/(?:png|jpeg);base64,(.+)$/.exec(url ?? '')
+    if (!m) return
+    try { doc.image(Buffer.from(m[1]!, 'base64'), (197 - bMm) * MM, yMm * MM, { fit: [bMm * MM, hMm * MM], align: 'right' }) }
+    catch { /* Ein unlesbares Bild darf die Bestellung nicht verhindern */ }
+  }
+
+  // ---- Fußzeile: Höhe zuerst, sie begrenzt die Seiten
+  const uid  = uidZeile(firma.uid).replace('UID:', 'UID-Nr.:')
+  const bank: [string, boolean][] = [
+    ...(firma.iban ? [...(firma.bankname ? [[`Bankverbindung: ${firma.bankname}`, true] as [string, boolean]] : []), [`IBAN: ${formatiereIban(firma.iban)}`, false] as [string, boolean]] : []),
+    ...(firma.iban && firma.bic ? [[`BIC: ${firma.bic}`, false] as [string, boolean]] : []),
+    ...(uid ? [[uid, true] as [string, boolean]] : []),
+  ]
+  const fussB   = 122 * MM
+  const fussTop = SEITE_H - 10 * MM - Math.max(bank.length * 9.4, firma.fusstext ? doc.font('Helvetica').fontSize(8).heightOfString(firma.fusstext, { width: fussB }) : 0) - 7
+  const UNTEN   = fussTop - 4 * MM
+
   // ---- Briefkopf
-  doc.font('Helvetica-Bold').fontSize(15).fillColor('#111111').text(firma.firmenname, RAND, RAND)
-  doc.font('Helvetica').fontSize(9).fillColor('#444444')
-  if (firma.kopftext) doc.text(firma.kopftext, { width: INHALT_B * 0.6 })
-  if (uidZeile(firma.uid)) doc.text(uidZeile(firma.uid))
+  const name = firma.briefkopfname || firma.firmenname
+  const hatLogo = !!firma.logo
+  bild(firma.logo, 14.5, 54, 23)
+  const rechts = { width: 90 * MM, align: 'right' as const }
+  const xFirma = 107 * MM
+  doc.fillColor(schwarz).font('Helvetica-Bold').fontSize(12).text(name, xFirma, (hatLogo ? 39 : 14.5) * MM, rechts)
+  doc.font('Helvetica').fontSize(10)
+  if (firma.kopftext) doc.text(firma.kopftext, xFirma, doc.y, rechts)
+  bild(firma.siegel, Math.max(62, doc.y / MM + 3), 60, 20.5)
 
   // ---- Anschrift Lieferant
-  let y = Math.max(doc.y + 24, 150)
-  doc.font('Helvetica-Bold').fontSize(11).fillColor('#111111').text(lieferant.name, RAND, y, { width: INHALT_B * 0.55 })
-  doc.font('Helvetica').fontSize(10)
-  if (lieferant.kontakt) doc.text(`z. H. ${lieferant.kontakt}`)
-  if (lieferant.strasse) doc.text(lieferant.strasse)
-  const ortZeile = [lieferant.plz, lieferant.ort].filter(Boolean).join(' ')
-  if (ortZeile) doc.text(ortZeile)
-  if (lieferant.land && lieferant.land !== 'AT') doc.text(lieferant.land)
+  const absender = [name, ...(firma.kopftext ?? '').split('\n').slice(0, 2)].map(z => z.trim()).filter(Boolean).join(' , ')
+  doc.font('Helvetica').fontSize(7).text(absender, RAND, 44.5 * MM, { width: 85 * MM, height: 8, ellipsis: true })
+  const anschrift = [
+    lieferant.name, lieferant.kontakt ? `z. H. ${lieferant.kontakt}` : '', lieferant.strasse ?? '', [lieferant.plz, lieferant.ort].filter(Boolean).join(' '),
+    lieferant.land && lieferant.land !== 'AT' ? lieferant.land : '',
+  ].filter(Boolean).join('\n')
+  doc.fontSize(10).text(anschrift, RAND, 51.5 * MM, { width: 85 * MM })
 
-  // ---- Titel + Eckdaten (rechts neben der Anschrift)
-  const xr = RAND + INHALT_B * 0.6
-  doc.font('Helvetica-Bold').fontSize(16).fillColor('#111111').text('BESTELLUNG', xr, y, { width: INHALT_B * 0.4, align: 'right' })
-  doc.font('Helvetica').fontSize(10).fillColor('#222222')
-  const eck: [string, string][] = [
-    ['Nummer', bestellung.nummer],
+  // ---- Titel und Belegdaten
+  doc.font('Helvetica-Bold').fontSize(12).text('B E S T E L L U N G', RAND, 95.5 * MM, { continued: true }).text(`  Nr. ${bestellung.nummer}`)
+  const daten: [string, string][] = [
     ['Datum', formatDatum(bestellung.createdAt)],
+    ...(bestellung.liefertermin ? [['Wunschtermin', formatDatum(bestellung.liefertermin)] as [string, string]] : []),
+    ...(lieferant.kundennummer ? [['Unsere Kd.-Nr.', lieferant.kundennummer] as [string, string]] : []),
   ]
-  if (bestellung.liefertermin) eck.push(['Wunschtermin', formatDatum(bestellung.liefertermin)])
-  if (lieferant.kundennummer) eck.push(['Unsere Kd.-Nr.', lieferant.kundennummer])
-  let ye = doc.y + 4
-  for (const [k, v] of eck) {
-    doc.font('Helvetica').fillColor('#666666').text(k, xr, ye, { width: INHALT_B * 0.2, align: 'left', lineBreak: false })
-    doc.font('Helvetica-Bold').fillColor('#111111').text(v, xr + INHALT_B * 0.2, ye, { width: INHALT_B * 0.2, align: 'right', lineBreak: false })
-    ye += 14
+  let y = 109 * MM
+  doc.font('Helvetica').fontSize(7)
+  for (const [k, v] of daten) {
+    doc.text(k, RAND, y, { lineBreak: false }).text(`: ${v}`, RAND + 20 * MM, y, { lineBreak: false })
+    y += 2.9 * MM
   }
-
-  y = Math.max(doc.y, ye) + 28
-  doc.font('Helvetica').fontSize(10).fillColor('#222222')
-    .text('Wir bestellen bei Ihnen folgende Artikel:', RAND, y)
-  y = doc.y + 10
+  y = Math.max(y, 125 * MM) + 9 * MM
+  doc.fontSize(9).text('Wir bestellen bei Ihnen folgende Artikel:', RAND, y)
+  y += 5 * MM
 
   // ---- Tabelle
-  const sp = {
-    pos:  { x: RAND,        w: 26 },
-    art:  { x: RAND + 26,   w: 88 },
-    bez:  { x: RAND + 114,  w: 191 },
-    menge:{ x: RAND + 305,  w: 50 },
-    ek:   { x: RAND + 355,  w: 70 },
-    sum:  { x: RAND + 425,  w: INHALT_B - 425 },
-  }
+  const spalte = (xMm: number, bMm: number) => ({ x: RAND + xMm * MM, width: bMm * MM })
+  const sp = { pos: spalte(0, 8), menge: spalte(8, 12), art: spalte(22, 32), bez: spalte(56, 74), ek: spalte(132, 22), sum: spalte(156, 24) }
   const kopf = (yy: number): number => {
-    doc.rect(RAND, yy, INHALT_B, 18).fill('#EEF1F5')
-    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#333333')
-    doc.text('Pos.', sp.pos.x + 4, yy + 5, { width: sp.pos.w, lineBreak: false })
-    doc.text('Art.-Nr.', sp.art.x, yy + 5, { width: sp.art.w, lineBreak: false })
-    doc.text('Bezeichnung', sp.bez.x, yy + 5, { width: sp.bez.w, lineBreak: false })
-    doc.text('Menge', sp.menge.x, yy + 5, { width: sp.menge.w - 6, align: 'right', lineBreak: false })
-    doc.text('EK netto', sp.ek.x, yy + 5, { width: sp.ek.w - 6, align: 'right', lineBreak: false })
-    doc.text('Summe', sp.sum.x, yy + 5, { width: sp.sum.w - 4, align: 'right', lineBreak: false })
-    return yy + 22
+    linie(yy)
+    doc.font('Helvetica-Bold').fontSize(9).fillColor(schwarz)
+    const t = yy + 2.2 * MM
+    doc.text('Pos', sp.pos.x, t, { lineBreak: false })
+    doc.text('Anzahl', sp.menge.x, t, { width: sp.menge.width, align: 'right', lineBreak: false })
+    doc.text('Art.-Nr.', sp.art.x, t, { lineBreak: false })
+    doc.text('Bezeichnung', sp.bez.x, t, { lineBreak: false })
+    doc.text('E-Preis', sp.ek.x, t, { width: sp.ek.width, align: 'right', lineBreak: false })
+    doc.text('Gesamt', sp.sum.x, t, { width: sp.sum.width, align: 'right', lineBreak: false })
+    linie(yy + 7.2 * MM)
+    doc.font('Helvetica')
+    return yy + 9.6 * MM
+  }
+  const neueSeite = (): void => {
+    doc.addPage()
+    doc.font('Helvetica').fontSize(8).fillColor(schwarz).text(`${name} · Bestellung ${bestellung.nummer}`, RAND, 12 * MM, { lineBreak: false })
   }
   y = kopf(y)
-
-  doc.font('Helvetica').fontSize(9.5).fillColor('#111111')
+  const betrag = (cent: number | null) => cent === null ? '–' : formatEuro(cent).replace(' €', '')
   for (const p of bestellung.positionen) {
+    doc.fontSize(9)
     const hoehe = Math.max(
-      doc.heightOfString(p.bezeichnung, { width: sp.bez.w }),
-      doc.heightOfString(p.lieferantenArtikelnummer ?? '', { width: sp.art.w }),
+      doc.heightOfString(p.bezeichnung, { width: sp.bez.width }),
+      doc.heightOfString(p.lieferantenArtikelnummer ?? '', { width: sp.art.width }),
       12,
-    ) + 8
-    if (y + hoehe > UNTEN) {
-      doc.addPage()
-      y = kopf(RAND)
-      doc.font('Helvetica').fontSize(9.5).fillColor('#111111')
-    }
-    doc.text(String(p.position), sp.pos.x + 4, y, { width: sp.pos.w, lineBreak: false })
-    doc.text(p.lieferantenArtikelnummer ?? '', sp.art.x, y, { width: sp.art.w })
-    doc.text(p.bezeichnung, sp.bez.x, y, { width: sp.bez.w })
-    doc.text(String(p.menge), sp.menge.x, y, { width: sp.menge.w - 6, align: 'right', lineBreak: false })
-    doc.text(p.einkaufspreisCent != null ? formatEuro(p.einkaufspreisCent) : '–', sp.ek.x, y, { width: sp.ek.w - 6, align: 'right', lineBreak: false })
-    doc.text(p.einkaufspreisCent != null ? formatEuro(p.menge * p.einkaufspreisCent) : '–', sp.sum.x, y, { width: sp.sum.w - 4, align: 'right', lineBreak: false })
+    ) + 3 * MM
+    if (y + hoehe > UNTEN) { neueSeite(); y = kopf(23 * MM) }
+    doc.text(String(p.position), sp.pos.x, y, { lineBreak: false })
+    doc.text(String(p.menge), sp.menge.x, y, { width: sp.menge.width, align: 'right', lineBreak: false })
+    doc.text(p.lieferantenArtikelnummer ?? '', sp.art.x, y, { width: sp.art.width })
+    doc.text(p.bezeichnung, sp.bez.x, y, { width: sp.bez.width })
+    doc.text(betrag(p.einkaufspreisCent), sp.ek.x, y, { width: sp.ek.width, align: 'right', lineBreak: false })
+    doc.text(betrag(p.einkaufspreisCent === null ? null : p.menge * p.einkaufspreisCent), sp.sum.x, y, { width: sp.sum.width, align: 'right', lineBreak: false })
     y += hoehe
-    doc.moveTo(RAND, y - 3).lineTo(RAND + INHALT_B, y - 3).lineWidth(0.4).strokeColor('#DDDDDD').stroke()
   }
 
-  // ---- Summe
-  if (y + 60 > UNTEN) { doc.addPage(); y = RAND }
-  y += 6
-  doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#111111')
-  doc.text(bestellung.summeUnvollstaendig ? 'Summe netto (ohne Positionen ohne Preis)' : 'Summe netto', RAND, y, { width: 330, align: 'right', lineBreak: false })
-  doc.text(formatEuro(bestellung.summeNettoCent), sp.sum.x - 20, y, { width: sp.sum.w + 16, align: 'right', lineBreak: false })
-  y += 24
+  // ---- Abschluss: steht wie bei den Rechnungen am Seitenende
+  const absaetze = [
+    bestellung.bemerkung ?? '', lieferant.zahlungsbedingung ? `Zahlungsbedingung laut Vereinbarung: ${lieferant.zahlungsbedingung}` : '',
+    'Bitte bestätigen Sie die Bestellung und den Liefertermin. Vielen Dank!',
+  ].filter(Boolean)
+  doc.fontSize(9)
+  const abschluss = 9 * MM + absaetze.reduce((s, a) => s + doc.heightOfString(a, { width: INHALT_B }) + 5, 0)
+  if (y + abschluss > UNTEN) { neueSeite(); y = 23 * MM }
+  y = Math.max(y, UNTEN - abschluss)
+  linie(y); linie(y + 1.6)
+  doc.font('Helvetica-Bold').text(bestellung.summeUnvollstaendig ? 'Summe netto (ohne Positionen ohne Preis)' : 'Summe netto', RAND, y + 5, { lineBreak: false })
+  doc.text('EUR', RAND + 148 * MM, y + 5, { lineBreak: false })
+  doc.text(betrag(bestellung.summeNettoCent), sp.sum.x, y + 5, { width: sp.sum.width, align: 'right', lineBreak: false })
+  linie(y + 17.4); linie(y + 19)
+  y += 9 * MM
+  doc.font('Helvetica')
+  for (const a of absaetze) { doc.text(a, RAND, y, { width: INHALT_B }); y = doc.y + 5 }
 
-  // ---- Bemerkung / Bedingungen
-  doc.font('Helvetica').fontSize(9.5).fillColor('#222222')
-  if (bestellung.bemerkung) {
-    if (y + 40 > UNTEN) { doc.addPage(); y = RAND }
-    doc.font('Helvetica-Bold').text('Bemerkung', RAND, y)
-    doc.font('Helvetica').text(bestellung.bemerkung, RAND, doc.y + 2, { width: INHALT_B })
-    y = doc.y + 10
-  }
-  if (lieferant.zahlungsbedingung) {
-    if (y + 30 > UNTEN) { doc.addPage(); y = RAND }
-    doc.font('Helvetica').fillColor('#666666').text(`Zahlungsbedingung laut Vereinbarung: ${lieferant.zahlungsbedingung}`, RAND, y, { width: INHALT_B })
-    y = doc.y + 10
-  }
-  doc.font('Helvetica').fontSize(9.5).fillColor('#222222').text('Bitte bestätigen Sie die Bestellung und den Liefertermin. Vielen Dank!', RAND, y, { width: INHALT_B })
-
-  // ---- Fuß + Seitenzahlen auf allen Seiten
+  // ---- Falzmarken, Fuß und Seitenzahlen
   const seiten = doc.bufferedPageRange()
   for (let i = 0; i < seiten.count; i++) {
     doc.switchToPage(seiten.start + i)
-    // Unterer Rand 0: sonst legt pdfkit beim Schreiben im Fußbereich eine neue Seite an
-    doc.page.margins.bottom = 0
-    doc.font('Helvetica').fontSize(8).fillColor('#888888')
-    if (firma.fusstext) doc.text(firma.fusstext, RAND, SEITE_H - 58, { width: INHALT_B, align: 'center', lineBreak: true, height: 24 })
-    doc.text(`${bestellung.nummer} · Seite ${i + 1} von ${seiten.count}`, RAND, SEITE_H - 32, { width: INHALT_B, align: 'center', lineBreak: false })
+    if (i === 0) for (const f of [105, 148.5, 210]) doc.moveTo(2 * MM, f * MM).lineTo(10 * MM, f * MM).lineWidth(0.6).strokeColor(schwarz).stroke()
+    linie(fussTop)
+    doc.font('Helvetica').fontSize(8).fillColor(schwarz)
+    if (firma.fusstext) doc.text(firma.fusstext, RAND, fussTop + 5, { width: fussB })
+    bank.forEach(([text, fett], n) => doc.font(fett ? 'Helvetica-Bold' : 'Helvetica').text(text, RAND, fussTop + 5 + n * 9.4, { width: INHALT_B, align: 'right', lineBreak: false }))
+    if (seiten.count > 1) doc.font('Helvetica').fontSize(7).text(`Seite ${i + 1} von ${seiten.count}`, 0, SEITE_H - 7 * MM, { width: SEITE_B, align: 'center', lineBreak: false })
   }
   doc.end()
   return fertig

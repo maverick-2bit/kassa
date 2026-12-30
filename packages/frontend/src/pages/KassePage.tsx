@@ -1,3 +1,4 @@
+import { ladeRechnungMandant } from '../lib/rechnung-mandant'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -1435,7 +1436,7 @@ export function KassePage() {
             case 'drucker': await druckerApi.reprint(b.id, { druckerId: ziel.druckerId }); break
             case 'mail':    await emailApi.sendBeleg(b.id, ziel.empfaenger); break
             case 'a4':
-              if (auth) druckeRechnung(b, { firmenname: auth.mandant.firmenname, uid: auth.mandant.uid })
+              if (auth) druckeRechnung(b, await ladeRechnungMandant(auth.mandant))
               break
             case 'keine':   break
           }

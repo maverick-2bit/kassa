@@ -65,13 +65,15 @@ export const einkaufBestellungRoute: FastifyPluginAsync<EinkaufBestellungRouteOp
     const bestellung = await holeBestellung(db, id, mandantId)
     if (!bestellung) throw new EinkaufError(404, 'Bestellung nicht gefunden')
     const [m] = await db.select({
-      firmenname: mandanten.firmenname, uid: mandanten.uid, kopf: mandanten.belegKopftext, fuss: mandanten.belegFusstext,
+      firmenname: mandanten.firmenname, uid: mandanten.uid, kopf: mandanten.belegKopftext, fuss: mandanten.rechnungFusszeile,
+      logo: mandanten.rechnungLogo, siegel: mandanten.rechnungSiegel, briefkopfname: mandanten.rechnungBriefkopfname,
+      bankname: mandanten.rechnungBankname, iban: mandanten.rechnungIban, bic: mandanten.rechnungBic,
     }).from(mandanten).where(eq(mandanten.id, mandantId)).limit(1)
     const [l] = await db.select().from(lieferanten).where(eq(lieferanten.id, bestellung.lieferantId)).limit(1)
     if (!m || !l) throw new EinkaufError(404, 'Bestellung nicht gefunden')
     const pdf = await erzeugeBestellungPdf(
       bestellung,
-      { firmenname: m.firmenname, uid: m.uid, kopftext: m.kopf, fusstext: m.fuss },
+      { ...m, kopftext: m.kopf, fusstext: m.fuss },
       {
         name: l.name, kontakt: l.kontakt, strasse: l.strasse, plz: l.plz, ort: l.ort, land: l.land, uid: l.uid,
         kundennummer: l.kundennummer, zahlungsbedingung: l.zahlungsbedingung,

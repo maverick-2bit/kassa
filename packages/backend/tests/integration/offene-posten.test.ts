@@ -159,4 +159,64 @@ describe('Kunde + Offene Posten (Integration, echtes PostgreSQL)', () => {
     expect(res.statusCode).toBe(200)
     expect((res.json() as unknown[]).length).toBeGreaterThanOrEqual(1)
   })
+
+  it('Mahnung: vermerkt Stufe und Tag, nur offene Posten eines Kunden, am selben Tag nicht doppelt', async () => {
+    const kunde  = await neuerKunde('Säumig')
+    const a      = await neuerPosten(1000, kunde)
+    const b      = await neuerPosten(2000, kunde)
+    const fremd  = await neuerPosten(3000, await neuerKunde('Andere'))
+    const mahnen = (postenIds: string[], stufe: number) =>
+      srv.fastify.inject({ method: 'POST', url: '/api/offene-posten/mahnung', headers: auth(), payload: { postenIds, stufe } })
+    expect(a.mahnungen).toEqual([])
+
+    const erste = await mahnen([a.id, b.id], 1)
+    expect(erste.statusCode, erste.body).toBe(200)
+    await mahnen([a.id], 1)
+    await mahnen([a.id], 2)
+    const liste = (await srv.fastify.inject({ method: 'GET', url: `/api/offene-posten?kundeId=${kunde}`, headers: auth() })).json() as OffenerPostenResponse[]
+    expect(liste.find(p => p.id === a.id)!.mahnungen.map(m => m.stufe)).toEqual([1, 2])
+    expect(liste.find(p => p.id === b.id)!.mahnungen).toMatchObject([{ stufe: 1, datum: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }])
+
+    expect((await mahnen([a.id, fremd.id], 1)).statusCode).toBe(400)
+    expect((await mahnen([a.id], 5)).statusCode).toBe(400)
+    await zahlung(b.id, 2000)
+    expect((await mahnen([a.id, b.id], 2)).statusCode).toBe(409)
+  })
+
+  it('Kundennummer: frei wählbar, nur einmal, gezählt wird ab der zuletzt eingegebenen; Übernahme verstellt nichts', async () => {
+    const senden = (method: 'POST' | 'PUT' | 'PATCH', url: string, payload: object) => srv.fastify.inject({ method, url: `/api${url}`, headers: auth(), payload })
+    const neu    = (payload: object) => senden('POST', '/kunden', { nachname: 'Nr', ...payload })
+    const naechste = async () => (await srv.fastify.inject({ method: 'GET', url: '/api/kunden/naechste-nummer', headers: auth() })).json().nummer as number
+
+    await neu({ nummer: 1400, zaehlungBehalten: true })
+    await neu({ nummer: 8999, zaehlungBehalten: true })
+    expect(await naechste()).toBeLessThan(1400)
+
+    const a = await neu({ nummer: 1398 })
+    expect(a.statusCode, a.body).toBe(201)
+    expect((await neu({})).json().nummer).toBe(1399)
+    expect(await naechste()).toBe(1401)
+
+    const doppelt = await neu({ nummer: 1400 })
+    expect(doppelt.statusCode).toBe(409)
+    expect(doppelt.json().fehler).toContain('1400')
+    expect(await naechste()).toBe(1401)
+
+    const gleichzeitig = await Promise.all([neu({}), neu({}), neu({})])
+    expect(gleichzeitig.map(r => r.json().nummer).sort()).toEqual([1401, 1402, 1403])
+
+    const id = a.json().id as string
+    expect((await senden('PUT', `/kunden/${id}`, { nummer: 1400 })).statusCode).toBe(409)
+    expect((await senden('PUT', `/kunden/${id}`, { nummer: 1398, ort: 'Graz' })).json()).toMatchObject({ nummer: 1398, ort: 'Graz' })
+    expect(await naechste()).toBe(1404)
+    expect((await senden('PUT', `/kunden/${id}`, { nummer: 2000 })).json().nummer).toBe(2000)
+    expect(await naechste()).toBe(2001)
+
+    expect((await senden('PATCH', '/mandanten/stammdaten', { kundennummerNaechste: 1398 })).statusCode).toBeLessThan(300)
+    expect(await naechste()).toBe(1398)
+    // Mitten in einen vergebenen Block gesetzt: erst die Nummer dahinter ist frei
+    await senden('PATCH', '/mandanten/stammdaten', { kundennummerNaechste: 1399 })
+    expect(await naechste()).toBe(1404)
+    expect((await neu({ nummer: 0 })).statusCode).toBe(400)
+  })
 })

@@ -1,3 +1,4 @@
+import { ladeRechnungMandant } from '../lib/rechnung-mandant'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
@@ -660,7 +661,7 @@ export function BelegePage() {
             case 'mail':    await emailApi.sendBeleg(b.id, ziel.empfaenger); break
             case 'a4': {
               const auth = getAuth()
-              if (auth) druckeRechnung(b, { firmenname: auth.mandant.firmenname, uid: auth.mandant.uid })
+              if (auth) druckeRechnung(b, await ladeRechnungMandant(auth.mandant))
               break
             }
             case 'keine':   break

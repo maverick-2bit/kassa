@@ -4,7 +4,7 @@ import { offeneRechnungenHtml } from './offene-rechnungen-druck'
 
 const posten = (p: Partial<OffenerPostenResponse>): OffenerPostenResponse => ({
   id: 'x', nummer: 1, datum: '2027-01-10T10:00:00Z', status: 'offen', kundeId: null, betragCent: 12000, bezahltCent: 0, restCent: 12000,
-  zahlungen: [], createdAt: '', updatedAt: '', ...p,
+  zahlungen: [], mahnungen: [], createdAt: '', updatedAt: '', ...p,
 })
 
 describe('Liste offener Rechnungen', () => {

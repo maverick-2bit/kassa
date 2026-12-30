@@ -1,3 +1,4 @@
+import type { MahnungInput, Nummernkreise } from '@kassa/shared'
 import type {
   AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON,
 } from '@simplewebauthn/browser'
@@ -1451,6 +1452,7 @@ export const seriennummerApi = {
 // ---------------------------------------------------------------------------
 
 export const kundeApi = {
+  naechsteNummer: (): Promise<{ nummer: number }> => request<{ nummer: number }>('GET', '/api/kunden/naechste-nummer'),
   list: (opts: { suche?: string; nurAktive?: boolean; limit?: number } = {}): Promise<Kunde[]> => {
     const p = new URLSearchParams()
     if (opts.suche)               p.set('suche',     opts.suche)
@@ -1654,6 +1656,8 @@ export const offenerPostenApi = {
     request<OffenerPostenResponse>('POST', '/api/offene-posten', input),
   zahlung: (id: string, input: OffenerPostenZahlung): Promise<OffenerPostenResponse> =>
     request<OffenerPostenResponse>('POST', `/api/offene-posten/${id}/zahlung`, input),
+  mahnung: (input: MahnungInput): Promise<OffenerPostenResponse[]> =>
+    request<OffenerPostenResponse[]>('POST', '/api/offene-posten/mahnung', input),
   /** Letzte erfasste Zahlung zurücknehmen */
   zahlungZuruecknehmen: (id: string): Promise<OffenerPostenResponse> =>
     request<OffenerPostenResponse>('POST', `/api/offene-posten/${id}/zahlung/zuruecknehmen`, {}),
@@ -1723,6 +1727,8 @@ export const mandantApi = {
     request<MandantModule>('PATCH', '/api/mandanten/module', input),
   getStammdaten: (): Promise<MandantStammdaten> =>
     request<MandantStammdaten>('GET', '/api/mandanten/stammdaten'),
+  getNummernkreise: (): Promise<Nummernkreise> =>
+    request<Nummernkreise>('GET', '/api/mandanten/nummernkreise'),
   patchStammdaten: (input: MandantStammdatenUpdate): Promise<MandantStammdaten> =>
     request<MandantStammdaten>('PATCH', '/api/mandanten/stammdaten', input),
   getFreigaben: (): Promise<MandantFreigaben> =>

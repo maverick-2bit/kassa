@@ -1,3 +1,4 @@
+import type { AuftragsbelegArt } from '../auftragsbeleg.js'
 import { z } from 'zod'
 import { PinLaengeSchema } from './auth.js'
 
@@ -159,14 +160,32 @@ export const MandantStammdatenSchema = z.object({
   auftragNettoPreise:       z.boolean(),
   belegnummernFormat:       z.enum(['laufend', 'jahr']),
   rechnungLogo:             z.string().nullable(),
+  rechnungSiegel:           z.string().nullable(),
+  rechnungBankname:         z.string().nullable(),
+  rechnungBriefkopfname:    z.string().nullable(),
   rechnungEinleitung:       z.string().nullable(),
   rechnungSchlusstext:      z.string().nullable(),
   rechnungFusszeile:        z.string().nullable(),
 })
 export type MandantStammdaten = z.infer<typeof MandantStammdatenSchema>
 
+/** Einstellungen → Nummerierungen: die Nummer, die der jeweils nächste Beleg bekommt */
+export interface Nummernkreise {
+  /** Angebot bis Stornorechnung in beiden Formaten, damit die Auswahl zeigt, was herauskommt */
+  belege:          Record<'laufend' | 'jahr', Record<AuftragsbelegArt, string>>
+  einkaufBestellung: string
+  wareneingang:    string
+  kunde:           string
+  wartungsvertrag: string
+}
+
+const BriefbildSchema = z.string().max(700_000, 'Das Bild ist zu groß (höchstens 500 KB)')
+  .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Das Bild muss ein PNG-, JPEG- oder WebP-Bild sein')
+
 /** Nur Layout-Felder editierbar; firmenname/uid bleiben RKSV-seitig fixiert */
 export const MandantStammdatenUpdateSchema = z.object({
+  /** Ab hier zählen neue Kunden; vergebene Nummern werden übersprungen */
+  kundennummerNaechste:    z.number().int().min(1).max(99_999_999).optional(),
   belegFusstext:           z.string().trim().max(500).nullable().optional(),
   belegKopftext:           z.string().trim().max(300).nullable().optional(),
   belegZeigeSteuertabelle: z.boolean().optional(),
@@ -181,9 +200,12 @@ export const MandantStammdatenUpdateSchema = z.object({
   /** laufend = SR-0001, jahr = R2027001 (jedes Jahr neu) */
   belegnummernFormat:      z.enum(['laufend', 'jahr']).optional(),
   /** Bild als Data-URL; null entfernt es */
-  rechnungLogo:            z.string().max(700_000, 'Das Logo ist zu groß (höchstens 500 KB)')
-    .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Das Logo muss ein PNG-, JPEG- oder WebP-Bild sein')
-    .nullable().optional(),
+  rechnungLogo:            BriefbildSchema.nullable().optional(),
+  /** Zweites Bild unter der Anschrift (Siegel, Mitgliedschaften) */
+  rechnungSiegel:          BriefbildSchema.nullable().optional(),
+  rechnungBankname:        z.string().trim().max(100).nullable().optional(),
+  /** Name im Briefkopf, wenn er vom Firmennamen abweicht */
+  rechnungBriefkopfname:   z.string().trim().max(120).nullable().optional(),
   rechnungEinleitung:      z.string().trim().max(500).nullable().optional(),
   rechnungSchlusstext:     z.string().trim().max(1000).nullable().optional(),
   rechnungFusszeile:       z.string().trim().max(1000).nullable().optional(),

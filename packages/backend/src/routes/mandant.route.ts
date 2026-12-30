@@ -36,6 +36,7 @@ import {
 import { encryptPrivateKey } from '../crypto/master-key.js'
 import { globaleStripeKonfig, ladeStripeKonfig, testeStripeVerbindung } from '../services/stripe.service.js'
 import { getClientIp, logAudit } from '../services/audit.service.js'
+import { ladeNummernkreise } from '../services/nummernkreise.service.js'
 import { alsPinLaenge } from '../services/pin-laenge.js'
 import {
   GeschaeftstagError,
@@ -340,6 +341,9 @@ export const mandantRoute: FastifyPluginAsync<MandantRouteOptions> = async (fast
         auftragNettoPreise:       mandanten.auftragNettoPreise,
         belegnummernFormat:       mandanten.belegnummernFormat,
         rechnungLogo:             mandanten.rechnungLogo,
+        rechnungSiegel:           mandanten.rechnungSiegel,
+        rechnungBankname:         mandanten.rechnungBankname,
+        rechnungBriefkopfname:    mandanten.rechnungBriefkopfname,
         rechnungEinleitung:       mandanten.rechnungEinleitung,
         rechnungSchlusstext:      mandanten.rechnungSchlusstext,
         rechnungFusszeile:        mandanten.rechnungFusszeile,
@@ -351,6 +355,9 @@ export const mandantRoute: FastifyPluginAsync<MandantRouteOptions> = async (fast
     if (!row) return reply.status(404).send({ fehler: 'Mandant nicht gefunden' })
     return reply.send(row)
   })
+
+  // ---- GET /mandanten/nummernkreise (nächste Nummer je Belegart) ----
+  fastify.get('/mandanten/nummernkreise', guard, async (request) => ladeNummernkreise(opts.db, request.user.mandantId))
 
   // ---- PATCH /mandanten/stammdaten ----
   fastify.patch('/mandanten/stammdaten', guard, async (request, reply) => {
@@ -377,6 +384,10 @@ export const mandantRoute: FastifyPluginAsync<MandantRouteOptions> = async (fast
         ...(body.data.auftragNettoPreise      !== undefined && { auftragNettoPreise:      body.data.auftragNettoPreise }),
         ...(body.data.belegnummernFormat      !== undefined && { belegnummernFormat:      body.data.belegnummernFormat }),
         ...(body.data.rechnungLogo            !== undefined && { rechnungLogo:            body.data.rechnungLogo }),
+        ...(body.data.rechnungSiegel          !== undefined && { rechnungSiegel:          body.data.rechnungSiegel }),
+        ...(body.data.kundennummerNaechste    !== undefined && { kundennummerNaechste:    body.data.kundennummerNaechste }),
+        ...(body.data.rechnungBankname        !== undefined && { rechnungBankname:        body.data.rechnungBankname || null }),
+        ...(body.data.rechnungBriefkopfname   !== undefined && { rechnungBriefkopfname:   body.data.rechnungBriefkopfname || null }),
         ...(body.data.rechnungEinleitung      !== undefined && { rechnungEinleitung:      body.data.rechnungEinleitung || null }),
         ...(body.data.rechnungSchlusstext     !== undefined && { rechnungSchlusstext:     body.data.rechnungSchlusstext || null }),
         ...(body.data.rechnungFusszeile       !== undefined && { rechnungFusszeile:       body.data.rechnungFusszeile || null }),
@@ -396,6 +407,9 @@ export const mandantRoute: FastifyPluginAsync<MandantRouteOptions> = async (fast
         auftragNettoPreise:       mandanten.auftragNettoPreise,
         belegnummernFormat:       mandanten.belegnummernFormat,
         rechnungLogo:             mandanten.rechnungLogo,
+        rechnungSiegel:           mandanten.rechnungSiegel,
+        rechnungBankname:         mandanten.rechnungBankname,
+        rechnungBriefkopfname:    mandanten.rechnungBriefkopfname,
         rechnungEinleitung:       mandanten.rechnungEinleitung,
         rechnungSchlusstext:      mandanten.rechnungSchlusstext,
         rechnungFusszeile:        mandanten.rechnungFusszeile,

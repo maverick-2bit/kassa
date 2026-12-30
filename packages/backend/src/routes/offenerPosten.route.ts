@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify'
 import {
+  MahnungInputSchema,
   OffenerPostenInputSchema,
   OffenerPostenZahlungSchema,
   type OffenerPostenStatus,
@@ -12,6 +13,7 @@ import {
   erfasseZahlung,
   nimmZahlungZurueck,
   offenePostenStatistik,
+  vermerkeMahnung,
   OffenerPostenError,
 } from '../services/offenerPosten.service.js'
 import { uuidParam, uuidQuery } from './uuid-param.js'
@@ -54,6 +56,17 @@ export const offenerPostenRoute: FastifyPluginAsync<OffenerPostenRouteOptions> =
     try {
       const op = await erstelleOffenerPosten(opts.db, request.user.mandantId, parsed.data)
       return reply.status(201).send(op)
+    } catch (err) {
+      if (err instanceof OffenerPostenError) return reply.status(err.httpStatus).send({ fehler: err.message })
+      throw err
+    }
+  })
+
+  fastify.post('/offene-posten/mahnung', auth, async (request, reply) => {
+    const parsed = MahnungInputSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ fehler: parsed.error.issues })
+    try {
+      return reply.send(await vermerkeMahnung(opts.db, request.user.mandantId, parsed.data))
     } catch (err) {
       if (err instanceof OffenerPostenError) return reply.status(err.httpStatus).send({ fehler: err.message })
       throw err

@@ -513,6 +513,7 @@ export const HILFE_THEMEN: HilfeThema[] = [
     stichworte: ['crm', 'rechnung', 'uid'],
     schritte: [
       '„+ Neuer Kunde": Name oder Firma, Adresse, E-Mail und bei Firmen die UID eintragen.',
+      'Kundennummer: leer lassen, dann zählt die Kassa von der zuletzt eingegebenen weiter und überspringt vergebene. Oder selbst eine eintragen. Den Startwert stellst du unter Einstellungen → Nummerierungen ein.',
       'Suchen: „Suchen (Name, Firma, E-Mail, Nummer…)".',
       '„Profil →" zeigt Rechnungen, Lieferscheine und offene Posten des Kunden.',
       '„Zahlungsziel (Tage)" gilt nur für diesen Kunden; leer = Vorgabe aus Einstellungen → Rechnungslayout. „Hinweis auf jeder Rechnung" druckt einen festen Satz, z. B. bei steuerfreien EU-Rechnungen. Beides gilt für neue Rechnungen.',
@@ -528,6 +529,7 @@ export const HILFE_THEMEN: HilfeThema[] = [
       'Jede Rechnung aus einem Angebot oder Wartungsvertrag mit Kunde legt ihren offenen Posten selbst an. Mit dem Storno der Rechnung entfällt er.',
       'Suche nach Kunde oder Nummer.',
       'Zahlung erfassen: Posten auswählen („Alle offenen auswählen" bei vielen), Betrag unter „Zahlung (€)" eintragen oder „Vollständig" wählen.',
+      'Mahnen: Bei einer überfälligen Rechnung „Mahnen …“ wählen. Alle überfälligen Rechnungen des Kunden kommen in einen Brief; Stufe und Datum stehen danach beim Posten.',
     ],
   },
 

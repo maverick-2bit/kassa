@@ -125,7 +125,7 @@ function wienerJahr(jetzt = new Date()): number {
 }
 
 /** Nächste freie Nummer „B<Jahr><lfd. 3-stellig>" für den Mandanten. */
-async function naechsteNummer(db: DbOrTx, mandantId: string, jahr: number): Promise<string> {
+export async function naechsteNummer(db: DbOrTx, mandantId: string, jahr: number): Promise<string> {
   const prefix = `B${jahr}`
   const [zeile] = await db
     .select({ max: sql<string | null>`max(${einkaufBestellungen.nummer})` })

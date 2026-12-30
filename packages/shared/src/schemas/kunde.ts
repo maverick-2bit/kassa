@@ -19,7 +19,14 @@ export function kundeBezeichnung(k: {
 // Schemas
 // ---------------------------------------------------------------------------
 
+/** Kundennummer: frei wählbar, je Betrieb nur einmal */
+export const KundennummerSchema = z.number().int().min(1).max(99_999_999)
+
 export const KundeInputSchema = z.object({
+  /** Fehlt sie, zählt die Kassa von der zuletzt vergebenen Nummer weiter */
+  nummer:   KundennummerSchema.optional(),
+  /** Datenübernahme: die mitgebrachte Nummer verstellt die Zählung nicht */
+  zaehlungBehalten: z.boolean().optional(),
   firma:    z.string().trim().max(200).optional(),
   vorname:  z.string().trim().max(100).optional(),
   nachname: z.string().trim().max(100).optional(),
@@ -49,6 +56,7 @@ export const KundeInputSchema = z.object({
 export type KundeInput = z.infer<typeof KundeInputSchema>
 
 export const KundeUpdateSchema = z.object({
+  nummer:   KundennummerSchema.optional(),
   firma:    z.string().trim().max(200).optional(),
   vorname:  z.string().trim().max(100).optional(),
   nachname: z.string().trim().max(100).optional(),

@@ -3,6 +3,7 @@
  * Zeigt Positionen, Steueraufteilung und den RKSV-Maschinencode.
  */
 
+import { ladeRechnungMandant } from '../lib/rechnung-mandant'
 import { uidZeile } from '@kassa/shared'
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -273,7 +274,7 @@ export function BonAnzeige({ beleg, codeAufgeklappt = false, belegModus, onAkzep
             case 'drucker': await druckerApi.reprint(beleg.id, { druckerId: ziel.druckerId }); setDruckStatus({ typ: 'ok', text: `Gesendet an ${ziel.name}` }); break
             case 'mail':    await emailApi.sendBeleg(beleg.id, ziel.empfaenger); setDruckStatus({ typ: 'ok', text: `E-Mail an ${ziel.empfaenger} gesendet` }); break
             case 'a4':
-              if (auth) druckeRechnung(beleg, { firmenname: auth.mandant.firmenname, uid: auth.mandant.uid })
+              if (auth) druckeRechnung(beleg, await ladeRechnungMandant(auth.mandant))
               break
             case 'keine':   break
           }

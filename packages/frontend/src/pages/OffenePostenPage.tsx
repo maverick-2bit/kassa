@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import type { OffenerPostenStatus } from '@kassa/shared'
+import type { OffenerPostenResponse, OffenerPostenStatus } from '@kassa/shared'
 import { formatDatumDe, OFFENER_POSTEN_STATUS_LABELS } from '@kassa/shared'
 import { offenerPostenApi } from '../lib/api'
 import { getAuth } from '../lib/auth'
 import { formatPreis } from '../lib/format'
 import { druckeOffeneRechnungen, postenBeleg, ueberfaellig } from '../lib/offene-rechnungen-druck'
+import { MahnungDialog, mahnungText } from '../components/MahnungDialog'
 import { Button } from '../components/ui/Button'
 import { useZahlungZuruecknehmen, ZahlungDialog, zahlungenText, type ZahlbarerPosten } from '../components/ZahlungDialog'
 
@@ -29,6 +30,8 @@ export function OffenePostenPage() {
   const [statusFilter, setStatusFilter] = useState<OffenerPostenStatus | 'unbezahlt' | 'alle'>('unbezahlt')
   const [suche, setSuche]               = useState('')
   const [zahlungModal, setZahlungModal] = useState<ZahlbarerPosten | null>(null)
+
+  const [mahnung, setMahnung]           = useState<OffenerPostenResponse | null>(null)
 
   const { data: liste = [], isLoading } = useQuery({
     queryKey: ['offene-posten', statusFilter],
@@ -145,6 +148,7 @@ export function OffenePostenPage() {
                   </td>
                   <td className={`px-4 py-3 ${ueberfaellig(op, heute) ? 'font-semibold text-red-600' : 'text-ink-muted'}`}>
                     {op.faelligAm ? formatDatumDe(op.faelligAm) : '–'}
+                    {op.status !== 'bezahlt' && op.mahnungen.length > 0 && <span className="block text-xs font-normal text-ink-muted">{mahnungText(op)}</span>}
                   </td>
                   <td className="px-4 py-3 text-right font-mono">{formatPreis(op.betragCent)}</td>
                   <td className="px-4 py-3 text-right font-mono text-green-700">
@@ -169,6 +173,10 @@ export function OffenePostenPage() {
                         Bezahlt …
                       </button>
                     )}
+                    {ueberfaellig(op, heute) && op.kundeId && (
+                      <button type="button" onClick={() => setMahnung(op)}
+                              className="ml-3 whitespace-nowrap text-xs font-medium text-brand-600 hover:text-brand-700 hover:underline">Mahnen …</button>
+                    )}
                     {op.bezahltCent > 0 && (
                       <button type="button" disabled={zuruecknehmen.isPending} onClick={() => zuruecknehmen.mutate(op.id)}
                               className="ml-3 text-xs text-ink-muted hover:underline">Zurücknehmen</button>
@@ -182,6 +190,7 @@ export function OffenePostenPage() {
       )}
 
       <ZahlungDialog posten={zahlungModal} onClose={() => setZahlungModal(null)} />
+      {mahnung && <MahnungDialog key={mahnung.id} posten={mahnung} heute={heute} onClose={() => setMahnung(null)} />}
     </div>
   )
 }

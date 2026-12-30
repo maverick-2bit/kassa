@@ -23,7 +23,7 @@ import {
   einzelpreis,
   istNettobeleg,
 } from '@kassa/shared'
-import { angebotBrief, auftragBrief, istBrief, lieferscheinBrief, qrRaster, rechnungBrief } from './beleg-brief'
+import { angebotBrief, auftragBrief, istBrief, kassenbelegBrief, lieferscheinBrief, qrRaster, rechnungBrief } from './beleg-brief'
 import { oeffneDruckfenster } from './druckfenster'
 import { MASSE, SN_ZEILENHOEHE, paginiere, positionsHoehe, seriennummernText, type SeitenZeile } from './sammelrechnung-seiten'
 
@@ -37,7 +37,7 @@ export { generiereRechnungHtml }
 // ---------------------------------------------------------------------------
 
 export function druckeRechnung(beleg: BelegResponse, mandant: MandantInfo): void {
-  const html = generiereRechnungHtml(beleg, mandant, qrRaster)
+  const html = istBrief(mandant) ? kassenbelegBrief(beleg, mandant) : generiereRechnungHtml(beleg, mandant, qrRaster)
   oeffneDruckfenster(html)
 }
 

@@ -21,6 +21,7 @@ import { heuteKalendertag } from '../lib/geschaeftstag'
 import { Field } from '../components/ui/Field'
 import { Input } from '../components/ui/Input'
 import { AuftragsbelegEinstellungen } from '../components/AuftragsbelegEinstellungen'
+import { NummerierungenEinstellungen } from '../components/NummerierungenEinstellungen'
 import { Button } from '../components/ui/Button'
 import { TischplanEditor } from '../components/TischplanEditor'
 import { parseTischEingabe } from '../components/TischEtikettenModal'
@@ -32,12 +33,13 @@ import { baumFlach, kategorieAnzeigeNamen, kategoriePfad } from '../lib/kategori
 // Seiten-Reload beim Kassen-Wechsel und ist direkt verlinkbar.
 // ---------------------------------------------------------------------------
 
-type Bereich = 'kassen' | 'beleg' | 'geraete' | 'rksv' | 'gastro' | 'terminal' | 'system'
+type Bereich = 'kassen' | 'beleg' | 'nummern' | 'geraete' | 'rksv' | 'gastro' | 'terminal' | 'system'
 
 const BEREICHE: { key: Bereich; label: string; beschreibung: string }[] = [
   { key: 'kassen',   label: 'Kassen & Drucker', beschreibung: 'Alle Kassen, Drucker, Warengruppen und KDS auf einen Blick — Kassen anlegen, zuordnen, umstellen' },
   { key: 'geraete',  label: 'Geräte',         beschreibung: 'Handys und Displays verbinden — QR scannen, fertig' },
   { key: 'beleg',    label: 'Beleg & Layout', beschreibung: 'Kopf-/Fußtext, Steuertabelle, QR — mit Live-Vorschau' },
+  { key: 'nummern',  label: 'Nummerierungen', beschreibung: 'Nummern von Angeboten, Lieferscheinen, Rechnungen, Bestellungen und Kunden' },
   { key: 'rksv',     label: 'RKSV',           beschreibung: 'Datenexport und Signatureinrichtung' },
   { key: 'gastro',   label: 'Gastro',         beschreibung: 'Tischplan und Gast-Bestellsystem' },
   { key: 'terminal', label: 'SB-Terminal',    beschreibung: 'Bestellterminal-Sortiment und Geräte-Links' },
@@ -65,7 +67,7 @@ export function EinstellungenPage() {
           <button
             key={b.key}
             onClick={() => setSearchParams({ bereich: b.key }, { replace: true })}
-            className={`flex-1 min-w-[7rem] rounded-lg px-3 py-2 text-sm font-medium transition ${
+            className={`flex-auto min-w-[5rem] rounded-lg px-3 py-2 text-sm font-medium transition ${
               bereich === b.key
                 ? 'bg-panel text-ink shadow-sm'
                 : 'text-ink-muted hover:text-ink'
@@ -89,6 +91,7 @@ export function EinstellungenPage() {
           <AuftragsbelegEinstellungen />
         </>
       )}
+      {bereich === 'nummern' && <NummerierungenEinstellungen />}
       {bereich === 'geraete' && (
         <GeraeteSektion />
       )}

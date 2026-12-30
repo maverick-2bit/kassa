@@ -1,6 +1,8 @@
-import { and, desc, eq, getTableColumns, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, inArray, ne, sql } from 'drizzle-orm'
 import type {
   KundeSnapshot,
+  Mahnung,
+  MahnungInput,
   OffenerPostenInput,
   OffenerPostenResponse,
   OffenerPostenStatus,
@@ -53,6 +55,7 @@ function toDto(row: OpRow): OffenerPostenResponse {
     ...(row.sammelrechnungId ? { sammelrechnungId: row.sammelrechnungId } : {}),
     ...(faellig ? { faelligAm: faellig } : {}),
     zahlungen:   (row.zahlungen as Zahlungseingang[] | null) ?? [],
+    mahnungen:   (row.mahnungen as Mahnung[] | null) ?? [],
     betragCent:  row.betragCent,
     bezahltCent: row.bezahltCent,
     restCent,
@@ -238,6 +241,25 @@ export async function nimmZahlungZurueck(db: Db, id: string, mandantId: string):
       updatedAt: new Date(),
     }).where(eq(offenePosten.id, id))
     return holeOffenerPosten(tx, id, mandantId)
+  })
+}
+
+/** Mahnung vermerken: offene Rechnungen eines Kunden, gemeinsam in einem Brief. Dieselbe Stufe am selben Tag zählt einmal. */
+export async function vermerkeMahnung(db: Db, mandantId: string, input: MahnungInput): Promise<OffenerPostenResponse[]> {
+  const ids   = [...new Set(input.postenIds)].sort()
+  const datum = wienJetzt(new Date()).datum
+  return db.transaction(async (tx) => {
+    const posten = await tx.select().from(offenePosten)
+      .where(and(eq(offenePosten.mandantId, mandantId), inArray(offenePosten.id, ids))).orderBy(offenePosten.id).for('update')
+    if (posten.length !== ids.length) throw new OffenerPostenError(404, 'Offener Posten nicht gefunden')
+    if (posten.some(p => p.status === 'bezahlt')) throw new OffenerPostenError(409, 'Eine der Rechnungen ist inzwischen bezahlt')
+    if (new Set(posten.map(p => p.kundeId)).size > 1 || !posten[0]!.kundeId) throw new OffenerPostenError(400, 'Eine Mahnung geht an genau einen Kunden')
+    for (const p of posten) {
+      const bisher = (p.mahnungen as Mahnung[] | null) ?? []
+      if (bisher.some(m => m.datum === datum && m.stufe === input.stufe)) continue
+      await tx.update(offenePosten).set({ mahnungen: [...bisher, { datum, stufe: input.stufe }], updatedAt: new Date() }).where(eq(offenePosten.id, p.id))
+    }
+    return Promise.all(ids.map(id => holeOffenerPosten(tx, id, mandantId)))
   })
 }
 

@@ -121,6 +121,7 @@ export type {
   MandantModuleUpdate,
   MandantStammdaten,
   MandantStammdatenUpdate,
+  Nummernkreise,
   MandantFreigaben,
   MandantFreigabenUpdate,
   MandantPinLaenge,
@@ -1016,12 +1017,16 @@ export {
   OFFENER_POSTEN_STATUS_LABELS,
   OffenerPostenInputSchema,
   OffenerPostenZahlungSchema,
+  MahnungInputSchema,
+  MAHNSTUFEN,
   OffenerPostenResponseSchema,
 } from './schemas/offenerPosten.js'
 export type {
   OffenerPostenStatus,
   OffenerPostenInput,
   OffenerPostenZahlung,
+  Mahnung,
+  MahnungInput,
   Zahlungseingang,
   OffenerPostenResponse,
 } from './schemas/offenerPosten.js'
