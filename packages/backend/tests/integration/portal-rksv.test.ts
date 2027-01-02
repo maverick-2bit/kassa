@@ -112,6 +112,8 @@ describe('RKSV über das Serviceportal (Integration, echtes PostgreSQL)', () => 
     (await idb.db.select({ id: belege.id }).from(belege).where(and(eq(belege.kasseId, kasseId), eq(belege.belegTyp, typ)))).length
 
   beforeAll(async () => {
+    // Die Kassen gehen im Dezember 2026 in Betrieb, egal wann der Test läuft (nur Date, Timer bleiben echt)
+    vi.setSystemTime(JETZT)
     idb = await erstelleIntegrationsDb()
     const fo = mockFoClient()
     srv = await buildTestServer(idb.db, { finanzOnlineClient: fo })
@@ -128,6 +130,7 @@ describe('RKSV über das Serviceportal (Integration, echtes PostgreSQL)', () => 
   }, 120_000)
 
   afterAll(async () => {
+    vi.useRealTimers()
     await srv.fastify.close()
     await idb.zerstoeren()
     await rm(ordner, { recursive: true, force: true })
@@ -261,7 +264,7 @@ describe('RKSV über das Serviceportal (Integration, echtes PostgreSQL)', () => 
       setzeMonatsbelegMerkerZurueck()
       await idb.db.update(kassen).set({ letzterMonatsbelegMonat: null }).where(eq(kassen.id, kasse.B))
       const vorher = await zaehle(kasse.B, 'Jahresbeleg') + await zaehle(kasse.B, 'Monatsbeleg')
-      // Der eben erstellte Jahresbeleg ist vom (echten) 16.12. — „von Hand" für den Dezember, im Nachhol-Fall zählt jeder
+      // Der eben erstellte Jahresbeleg ist vom 16.12. — „von Hand" für den Dezember, im Nachhol-Fall zählt jeder
       const e = (await fuehreFaelligeMonatsbelegeDurch(idb.db, belegDeps, { DEP_BACKUP_DIR: ordner }, new Date('2027-01-02T08:00:00Z'))).find(x => x.kasseId === kasse.B)!
       expect(e).toMatchObject({ monat: '2026-12', ausgang: 'vorhanden', nachgeholt: true })
       expect(await zaehle(kasse.B, 'Jahresbeleg') + await zaehle(kasse.B, 'Monatsbeleg')).toBe(vorher)
