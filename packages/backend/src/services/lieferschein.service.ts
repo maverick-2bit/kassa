@@ -1,6 +1,8 @@
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import { belegsumme, formatBelegnummer, istNettobeleg, mitPreisbasis } from '@kassa/shared'
 import type {
+  DatumAenderung,
+  RechnungsdatumAendern,
   AngebotPosition,
   LiferscheinInhalt,
   LiferscheinInput,
@@ -34,6 +36,8 @@ import { bereitePositionenVor, bucheLieferungAb, bucheLieferungZurueck, ladeBele
 import type { DbOrTx } from './bestandteil.service.js'
 import { ladeKundeSnapshot } from './kunde.service.js'
 import { erstelleOffenerPosten } from './offenerPosten.service.js'
+import { wienJetzt } from './auto-abschluss.service.js'
+import { pruefeRechnungsdatum, RechnungsdatumWarnung, zeitpunktZuTag } from './rechnungsdatum.service.js'
 
 export class LiferscheinError extends Error {
   constructor(public readonly httpStatus: number, message: string) {
@@ -508,7 +512,13 @@ export async function erstelleSammelrechnung(
     }
 
     const { format } = await ladeBelegvorgaben(tx, mandantId)
-    const nummer     = await naechsteBelegnummer(tx, mandantId, 'rechnung', format)
+    // Ein abweichendes Datum bestimmt auch das Jahr der Nummer: Im Jänner für Dezember verrechnet, gehört sie ins alte Jahr
+    const datum      = input.datum ? zeitpunktZuTag(input.datum) : undefined
+    const nummer     = await naechsteBelegnummer(tx, mandantId, 'rechnung', format, datum)
+    if (input.datum && !input.trotzdem) {
+      const warnungen = await pruefeRechnungsdatum(tx, mandantId, nummer, input.datum)
+      if (warnungen.length > 0) throw new RechnungsdatumWarnung(warnungen)
+    }
 
     // Zahlungsziel und Hinweis einfrieren: Ein Nachdruck darf sich nicht ändern, wenn der Kunde später anders steht
     const [kunde] = kundeId
@@ -525,6 +535,7 @@ export async function erstelleSammelrechnung(
         nummer,
         lieferscheinIds:  input.lieferscheinIds,
         gesamtbetragCent,
+        ...(datum ? { datum } : {}),
         ...(kundeId       ? { kundeId }        : {}),
         ...(kundeSnapshot ? { kundeSnapshot }  : {}),
         ...(zusatz.wartungsvertragId ? { wartungsvertragId: zusatz.wartungsvertragId } : {}),
@@ -539,11 +550,13 @@ export async function erstelleSammelrechnung(
     // Ohne Kunden (oder ohne Betrag) gibt es nichts zu verfolgen.
     if (kundeId && gesamtbetragCent > 0) {
       const srNr = formatBelegnummer('rechnung', nummer)
-      await erstelleOffenerPosten(tx, mandantId, {
+      const posten = await erstelleOffenerPosten(tx, mandantId, {
         kundeId,
         betragCent: gesamtbetragCent,
         notiz: zusatz.postenNotiz ? `Sammelrechnung ${srNr} – ${zusatz.postenNotiz}` : `Rechnung ${srNr}`,
       }, neu.id)
+      // Offene Posten und Mahnung zeigen das Rechnungsdatum
+      if (datum) await tx.update(offenePosten).set({ datum }).where(eq(offenePosten.id, posten.id))
     }
     return neu
   })
@@ -597,6 +610,7 @@ async function srZuDto(
     ...(row.kundeSnapshot ? { kunde: row.kundeSnapshot as KundeSnapshot } : {}),
     lieferscheine:    [...verrechnet].sort((a, b) => a.nummer - b.nummer),
     gesamtbetragCent: row.gesamtbetragCent,
+    ...((row.datumAenderungen as DatumAenderung[]).length > 0 && { datumAenderungen: row.datumAenderungen as DatumAenderung[] }),
     ...(row.wartungsvertragId && { wartungsvertragId: row.wartungsvertragId }),
     ...(row.emailEmpfaenger   && { emailEmpfaenger:   row.emailEmpfaenger }),
     ...(row.emailVersandtAm   && { emailVersandtAm:   row.emailVersandtAm.toISOString() }),
@@ -687,6 +701,32 @@ export async function korrigiereSammelrechnung(
   return { alt: await holeSammelrechnung(db, id, mandantId), neu: await holeSammelrechnung(db, neuId, mandantId) }
 }
 
+/** Rechnungsdatum nachträglich ändern. Die Nummer bleibt; wer, wann, alt und neu stehen danach bei der Rechnung. */
+export async function aendereRechnungsdatum(
+  db: Db, mandantId: string, id: string, input: RechnungsdatumAendern, benutzer: string,
+): Promise<{ sr: SammelrechnungResponse; alt: string | null }> {
+  const alt = await db.transaction(async (tx) => {
+    const [sr] = await tx.select().from(sammelrechnungen)
+      .where(and(eq(sammelrechnungen.id, id), eq(sammelrechnungen.mandantId, mandantId))).for('update').limit(1)
+    if (!sr) throw new LiferscheinError(404, 'Sammelrechnung nicht gefunden')
+    if (sr.storniertAm) throw new LiferscheinError(409, 'Diese Rechnung ist storniert')
+    const bisher = wienJetzt(sr.datum).datum
+    if (bisher === input.datum) return null
+
+    if (!input.trotzdem) {
+      const warnungen = await pruefeRechnungsdatum(tx, mandantId, sr.nummer, input.datum, sr)
+      if (warnungen.length > 0) throw new RechnungsdatumWarnung(warnungen)
+    }
+    const datum    = zeitpunktZuTag(input.datum)
+    const eintrag: DatumAenderung = { am: new Date().toISOString(), von: benutzer, alt: bisher, neu: input.datum }
+    await tx.update(sammelrechnungen)
+      .set({ datum, datumAenderungen: [...(sr.datumAenderungen as DatumAenderung[]), eintrag] }).where(eq(sammelrechnungen.id, id))
+    await tx.update(offenePosten).set({ datum, updatedAt: new Date() }).where(eq(offenePosten.sammelrechnungId, id))
+    return bisher
+  })
+  return { sr: await holeSammelrechnung(db, id, mandantId), alt }
+}
+
 export async function listeSammelrechnungen(
   db:        Db,
   mandantId: string,
@@ -699,7 +739,7 @@ export async function listeSammelrechnungen(
     .select()
     .from(sammelrechnungen)
     .where(and(...bedingungen))
-    .orderBy(desc(sammelrechnungen.datum))
+    .orderBy(desc(sammelrechnungen.datum), desc(sammelrechnungen.nummer))
     .limit(opts.limit ?? 200)
 
   return Promise.all(rows.map(r => srZuDto(db, r, mandantId)))

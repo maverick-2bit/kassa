@@ -763,7 +763,7 @@ export function baueRechnungBon(opts: RechnungBonOptionen): Buffer {
   add(ep.textSize(1, 1))
   add(ep.textLine(formatBelegnummer('rechnung', opts.nummer)))
   add(ep.bold(false))
-  add(ep.textLine(formatDatum(opts.datum)))
+  add(ep.textLine(formatDatumNur(wienerZeit(new Date(opts.datum)).datum)))
   add(trennlinie(W))
 
   add(ep.align('left'))

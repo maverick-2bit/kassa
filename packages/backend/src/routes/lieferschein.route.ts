@@ -1,10 +1,12 @@
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { eq } from 'drizzle-orm'
 import {
   LiferscheinInputSchema,
   LiferscheinUpdateSchema,
   SammelrechnungInputSchema,
+  RechnungsdatumAendernSchema,
+  DATUM_WARNUNG_CODE,
   SammelrechnungKorrekturSchema,
   SammelrechnungStornoSchema,
   type LiferscheinStatus,
@@ -20,11 +22,15 @@ import {
   storniereLiferschein,
   erstelleSammelrechnung,
   storniereSammelrechnung,
+  aendereRechnungsdatum,
   korrigiereSammelrechnung,
   listeSammelrechnungen,
   holeSammelrechnung,
   LiferscheinError,
 } from '../services/lieferschein.service.js'
+import { getClientIp, logAudit, type AuditAktion } from '../services/audit.service.js'
+import { wienJetzt } from '../services/auto-abschluss.service.js'
+import { RechnungsdatumWarnung } from '../services/rechnungsdatum.service.js'
 import { uuidParam, uuidQuery } from './uuid-param.js'
 import { resolveZielDrucker, sendBytes, DruckerError, type DruckerConfig } from '../services/drucker.service.js'
 import { baueLieferscheinBon, baueRechnungBon } from '../services/escpos/layout.js'
@@ -144,13 +150,22 @@ export const lieferscheinRoute: FastifyPluginAsync<LiferscheinRouteOptions> = as
   // Sammelrechnung
   // ---------------------------------------------------------------------------
 
+  const protokolliere = (request: FastifyRequest, aktion: AuditAktion, details: Record<string, unknown>) => logAudit(opts.db, {
+    mandantId: request.user.mandantId, userId: request.user.sub, aktion, details,
+    ipAdresse: getClientIp(request as Parameters<typeof getClientIp>[0]), userAgent: request.headers['user-agent'] ?? null,
+  }, fastify.log)
+
   fastify.post('/sammelrechnungen', auth, async (request, reply) => {
     const parsed = SammelrechnungInputSchema.safeParse(request.body)
     if (!parsed.success) return reply.status(400).send({ fehler: parsed.error.issues })
     try {
       const sr = await erstelleSammelrechnung(opts.db, request.user.mandantId, parsed.data)
+      if (parsed.data.datum && parsed.data.datum !== wienJetzt(new Date()).datum) {
+        await protokolliere(request, 'rechnung.datum_abweichend', { nummer: sr.nummer, datum: parsed.data.datum, bestaetigt: parsed.data.trotzdem ?? false })
+      }
       return reply.status(201).send(sr)
     } catch (err) {
+      if (err instanceof RechnungsdatumWarnung) return reply.status(409).send({ fehler: err.message, code: DATUM_WARNUNG_CODE })
       if (err instanceof LiferscheinError) return reply.status(err.httpStatus).send({ fehler: err.message })
       throw err
     }
@@ -190,6 +205,22 @@ export const lieferscheinRoute: FastifyPluginAsync<LiferscheinRouteOptions> = as
       }
       return reply.send(sr)
     } catch (err) {
+      if (err instanceof LiferscheinError) return reply.status(err.httpStatus).send({ fehler: err.message })
+      throw err
+    }
+  })
+
+  /** Rechnungsdatum ändern; Auffälligkeiten (Reihenfolge, Monat, schon versendet) bestätigt der Benutzer mit `trotzdem` */
+  fastify.post('/sammelrechnungen/:id/datum', auth, async (request, reply) => {
+    const id     = uuidParam(request.params)
+    const parsed = RechnungsdatumAendernSchema.safeParse(request.body)
+    if (!parsed.success) return reply.status(400).send({ fehler: parsed.error.issues })
+    try {
+      const { sr, alt } = await aendereRechnungsdatum(opts.db, request.user.mandantId, id, parsed.data, request.user.name)
+      if (alt) await protokolliere(request, 'rechnung.datum_geaendert', { nummer: sr.nummer, alt, neu: parsed.data.datum, bestaetigt: parsed.data.trotzdem ?? false })
+      return reply.send(sr)
+    } catch (err) {
+      if (err instanceof RechnungsdatumWarnung) return reply.status(409).send({ fehler: err.message, code: DATUM_WARNUNG_CODE })
       if (err instanceof LiferscheinError) return reply.status(err.httpStatus).send({ fehler: err.message })
       throw err
     }

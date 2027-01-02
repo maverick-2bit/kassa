@@ -171,6 +171,15 @@ test('Auftrag, Teillieferung mit Seriennummer, Rechnung und Suche', async ({ pag
     await dialog.getByLabel('Preis Position 1').fill('10')
     await dialog.getByRole('button', { name: 'Anlegen' }).click()
     await expect(dialog.getByRole('button', { name: 'Rechnung erstellen' })).toBeVisible()
+    // Datum weit in der Zukunft: Rückfrage, Abbrechen bucht nichts
+    await dialog.getByLabel('Rechnungsdatum').fill('2099-01-01')
+    await page.screenshot({ path: 'test-results/rechnungsdatum-feld.png' })
+    await dialog.getByRole('button', { name: 'Rechnung erstellen' }).click()
+    const rueckfrage = page.getByRole('dialog').filter({ has: page.getByTestId('datum-warnungen') })
+    await expect(rueckfrage).toContainText('in der Zukunft')
+    await page.screenshot({ path: 'test-results/rechnungsdatum-rueckfrage.png' })
+    await rueckfrage.getByRole('button', { name: 'Abbrechen' }).click()
+    await expect(rueckfrage).toHaveCount(0)
     page.once('dialog', d => void d.accept())
     await dialog.getByRole('button', { name: 'Lieferschein stornieren' }).click()
     await expect(dialog).toHaveCount(0)
@@ -245,6 +254,18 @@ test('Auftrag, Teillieferung mit Seriennummer, Rechnung und Suche', async ({ pag
     expect(neueNr).not.toBe(alteNr)
     await dialog.getByRole('button', { name: 'Ohne Druck fortfahren' }).click()
     await expect(page.locator('tr', { hasText: alteNr })).toContainText('Storniert')
+
+    // Rechnungsdatum ändern: Die Kassa nennt die betroffene Rechnung, gebucht wird nach Bestätigung
+    await page.locator('tr', { hasText: neueNr }).click()
+    await dialog.getByRole('button', { name: 'Datum ändern' }).click()
+    await dialog.getByLabel('Rechnungsdatum').fill('2025-12-30')
+    await dialog.getByRole('button', { name: 'Datum ändern' }).click()
+    await expect(dialog.getByTestId('datum-warnungen')).toContainText(alteNr)
+    await page.screenshot({ path: 'test-results/rechnungsdatum-warnung.png' })
+    await dialog.getByRole('button', { name: 'Trotzdem buchen' }).click()
+    await expect(dialog.getByTestId('rechnung-datumsverlauf')).toContainText('auf 30.12.2025')
+    await page.screenshot({ path: 'test-results/rechnungsdatum-verlauf.png' })
+    await page.keyboard.press('Escape')
 
     // (2 × 90 + 200) × 1,2 — offen in der Liste, danach bezahlt mit Datum
     await page.getByRole('button', { name: 'Offene Rechnungen' }).click()

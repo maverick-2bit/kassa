@@ -108,12 +108,31 @@ export type LiferscheinResponse = z.infer<typeof LiferscheinResponseSchema>
 // Sammelrechnung
 // ---------------------------------------------------------------------------
 
+/** Rechnungsdatum als Wiener Kalendertag */
+const RechnungsdatumSchema = z.iso.date('Bitte ein gültiges Rechnungsdatum angeben')
+  .refine(d => d >= '2000-01-01' && d <= '2099-12-31', 'Bitte ein gültiges Rechnungsdatum angeben')
+
+/** Fehlercode, wenn das Rechnungsdatum bestätigt werden muss (dieselbe Anfrage mit `trotzdem: true`) */
+export const DATUM_WARNUNG_CODE = 'datum_warnung'
+
 export const SammelrechnungInputSchema = z.object({
+  /** Abweichendes Rechnungsdatum; fehlt es, gilt heute ohne Prüfung der Reihenfolge */
+  datum:    RechnungsdatumSchema.optional(),
+  /** Warnungen zum Datum gelesen, trotzdem buchen */
+  trotzdem: z.boolean().optional(),
   lieferscheinIds: z.array(z.string().guid()).min(1).max(100),
 })
 export type SammelrechnungInput = z.infer<typeof SammelrechnungInputSchema>
 
+export const RechnungsdatumAendernSchema = z.object({ datum: RechnungsdatumSchema, trotzdem: z.boolean().optional() })
+export type RechnungsdatumAendern = z.infer<typeof RechnungsdatumAendernSchema>
+
+/** Protokoll: wer das Rechnungsdatum wann geändert hat (alt/neu als Kalendertag) */
+export const DatumAenderungSchema = z.object({ am: z.string(), von: z.string(), alt: z.string(), neu: z.string() })
+export type DatumAenderung = z.infer<typeof DatumAenderungSchema>
+
 export const SammelrechnungResponseSchema = z.object({
+  datumAenderungen: z.array(DatumAenderungSchema).optional(),
   id:               z.string().guid(),
   nummer:           z.number().int(),
   datum:            z.string(),

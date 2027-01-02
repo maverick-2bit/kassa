@@ -166,6 +166,7 @@ export const HILFE_THEMEN: HilfeThema[] = [
       'Eine Rechnung stornierst du unter „Auftragsbelege" (Reiter „Rechnungen" → Rechnung öffnen → „Rechnung stornieren"). Sie bleibt mit ihrer Nummer als „storniert" erhalten, ihre Lieferscheine sind wieder offen und lassen sich neu verrechnen. Dabei wählst du, ob der Lieferschein wieder offen ist oder gleich mitstorniert wird; dann kommen Lagerstand und Seriennummern zurück. Ist schon eine Zahlung erfasst, nimmst du sie vorher bei der Rechnung mit „Zahlung zurücknehmen“ zurück.',
       'Lieferschein korrigieren: Solange er nicht verrechnet ist, änderst du ihn mit „Bearbeiten“ (im Auftrag oder unter „Auftragsbelege“): Artikel, Mengen, Preise und Seriennummern. Lagerstand und Auftrag gehen mit.',
       'Rechnung korrigieren: „Auftragsbelege“ → Rechnung öffnen → „Korrigieren“. Die alte Rechnung wird storniert und bleibt erhalten, die korrigierte bekommt eine neue Nummer.',
+      'Rechnungsdatum: Neben „Rechnung erstellen“ steht das Datum, du kannst es vor dem Erstellen ändern. Danach geht es unter „Auftragsbelege“ → Rechnung öffnen → „Datum ändern“. Passt das Datum nicht zur Reihenfolge der Nummern, warnt die Kassa; mit „Trotzdem buchen“ gilt es dennoch. Jede Änderung steht danach bei der Rechnung.',
       'Zahlungseingang: Rechnung öffnen → „Bezahlt …“, Datum und Betrag eingeben. Das Datum steht danach bei der Rechnung. Die offenen Rechnungen siehst und druckst du unter „Offene Posten“.',
     ],
   },

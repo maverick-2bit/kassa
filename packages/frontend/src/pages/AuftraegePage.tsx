@@ -257,8 +257,9 @@ function AuftragDetail({ id, onClose }: { id: string; onClose: () => void }) {
                   ))}
                 </ul>
                 {verrechenbar.length > 0 && (
-                  <div className="mt-2 flex justify-end">
-                    <Button loading={verrechnen.isPending} onClick={() => verrechnen.mutate(verrechenbar.map(l => l.id))}>
+                  <div className="mt-2 flex flex-wrap items-center justify-end gap-3">
+                    {verrechnen.feld}
+                    <Button loading={verrechnen.isPending} disabled={verrechnen.gesperrt} onClick={() => verrechnen.mutate(verrechenbar.map(l => l.id))}>
                       Rechnung erstellen ({verrechenbar.length} Lieferschein{verrechenbar.length === 1 ? '' : 'e'})
                     </Button>
                   </div>
@@ -287,6 +288,7 @@ function AuftragDetail({ id, onClose }: { id: string; onClose: () => void }) {
         )}
       </Modal>
 
+      {verrechnen.dialog}
       {serial && (
         <SerialAuswahlModal
           open

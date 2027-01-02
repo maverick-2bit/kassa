@@ -414,6 +414,7 @@ export const ROUTEN_RECHTE: ReadonlyArray<readonly [Zugriff, readonly RoutenSchl
       'POST /api/sammelrechnungen/:id/drucken',
       'POST /api/sammelrechnungen/:id/email',
       'POST /api/sammelrechnungen/:id/stornieren',
+      'POST /api/sammelrechnungen/:id/datum',
       'POST /api/sammelrechnungen/:id/korrigieren',
       'GET /api/sammelrechnungen/buchhaltung',
       'POST /api/sammelrechnungen/buchhaltung/gedruckt',

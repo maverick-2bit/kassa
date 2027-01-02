@@ -53,6 +53,9 @@ export type AuditAktion =
   | 'portal.auftrag_abgelehnt'
   /** Netzscan in den Einstellungen (Bereiche und Anzahl der Funde; die Geräteliste steht nicht im Log) */
   | 'netzscan.lokal'
+  /** Rechnung mit anderem als dem heutigen Datum erstellt bzw. Datum nachträglich geändert */
+  | 'rechnung.datum_abweichend'
+  | 'rechnung.datum_geaendert'
   | 'setup.mandant_angelegt'
   | 'setup.verweigert'
 

@@ -623,7 +623,10 @@ export const sammelrechnungen = pgTable('sammelrechnungen', {
   /** Laufende Sammelrechnungsnummer pro Mandant */
   nummer: integer('nummer').notNull(),
 
+  /** Rechnungsdatum; kann vom Tag der Erstellung (created_at) abweichen */
   datum: timestamp('datum', { withTimezone: true }).notNull().defaultNow(),
+  /** Nachträgliche Änderungen des Datums ([{ am, von, alt, neu }]) */
+  datumAenderungen: jsonb('datum_aenderungen').notNull().default([]),
 
   /** IDs der enthaltenen Lieferscheine (als JSON-Array) */
   lieferscheinIds: jsonb('lieferschein_ids').notNull(),
