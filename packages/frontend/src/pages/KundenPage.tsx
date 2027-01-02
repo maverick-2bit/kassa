@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { belegsumme, formatBelegnummer } from '@kassa/shared'
 import type { Kunde, KundeBelegVorschau, KundeInput, KundeUpdate, LiferscheinResponse, LiferscheinStatus, OffenerPostenStatus } from '@kassa/shared'
 import { LIEFERSCHEIN_STATUS_LABELS, OFFENER_POSTEN_STATUS_LABELS } from '@kassa/shared'
-import { kundeApi, lieferscheinApi, offenerPostenApi, preislisteApi, sammelrechnungApi } from '../lib/api'
+import { kundeApi, lieferscheinApi, offenerPostenApi, preislisteApi } from '../lib/api'
 import { getAuth } from '../lib/auth'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
@@ -13,6 +13,8 @@ import { formatPreis, formatDatum } from '../lib/format'
 import { druckeLiferschein, druckeSammelrechnung } from '../lib/rechnung'
 import { ladeRechnungMandant } from '../lib/rechnung-mandant'
 import { postenBeleg } from '../lib/offene-rechnungen-druck'
+import { fehlerText } from '../lib/fehler'
+import { useVerrechnen } from '../components/LieferscheinAktionen'
 import { ZahlungDialog, zahlungenText, type ZahlbarerPosten } from '../components/ZahlungDialog'
 
 // ---------------------------------------------------------------------------
@@ -499,7 +501,6 @@ function LiferscheineTab({ kunde }: { kunde: Kunde }) {
   const auth = getAuth()
   const [statusFilter, setStatusFilter] = useState<LiferscheinStatus | 'alle'>('alle')
   const [ausgewaehlt,  setAusgewaehlt]  = useState<Set<string>>(new Set())
-  const [srFehler,     setSrFehler]     = useState<string | null>(null)
 
   const { data: lieferscheine = [], isLoading } = useQuery({
     queryKey: ['lieferscheine', kunde.id, statusFilter],
@@ -509,15 +510,9 @@ function LiferscheineTab({ kunde }: { kunde: Kunde }) {
     }),
   })
 
-  const sammelrechnungMutation = useMutation({
-    mutationFn: () => sammelrechnungApi.create({ lieferscheinIds: [...ausgewaehlt] }),
-    onSuccess: (sr) => {
-      qc.invalidateQueries({ queryKey: ['lieferscheine', kunde.id] })
-      setAusgewaehlt(new Set())
-      setSrFehler(null)
-      if (auth) void ladeRechnungMandant(auth.mandant).then(m => druckeSammelrechnung(sr, m))
-    },
-    onError: (err) => setSrFehler(err instanceof Error ? err.message : String(err)),
+  const verrechnen = useVerrechnen(sr => {
+    setAusgewaehlt(new Set())
+    if (auth) void ladeRechnungMandant(auth.mandant).then(m => druckeSammelrechnung(sr, m))
   })
 
   const toggleAuswahl = (id: string) =>
@@ -658,15 +653,17 @@ function LiferscheineTab({ kunde }: { kunde: Kunde }) {
       </div>
 
       {/* Sammelrechnung */}
-      {srFehler && (
-        <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700">{srFehler}</div>
-      )}
+      {verrechnen.error ? (
+        <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700" role="alert">{fehlerText(verrechnen.error)}</div>
+      ) : null}
+      {verrechnen.dialog}
 
-      <div className="pt-1 border-t border-line">
+      <div className="space-y-2 pt-2 border-t border-line">
+        {ausgewaehlt.size > 0 && verrechnen.feld}
         <Button
-          onClick={() => sammelrechnungMutation.mutate()}
-          loading={sammelrechnungMutation.isPending}
-          disabled={ausgewaehlt.size === 0}
+          onClick={() => verrechnen.mutate([...ausgewaehlt])}
+          loading={verrechnen.isPending}
+          disabled={ausgewaehlt.size === 0 || verrechnen.gesperrt}
           className="w-full"
         >
           {ausgewaehlt.size === 0

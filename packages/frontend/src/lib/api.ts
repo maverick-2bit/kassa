@@ -1,4 +1,4 @@
-import type { MahnungInput, Nummernkreise } from '@kassa/shared'
+import type { MahnungInput, Nummernkreise, RechnungsdatumAendern } from '@kassa/shared'
 import type {
   AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON,
 } from '@simplewebauthn/browser'
@@ -1548,6 +1548,9 @@ export const sammelrechnungApi = {
   /** Rechnung stornieren: sie bleibt bestehen, ihre Lieferscheine sind wieder offen */
   stornieren: (id: string, input: SammelrechnungStorno): Promise<SammelrechnungResponse> =>
     request<SammelrechnungResponse>('POST', `/api/sammelrechnungen/${id}/stornieren`, input),
+  /** Rechnungsdatum ändern; 409 mit code 'datum_warnung' = nachfragen und mit `trotzdem` wiederholen */
+  datum: (id: string, input: RechnungsdatumAendern): Promise<SammelrechnungResponse> =>
+    request<SammelrechnungResponse>('POST', `/api/sammelrechnungen/${id}/datum`, input),
   /** Alte Rechnung stornieren, Lieferscheine ändern, neu verrechnen; Antwort ist die neue Rechnung */
   korrigieren: (id: string, input: SammelrechnungKorrektur): Promise<SammelrechnungResponse> =>
     request<SammelrechnungResponse>('POST', `/api/sammelrechnungen/${id}/korrigieren`, input),

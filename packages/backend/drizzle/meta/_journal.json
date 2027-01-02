@@ -694,6 +694,13 @@
       "when": 1794700800000,
       "tag": "0100_rechnungslayout",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1794787200000,
+      "tag": "0101_rechnungsdatum",
+      "breakpoints": true
     }
   ]
 }

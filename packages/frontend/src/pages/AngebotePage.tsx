@@ -10,6 +10,7 @@ import { getKasseIdentity } from '../lib/kasse'
 import { formatPreis } from '../lib/format'
 import { Button } from '../components/ui/Button'
 import { Modal } from '../components/ui/Modal'
+import { useVerrechnen } from '../components/LieferscheinAktionen'
 import { SerialAuswahlModal, type SerialPos } from '../components/SerialAuswahlModal'
 import { BelegErfassenDialog } from '../components/BelegErfassenDialog'
 import { fehlerText } from '../lib/fehler'
@@ -115,13 +116,7 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating, onBearbeiten
     },
   })
 
-  const sammelrechnungMutation = useMutation({
-    mutationFn: (ids: string[]) => sammelrechnungApi.create({ lieferscheinIds: ids }),
-    onSuccess: (sr) => {
-      qc.invalidateQueries({ queryKey: ['lieferscheine', 'angebot', angebot.id] })
-      setAusgabe({ art: 'rechnung', sr })
-    },
-  })
+  const verrechnen = useVerrechnen(sr => setAusgabe({ art: 'rechnung', sr }))
 
   // Ist schon ein Auftrag oder Lieferschein daraus geworden, passten die Belege sonst nicht mehr zusammen
   const bearbeitbar = !angebot.auftrag && lsGeladen && lieferscheine.every(ls => ls.status === 'storniert')
@@ -266,9 +261,9 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating, onBearbeiten
           </>)}
           </span>
         </div>
-        {(auftragMutation.error ?? lieferscheinMutation.error ?? sammelrechnungMutation.error) && (
+        {(auftragMutation.error ?? lieferscheinMutation.error) && (
           <p className="text-sm text-red-600" role="alert">
-            {fehlerText(auftragMutation.error ?? lieferscheinMutation.error ?? sammelrechnungMutation.error)}
+            {fehlerText(auftragMutation.error ?? lieferscheinMutation.error)}
           </p>
         )}
 
@@ -316,14 +311,20 @@ function AngebotDetailModal({ angebot, onClose, onUpdate, updating, onBearbeiten
         )}
 
         {offeneLs.length > 0 && (
-          <Button
-            variant="secondary"
-            onClick={() => sammelrechnungMutation.mutate(offeneLs.map(ls => ls.id))}
-            loading={sammelrechnungMutation.isPending}
-            className="w-full text-sm"
-          >
-            Sammelrechnung aus {offeneLs.length} offenen Lieferschein{offeneLs.length !== 1 ? 'en' : ''}
-          </Button>
+          <div className="space-y-2">
+            {verrechnen.feld}
+            {verrechnen.error ? <p className="text-sm text-red-600" role="alert">{fehlerText(verrechnen.error)}</p> : null}
+            <Button
+              variant="secondary"
+              onClick={() => verrechnen.mutate(offeneLs.map(ls => ls.id))}
+              loading={verrechnen.isPending}
+              disabled={verrechnen.gesperrt}
+              className="w-full text-sm"
+            >
+              Sammelrechnung aus {offeneLs.length} offenen Lieferschein{offeneLs.length !== 1 ? 'en' : ''}
+            </Button>
+            {verrechnen.dialog}
+          </div>
         )}
       </div>
 

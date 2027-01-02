@@ -24,6 +24,7 @@ import { Modal } from '../components/ui/Modal'
 import { BelegAusgabe, belegLabel, type Auftragsbeleg } from '../components/BelegAusgabe'
 import { useLieferscheinStorno, useVerrechnen } from '../components/LieferscheinAktionen'
 import { druckeSammelrechnungAuftraege } from '../lib/rechnung'
+import { RechnungsdatumDialog } from '../components/Rechnungsdatum'
 import { SammelrechnungStornoDialog } from '../components/SammelrechnungStornoDialog'
 import { ladeRechnungMandant } from '../lib/rechnung-mandant'
 import { BelegErfassenDialog } from '../components/BelegErfassenDialog'
@@ -122,6 +123,7 @@ export function BelegArchivPage() {
 
   const [lsAendern, setLsAendern]   = useState<LiferscheinResponse | null>(null)
   const [korrektur, setKorrektur]   = useState<SammelrechnungResponse | null>(null)
+  const [datumZiel, setDatumZiel]   = useState<SammelrechnungResponse | null>(null)
   const [zahlung,   setZahlung]     = useState<ZahlbarerPosten | null>(null)
   const darfZahlung = hasBerechtigung('kunden.verwalten')
   // Nach einer Zahlung zeigt der offene Beleg sofort den neuen Stand
@@ -244,7 +246,7 @@ export function BelegArchivPage() {
 
       {/* Detail: Positionen des gewählten Belegs */}
       <Modal
-        open={detail !== null && !lsAendern && !korrektur && !zahlung}
+        open={detail !== null && !lsAendern && !korrektur && !zahlung && !datumZiel}
         onClose={() => zeige(null)}
         title={detail ? `${ART_LABEL[detail.art]} ${belegLabel(detail)}` : ''}
         size="lg"
@@ -254,7 +256,7 @@ export function BelegArchivPage() {
             <div className="flex items-center justify-between text-sm">
               <span className="text-ink-muted">
                 {detail.beleg.kunde && <strong className="mr-2 text-ink">{detail.beleg.kunde.bezeichnung}</strong>}
-                {new Date(detail.beleg.datum).toLocaleString('de-AT')} {statusBadge(detail)}
+                {detail.art === 'rechnung' ? new Date(detail.beleg.datum).toLocaleDateString('de-AT') : new Date(detail.beleg.datum).toLocaleString('de-AT')} {statusBadge(detail)}
               </span>
               <span className="font-bold text-ink">{formatPreis(summeCent(detail))}</span>
             </div>
@@ -299,6 +301,7 @@ export function BelegArchivPage() {
                 {detail.beleg.lieferscheine.map(ls => formatBelegnummer('lieferschein', ls.nummer)).join(', ')}
               </p>
             )}
+            {detail.art === 'rechnung' && <Datumsverlauf sr={detail.beleg} />}
             {detail.art === 'rechnung' && detail.beleg.storniertAm && (
               <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
                 Storniert am {new Date(detail.beleg.storniertAm).toLocaleDateString('de-AT')}
@@ -329,6 +332,7 @@ export function BelegArchivPage() {
             <div className="flex flex-wrap justify-end gap-2 pt-1">
               {detail.art === 'lieferschein' && detail.beleg.status === 'offen' && (
                 <>
+                  <div className="mr-auto">{verrechnen.feld}</div>
                   {/* Wartungslieferscheine gehören zum Vertrag und lassen sich nicht einzeln stornieren */}
                   {!detail.beleg.wartungsvertragId && <button
                     type="button"
@@ -342,7 +346,7 @@ export function BelegArchivPage() {
                           className="rounded-lg border border-line-strong px-3 py-2 text-sm font-medium text-ink hover:bg-panel-2">✎ Bearbeiten</button>
                   <button
                     type="button"
-                    disabled={lsStorno.isPending || verrechnen.isPending}
+                    disabled={lsStorno.isPending || verrechnen.isPending || verrechnen.gesperrt}
                     onClick={() => verrechnen.mutate([detail.beleg.id])}
                     className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
                   >
@@ -359,6 +363,8 @@ export function BelegArchivPage() {
                   >
                     Rechnung stornieren
                   </button>
+                  <button type="button" onClick={() => setDatumZiel(detail.beleg)}
+                          className="rounded-lg border border-line-strong px-3 py-2 text-sm font-medium text-ink hover:bg-panel-2">Datum ändern</button>
                   {/* Mit Zahlung erst zurücknehmen, sonst passte der Betrag nicht mehr zum Geld */}
                   {(!detail.beleg.zahlung || detail.beleg.zahlung.status === 'offen') && detail.beleg.lieferscheine.length > 0 && (
                     <button type="button" onClick={() => setKorrektur(detail.beleg)}
@@ -394,9 +400,26 @@ export function BelegArchivPage() {
       <RechnungKorrigierenDialog rechnung={korrektur} onClose={() => setKorrektur(null)}
                                  onFertig={neu => { setDetail(null); setAusgabe({ art: 'rechnung', beleg: neu }) }} />
       <ZahlungDialog posten={zahlung} onClose={() => setZahlung(null)} onFertig={detailNeu} />
+      {datumZiel && <RechnungsdatumDialog rechnung={datumZiel} onClose={() => setDatumZiel(null)} onFertig={sr => setDetail({ art: 'rechnung', beleg: sr })} />}
+      {verrechnen.dialog}
 
       {/* Einheitlicher Ausgabe-Dialog (nachdrucken / versenden) */}
       <BelegAusgabe eintrag={ausgabe} onClose={() => setAusgabe(null)} />
+    </div>
+  )
+}
+
+/** Weicht das Rechnungsdatum vom Tag der Erstellung ab oder wurde es geändert, steht das hier */
+function Datumsverlauf({ sr }: { sr: SammelrechnungResponse }) {
+  const erstellt  = new Date(sr.createdAt).toLocaleDateString('de-AT')
+  const geaendert = sr.datumAenderungen ?? []
+  if (geaendert.length === 0 && erstellt === new Date(sr.datum).toLocaleDateString('de-AT')) return null
+  return (
+    <div className="text-xs text-ink-subtle" data-testid="rechnung-datumsverlauf">
+      <p>Erstellt am {erstellt}</p>
+      {geaendert.map(a => (
+        <p key={a.am}>Datum geändert von {formatDatumDe(a.alt)} auf {formatDatumDe(a.neu)}, {new Date(a.am).toLocaleString('de-AT')}, {a.von}</p>
+      ))}
     </div>
   )
 }

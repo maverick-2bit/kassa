@@ -31,6 +31,9 @@ export function geschaeftstagVonZeitpunkt(zeitpunkt: Date | string): string {
   return geschaeftstagVon(tagesRegel(), new Date(zeitpunkt))
 }
 
+/** Kalendertag (Wiener Zeit) eines Zeitpunkts */
+export const kalendertagVon = (zeitpunkt: Date): string => heuteKalendertagWien(zeitpunkt)
+
 /** Der Wiener KALENDERtag von heute — für alles, was kein Geschäftstag ist (Reservierung, Gültigkeitsdatum). */
 export function heuteKalendertag(): string {
   return heuteKalendertagWien()
